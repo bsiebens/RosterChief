@@ -224,7 +224,7 @@ def roster_out(m: TeamMembership) -> dict:
         "member_id": m.member_id,
         "first_name": m.member.first_name,
         "last_name": m.member.last_name,
-        "photo_url": m.member.photo_url,
+        "photo_url": m.member.roster_photo_url,
         "date_of_birth": m.member.date_of_birth,
         "position_id": m.position_id,
         "position_name": m.position.name if m.position_id else None,
@@ -240,7 +240,7 @@ def staff_out(a: StaffAssignment) -> dict:
         "member_id": a.member_id,
         "first_name": a.member.first_name,
         "last_name": a.member.last_name,
-        "photo_url": a.member.photo_url,
+        "photo_url": a.member.staff_roster_photo_url,
         "position_id": a.position_id,
         "position_name": a.position.name,
     }
@@ -252,12 +252,12 @@ def roster_for(team, season) -> list[TeamMembership]:
     return list(TeamMembership.objects.filter(team=team, season=season).select_related("member", "position").order_by(F("position__ordering").asc(nulls_last=True), "position__name", "member__last_name", "member__first_name"))
 
 
-def photo_url(team, season) -> str | None:
-    """The team photo for ``season`` (one per team and season), as a media URL."""
-    if season is None:
-        return None
-    photo = TeamPhoto.objects.filter(team=team, season=season).first()
-    return photo.image.url if photo and photo.image else None
+def photo_out(team, season) -> dict:
+    """The team photo for ``season`` (one per team and season) as a media URL with its focal point; all ``None`` without one."""
+    photo = TeamPhoto.objects.filter(team=team, season=season).first() if season is not None else None
+    if photo is None or not photo.image:
+        return {"photo_url": None, "photo_focal_x": None, "photo_focal_y": None}
+    return {"photo_url": photo.image.url, "photo_focal_x": photo.focal_x, "photo_focal_y": photo.focal_y}
 
 
 @transaction.atomic
@@ -281,11 +281,25 @@ def set_photo(actor, team, season, image) -> None:
     image.seek(0)
     photo = TeamPhoto.objects.filter(team=team, season=season).first() or TeamPhoto(team=team, season=season)
     old = photo.image.name if photo.pk and photo.image else ""
+    photo.focal_x, photo.focal_y = 50, 50  # the old focal point says nothing about a new picture
     photo.image.save(f"team-{uuid.uuid4().hex[:12]}.{PHOTO_FORMATS[fmt]}", image, save=False)
     photo.save()
     if old:
         photo.image.storage.delete(old)
     audit.record(actor, "team.photo_set", target=team, changes={"photo": {"from": bool(old), "to": True}, "season": {"from": None, "to": season.name}})
+
+
+def set_photo_focal_point(actor, team, season, *, focal_x: int, focal_y: int) -> None:
+    require_team_manager(actor, team)
+    if not (0 <= focal_x <= 100 and 0 <= focal_y <= 100):
+        raise Invalid("The focal point must be between 0 and 100.", {"focal_x": ["Must be between 0 and 100."], "focal_y": ["Must be between 0 and 100."]})
+    photo = TeamPhoto.objects.filter(team=team, season=season).first()
+    if photo is None:
+        _fail("season_id", "There is no team photo for this season.")
+    before = [photo.focal_x, photo.focal_y]
+    photo.focal_x, photo.focal_y = focal_x, focal_y
+    photo.save(update_fields=["focal_x", "focal_y", "modified"])
+    audit.record(actor, "team.photo_focal_point_set", target=team, changes={"focal_point": {"from": before, "to": [focal_x, focal_y]}, "season": {"from": None, "to": season.name}})
 
 
 def set_player_photos(actor, team, season, items: list[tuple]) -> list[dict]:
@@ -422,7 +436,7 @@ def team_detail(actor, team, season) -> dict:
             r["open_requirements"] = blocked.get(r["member_id"], [])
     for entry in staff:
         entry["is_self"] = _is_self(actor, entry["member_id"])
-    return {**team_out(team), "season_id": season.pk if season else None, "photo_url": photo_url(team, season), "can_manage": access.can_manage_team(actor, team), "roster": roster, "staff": staff}
+    return {**team_out(team), "season_id": season.pk if season else None, **photo_out(team, season), "can_manage": access.can_manage_team(actor, team), "roster": roster, "staff": staff}
 
 
 def roster_pdf_context(team, season, *, now=None) -> dict:

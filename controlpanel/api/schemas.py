@@ -1304,6 +1304,24 @@ class HomeLocationOut(Schema):
     longitude: float | None = None
 
 
+class PhotoConsentSkippedOut(Schema):
+    id: UUID
+    name: str
+    reason: str  # "withdrew" | "registered_without"
+
+
+class PhotoConsentOut(Schema):
+    members: int  # everyone on record in the club
+    consented: int  # of those, who may be shown on public surfaces
+    to_enable: int  # without consent and never recorded as saying no: who enabling would tick
+    skipped_count: int = 0  # without consent because they said no: left alone
+    skipped: list[PhotoConsentSkippedOut] = []  # superusers only
+
+
+class PhotoConsentEnabledOut(PhotoConsentOut):
+    updated: int  # who got consent just now
+
+
 class InvoicingNeedOut(Schema):
     """A club that needs an invoice made by hand (see billing.services.invoicing_mode.needs_invoice)."""
 

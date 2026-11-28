@@ -143,7 +143,7 @@ def grant_login(actor, club: Club, member: Member, *, role_slug: str = "member")
     return user, created
 
 
-PHOTO_FIELDS = {"profile_photo": "photo", "player_photo": "player_photo"}  # field -> audit action prefix: member.<prefix>_changed
+PHOTO_FIELDS = {"profile_photo": "photo", "player_photo": "player_photo", "staff_photo": "staff_photo"}  # field -> audit action prefix: member.<prefix>_changed
 
 
 def _photo_field(field: str) -> str:
@@ -154,8 +154,8 @@ def _photo_field(field: str) -> str:
 
 @transaction.atomic
 def set_photo(actor, member: Member, image: UploadedFile, field: str = "profile_photo", *, authorized: bool = False) -> Member:
-    """Replace the profile picture (self-service, club-wide) or the official player picture (``field="player_photo"``,
-    public once ``photo_public_consent`` is set). JPEG, PNG or WebP up to 5 MB (verified by decoding, never by file
+    """Replace the profile picture (self-service, club-wide), the official player picture (``field="player_photo"``) or the
+    staff picture (``field="staff_photo"``); the last two are public once ``photo_public_consent`` is set. JPEG, PNG or WebP up to 5 MB (verified by decoding, never by file
     name), stored under a name we choose. The previous file is deleted. Audited without the file content."""
     from PIL import Image, UnidentifiedImageError
 

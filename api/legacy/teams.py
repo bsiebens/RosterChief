@@ -20,6 +20,11 @@ class TeamOut(Schema):
     name: str
     short_name: str
     photo_url: str | None
+    #: Where a cropped display of the team photo centres, in percent from the left/top of the original image
+    #: (``None`` without a photo); ``photo_object_position`` is the same as a ready-made CSS value.
+    photo_focal_x: int | None = None
+    photo_focal_y: int | None = None
+    photo_object_position: str | None = None
     tournament_only: bool
 
 
@@ -86,13 +91,20 @@ class TeamStandingsOut(Schema):
 
 
 def _to_team_out(team, request, photo=None) -> TeamOut:
-    photo_url = request.build_absolute_uri(photo.image.url) if photo and photo.image else None
-    return TeamOut(id=team.pk, name=team.name, short_name=team.short_name, photo_url=photo_url, tournament_only=team.tournament_only)
+    focal = {}
+    if photo and photo.image:
+        focal = {"photo_url": request.build_absolute_uri(photo.image.url), "photo_focal_x": photo.focal_x, "photo_focal_y": photo.focal_y, "photo_object_position": photo.object_position}
+    return TeamOut(id=team.pk, name=team.name, short_name=team.short_name, tournament_only=team.tournament_only, **{"photo_url": None, **focal})
 
 
 def _photo_url(member, request) -> str | None:
     """Use the consent-gated player-photo view on the public club host."""
     return request.build_absolute_uri(member.player_photo_url) if member.public_photo else None
+
+
+def _staff_photo_url(member, request) -> str | None:
+    """Like ``_photo_url`` for a staff position: the staff picture, else the player picture."""
+    return request.build_absolute_uri(member.public_staff_photo_url) if member.public_staff_photo else None
 
 
 #: A roster spot can exist before the season's ClubMembership is approved
@@ -133,7 +145,10 @@ def build_roster(team, request) -> RosterOut:
     assignments = team.staff_assignments.filter(season=season).exclude(member_id__in=hidden_member_ids).select_related("member", "position").order_by("position__ordering", "position__name", "member__last_name")
 
     players = [PositionGroupOut(position=position_name or "", players=[_to_player_out(m, request) for m in members]) for position_name, members in groupby(memberships, key=lambda m: m.position.name if m.position_id else None)]
-    staff = [StaffMemberOut(id=assignment.member_id, first_name=assignment.member.first_name, last_name=assignment.member.last_name, position=assignment.position.name, photo_url=_photo_url(assignment.member, request)) for assignment in assignments]
+    staff = [
+        StaffMemberOut(id=assignment.member_id, first_name=assignment.member.first_name, last_name=assignment.member.last_name, position=assignment.position.name, photo_url=_staff_photo_url(assignment.member, request))
+        for assignment in assignments
+    ]
 
     return RosterOut(team=_to_team_out(team, request, photo=photo), season=season_label(season), players=players, staff=staff)
 

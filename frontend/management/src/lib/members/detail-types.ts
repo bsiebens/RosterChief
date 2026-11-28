@@ -29,6 +29,7 @@ export type MemberDetail = {
 	photo_url: string | null;
 	profile_photo_url?: string | null;
 	player_photo_url?: string | null;
+	staff_photo_url?: string | null;
 	roles: string[];
 	family_ids: string[];
 	has_login: boolean;

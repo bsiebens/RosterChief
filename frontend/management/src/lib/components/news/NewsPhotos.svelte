@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Crosshair, Image as ImageIcon, ImagePlus, Star, Trash2, Camera } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
+	import FocalPointPicker from '#lib/components/FocalPointPicker.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { api } from '#lib/management-api.ts';
@@ -75,20 +76,6 @@
 		fy = p.focal_y;
 		focalOpen = true;
 	}
-	function pick(e: PointerEvent) {
-		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		fx = Math.max(0, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100)));
-		fy = Math.max(0, Math.min(100, Math.round(((e.clientY - r.top) / r.height) * 100)));
-	}
-	function onKey(e: KeyboardEvent) {
-		const step = e.shiftKey ? 10 : 1;
-		const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-		if (!d) return;
-		e.preventDefault();
-		fx = Math.max(0, Math.min(100, fx + d[0]));
-		fy = Math.max(0, Math.min(100, fy + d[1]));
-	}
-	let dragging = false;
 	async function saveFocal() {
 		if (!focalFor) return;
 		const id = focalFor.id;
@@ -144,23 +131,7 @@
 	{#if focalFor}
 		<div class="grid gap-3">
 			<p class="text-sm text-muted">{t('news.focal.help')}</p>
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div
-				class="relative cursor-crosshair overflow-hidden rounded-lg border border-line select-none focus-visible:ring-2 focus-visible:ring-club"
-				role="slider"
-				tabindex="0"
-				aria-label={t('news.focal.point', { x: fx, y: fy })}
-				aria-valuenow={fx}
-				aria-valuemin="0"
-				aria-valuemax="100"
-				onpointerdown={(e) => ((dragging = true), (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), pick(e))}
-				onpointermove={(e) => dragging && pick(e)}
-				onpointerup={() => (dragging = false)}
-				onkeydown={onKey}>
-				<img class="block max-h-[60vh] w-full object-contain" src={focalFor.url} alt="" draggable="false" />
-				<div class="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-club/80 shadow-md" style:left="{fx}%" style:top="{fy}%"></div>
-			</div>
-			<div class="font-mono text-xs text-muted" aria-live="polite">{t('news.focal.point', { x: fx, y: fy })}</div>
+			<FocalPointPicker src={focalFor.url} bind:x={fx} bind:y={fy} />
 			<div class="modal-action mt-2 flex justify-end gap-2">
 				<button class="btn btn-outline" type="button" onclick={() => (focalOpen = false)}>{t('common.cancel')}</button>
 				<button class="btn btn-primary gap-2" type="button" disabled={busy} onclick={saveFocal}><Crosshair size={16} /> {t('news.focal.save')}</button>

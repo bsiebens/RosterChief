@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
-	import { ArrowLeft, BarChart3, CalendarCheck, FileDown, Hash, ImagePlus, Pencil, Trash2, TrendingDown, TrendingUp, TriangleAlert, Upload, UserMinus, UserPlus, Users, UsersRound, UserX } from '@lucide/svelte';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { ArrowLeft, BarChart3, CalendarCheck, Crosshair, FileDown, Hash, ImagePlus, Pencil, Trash2, TrendingDown, TrendingUp, TriangleAlert, Upload, UserMinus, UserPlus, Users, UsersRound, UserX } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import FocalPointPicker from '#lib/components/FocalPointPicker.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import NumberLegend from '#lib/components/teams/NumberLegend.svelte';
 	import PlayerPhotosModal from '#lib/components/teams/PlayerPhotosModal.svelte';
@@ -14,6 +15,7 @@
 	import FixtureSourcesCard from '#lib/components/teams/FixtureSourcesCard.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
+	import { api } from '#lib/management-api.ts';
 	import { canManageSettings, canManageTeam } from '#lib/permissions.ts';
 	import { kindIcon } from '#lib/officiating-icons.ts';
 	import { formatDate } from '#lib/members/detail-helpers.ts';
@@ -47,6 +49,30 @@
 	const staffPositions = $derived((data.positions ?? []).filter((p) => p.staff_position));
 	const errorFor = (a: string) => (form?.teamAction === a ? (form.teamError as string) : undefined);
 	const fullName = (p: { first_name: string; last_name: string }) => `${p.first_name} ${p.last_name}`.trim();
+
+	// -- where a cropped team photo centres (the header here, and the club website) --
+	let focalOpen = $state(false);
+	let focalBusy = $state(false);
+	let focalError = $state('');
+	let fx = $state(50);
+	let fy = $state(50);
+	function openFocal() {
+		fx = team?.photo_focal_x ?? 50;
+		fy = team?.photo_focal_y ?? 50;
+		focalError = '';
+		focalOpen = true;
+	}
+	async function saveFocal() {
+		if (!team) return;
+		focalBusy = true;
+		focalError = '';
+		const res = await api('PATCH', `/teams/${team.id}/photo`, { body: { focal_x: fx, focal_y: fy, season_id: team.season_id } });
+		if (res.ok) {
+			await invalidateAll();
+			focalOpen = false;
+		} else focalError = res.fields.season_id || res.message || t('common.error.generic');
+		focalBusy = false;
+	}
 
 	const submit = () => {
 		busy = true;
@@ -125,7 +151,7 @@
 	<!-- Header: the team photo of the season (when there is one) behind the name, with the upload controls. -->
 	<section class="card relative isolate overflow-hidden border-ink bg-ink text-white">
 		{#if team.photo_url}
-			<img src={team.photo_url} alt="" class="absolute inset-0 -z-20 h-full w-full object-cover" />
+			<img src={team.photo_url} alt="" class="absolute inset-0 -z-20 h-full w-full object-cover" style:object-position="{team.photo_focal_x ?? 50}% {team.photo_focal_y ?? 50}%" />
 			<div class="absolute inset-0 -z-10 bg-gradient-to-t from-ink via-ink/55 to-ink/25"></div>
 		{:else}
 			<!-- No photo: the club logo (else the RosterChief one) as a big, light grayscale watermark clipped on the right half. -->
@@ -144,6 +170,7 @@
 						</label>
 					</form>
 					{#if team.photo_url}
+						<button class="btn btn-sm gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" type="button" onclick={openFocal}><Crosshair size={14} aria-hidden="true" /> {t('news.photos.focal')}</button>
 						<form method="POST" action={act('removePhoto')} use:enhance={submit}>
 							<button class="btn btn-sm gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" type="submit" disabled={busy}><Trash2 size={14} aria-hidden="true" /> {t('teampage.remove_photo')}</button>
 						</form>
@@ -356,7 +383,21 @@
 
 <TeamFormModal bind:open={editOpen} title={t('teams.edit')} {team} pools={data.pools} teams={data.teams} action={act('save')} name="save" {form} submitLabel={t('common.save')} lockStructure={!canManageSettings(data.me)} />
 
-<PlayerPhotosModal bind:open={playerPhotosOpen} roster={team.roster} {act} {form} />
+<PlayerPhotosModal bind:open={playerPhotosOpen} roster={team.roster} teamId={team.id} {seasonId} />
+
+<Modal bind:open={focalOpen} title={t('news.focal.title')}>
+	{#if team.photo_url}
+		<div class="grid gap-3">
+			<p class="text-sm text-muted">{t('news.focal.help')}</p>
+			{#if focalError}<Alert kind="error">{focalError}</Alert>{/if}
+			<FocalPointPicker src={team.photo_url} bind:x={fx} bind:y={fy} />
+			<div class="modal-action mt-2 flex justify-end gap-2">
+				<button class="btn btn-outline" type="button" onclick={() => (focalOpen = false)}>{t('common.cancel')}</button>
+				<button class="btn btn-primary gap-2" type="button" disabled={focalBusy} onclick={saveFocal}><Crosshair size={16} /> {t('news.focal.save')}</button>
+			</div>
+		</div>
+	{/if}
+</Modal>
 <RosterModal bind:open={editPlayerOpen} entry={editPlayer} positions={playerPositions} exclude={[]} {act} {seasonId} {form} />
 <StaffModal bind:open={editStaffOpen} entry={editStaff} positions={staffPositions} exclude={[]} {act} {seasonId} {form} />
 

@@ -8,6 +8,7 @@ from events.models import Event, Location, Opponent
 from members.models import ClubMembership
 from news.tests import NewsClubMixin
 from sponsoring.models import Sponsor
+from teams.models import Position, StaffAssignment, TeamPhoto
 
 BASE = "/api/v1"
 
@@ -59,6 +60,37 @@ class LegacyPublicApiTests(NewsClubMixin, TestCase):
 
         self.assertEqual(self.get("/teams/").headers["Cache-Control"], "public, max-age=60")
         self.assertEqual(self.get(f"/teams/{self.team.pk}/standings/").status_code, 200)
+
+    def test_staff_picture_cascade_and_team_photo_focal_point(self):
+        position = Position.objects.create(name="Coach", staff_position=True)
+        StaffAssignment.objects.create(team=self.team, member=self.ann, season=self.season, position=position)
+        self.ann.player_photo = "members/player.jpg"
+        self.ann.photo_public_consent = True
+        self.ann.save(update_fields=["player_photo", "photo_public_consent"])
+
+        def staff_photo():
+            body = self.get(f"/teams/{self.team.pk}/roster/").json()
+            return next(person["photo_url"] for person in body["staff"] if person["id"] == str(self.ann.pk))
+
+        fallback = staff_photo()
+        self.assertIn(f"/members/{self.ann.pk}/player-photo/", fallback)  # no staff picture: the player picture
+        self.ann.staff_photo = "members/staff.jpg"
+        self.ann.save(update_fields=["staff_photo"])
+        self.assertIn(f"/members/{self.ann.pk}/staff-photo/", staff_photo())
+        self.ann.player_photo = self.ann.staff_photo = ""
+        self.ann.profile_photo = "members/profile.jpg"
+        self.ann.save(update_fields=["player_photo", "staff_photo", "profile_photo"])
+        self.assertIsNone(staff_photo())  # the profile picture is never public
+        self.ann.staff_photo = "members/staff.jpg"
+        self.ann.save(update_fields=["staff_photo"])
+        self.ann.photo_public_consent = False
+        self.ann.save(update_fields=["photo_public_consent"])
+        self.assertIsNone(staff_photo())
+
+        self.assertIsNone(self.get(f"/teams/{self.team.pk}/roster/").json()["team"]["photo_focal_x"])
+        TeamPhoto.objects.create(team=self.team, season=self.season, image="teams/t.jpg", focal_x=25, focal_y=10)
+        listed = next(team for team in self.get("/teams/").json() if team["id"] == str(self.team.pk))
+        self.assertEqual((listed["photo_focal_x"], listed["photo_focal_y"], listed["photo_object_position"]), (25, 10, "25% 10%"))
 
     def test_games_and_sponsors_return_legacy_ids(self):
         location = Location.objects.create(name="Ice rink", is_home=True)

@@ -31,6 +31,7 @@ from api.schemas_teams import (
     TeamNumbersOut,
     TeamOrderIn,
     TeamPatch,
+    TeamPhotoFocalIn,
 )
 from events.services import attendance_report
 from members.services import access
@@ -135,6 +136,18 @@ def set_team_photo(request, team_id: uuid.UUID, file: File[UploadedFile], season
     if season is None:
         raise Invalid("There is no current season.", {"season_id": ["There is no current season."]})
     svc.set_photo(request.user, team, season, file)
+    return _detail(request, team, season)
+
+
+@router.patch("/{team_id}/photo", response=TeamDetailOut, summary="Set the focal point of the team photo (team manager)", operation_id="update_team_photo")
+def update_team_photo(request, team_id: uuid.UUID, payload: TeamPhotoFocalIn):
+    """``focal_x`` / ``focal_y`` in percent (0-100) from the left/top of the picture, of the photo of ``season_id`` (default:
+    the current season). A new upload starts again at the centre."""
+    team = _team(team_id)
+    season = _season(payload.season_id)
+    if season is None:
+        raise Invalid("There is no current season.", {"season_id": ["There is no current season."]})
+    svc.set_photo_focal_point(request.user, team, season, focal_x=payload.focal_x, focal_y=payload.focal_y)
     return _detail(request, team, season)
 
 

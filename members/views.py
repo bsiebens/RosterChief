@@ -7,7 +7,7 @@ from django.views import View
 from api.auth import MFARequired, TokenAuth
 
 from .models import Member
-from .services.photos import can_view_member_photo
+from .services.photos import can_view_member_photo, picture_for
 
 # Pictures are user uploads: never let a browser run or embed anything but the image itself.
 MEDIA_CSP = "default-src 'none'; img-src 'self'; sandbox"
@@ -31,7 +31,8 @@ class MemberPhotoView(View):
     from the club the request is for (``request.tenant``), so it only counts on that club's own host. Everyone else
     gets a 404, which does not confirm that the member or the picture exists."""
 
-    #: ``player_photo`` / ``profile_photo``, or ``None`` for the effective picture.
+    #: ``player_photo`` / ``profile_photo`` / ``staff_photo``, a position picture (``roster`` / ``staff_roster``), or ``None``
+    #: for the effective picture.
     field: str | None = None
 
     def get(self, request, pk):
@@ -39,7 +40,7 @@ class MemberPhotoView(View):
         member = Member.objects.filter(pk=pk).first()
         if member is None:
             raise Http404("No such photo.")
-        photo_file = getattr(member, self.field) if self.field else member.photo
+        photo_file = picture_for(member, self.field)
         if not photo_file or not can_view_member_photo(user, member, getattr(request, "tenant", None), field=self.field):
             raise Http404("No such photo.")
         try:

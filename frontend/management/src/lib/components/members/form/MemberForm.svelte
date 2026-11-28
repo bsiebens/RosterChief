@@ -23,10 +23,11 @@
 		cancelHref,
 		profilePhotoUrl = null,
 		playerPhotoUrl = null,
+		staffPhotoUrl = null,
 		id,
 		action,
 		onboarding = null
-	}: { onboarding?: { seasons: Season[] } | null; action?: string; initial: FormValues; fields?: Record<string, string>; message?: string; code?: string; cancelHref: string; profilePhotoUrl?: string | null; playerPhotoUrl?: string | null; id?: string } = $props();
+	}: { onboarding?: { seasons: Season[] } | null; action?: string; initial: FormValues; fields?: Record<string, string>; message?: string; code?: string; cancelHref: string; profilePhotoUrl?: string | null; playerPhotoUrl?: string | null; staffPhotoUrl?: string | null; id?: string } = $props();
 
 	let v = $state(untrack(() => ({ ...initial })));
 	let busy = $state(false);
@@ -59,9 +60,10 @@
 		<section class="card card-body xl:col-span-2">
 
 		{@render section(t('members.form.section.photo'), Camera)}
-		<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-3">
 			<PhotoPicker name="profile_photo" label={t('members.form.photo')} help={t('members.form.photo_help')} url={profilePhotoUrl} first_name={v.first_name} last_name={v.last_name} error={fields.profile_photo} />
 			<PhotoPicker name="player_photo" label={t('members.form.player_photo')} help={t('members.form.player_photo_help')} url={playerPhotoUrl} first_name={v.first_name} last_name={v.last_name} error={fields.player_photo} />
+			<PhotoPicker name="staff_photo" label={t('members.form.staff_photo')} help={t('members.form.staff_photo_help')} url={staffPhotoUrl} first_name={v.first_name} last_name={v.last_name} error={fields.staff_photo} />
 		</div>
 
 		{@render section(t('members.form.section.identity'), IdCard)}

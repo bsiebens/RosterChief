@@ -25,11 +25,13 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-4">
-	<Avatar {first_name} {last_name} photoUrl={preview ?? (remove ? null : url)} size="h-20 w-20" text="text-2xl" />
-	<div class="min-w-0 flex-1">
-		<label class="label" for={id}><span class="label-text">{label}</span></label>
-		<input {id} type="file" {name} accept="image/jpeg,image/png,image/webp" class="file-input file-input-bordered w-full max-w-md {error ? 'input-error' : ''}" onchange={onPick} />
+<!-- A column, so the picture slots fit side by side. -->
+<div class="flex min-w-0 flex-col items-center gap-3 rounded-lg border border-line p-4">
+	<span class="text-sm font-semibold text-ink" aria-hidden="true">{label}</span>
+	<Avatar {first_name} {last_name} photoUrl={preview ?? (remove ? null : url)} size="h-28 w-28" text="text-3xl" />
+	<div class="w-full min-w-0">
+		<label class="sr-only" for={id}>{label}</label>
+		<input {id} type="file" {name} accept="image/jpeg,image/png,image/webp" class="file-input file-input-bordered w-full {error ? 'input-error' : ''}" onchange={onPick} />
 		{#if error}<span class="mt-1 block text-xs text-error">{error}</span>{:else}<span class="label-text-alt mt-1 block">{help}</span>{/if}
 		{#if url && !preview}
 			<label class="label mt-1 cursor-pointer justify-start gap-2">
