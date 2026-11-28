@@ -476,7 +476,7 @@ def _game_lineup(event, timeline, shown: dict) -> dict | None:
         member = members.get(entry.get("license") or entry.get("number"))
         name = f"{member.first_name} {member.last_name}".strip() if member else entry["name"]
         ours.append(
-            {**entry, "member_id": member.pk if member else None, "photo_url": member.player_photo_url if member else None, "initials": "".join(part[0] for part in name.split()[:2]).upper(), **(by_member.get(member.pk, {}) if member else {})}
+            {**entry, "member_id": member.pk if member else None, "photo_url": member.roster_photo_url if member else None, "initials": "".join(part[0] for part in name.split()[:2]).upper(), **(by_member.get(member.pk, {}) if member else {})}
         )
     theirs = [{**entry, "initials": "".join(part[0] for part in entry["name"].split()[:2]).upper()} for entry in lineups.get(their_side) or []]
     return {"ours_label": shown["ours_label"], "theirs_label": shown["theirs_label"], "ours": ours, "theirs": theirs}

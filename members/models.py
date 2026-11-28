@@ -101,7 +101,8 @@ class Member(UUIDModel):
 
     player_photo = MemberPhotoField(_("player picture"), upload_to=member_photo_path, storage=get_private_storage, blank=True)
     profile_photo = MemberPhotoField(_("profile picture"), upload_to=member_photo_path, storage=get_private_storage, blank=True)
-    photo_public_consent = models.BooleanField(_("show the player picture on the public website/API"), default=False)
+    staff_photo = MemberPhotoField(_("staff picture"), upload_to=member_photo_path, storage=get_private_storage, blank=True)
+    photo_public_consent = models.BooleanField(_("show the player and staff pictures on the public website/API"), default=False)
 
     date_of_birth = models.DateField(_("date of birth"), null=True, blank=True)
     language = models.CharField(_("language"), max_length=10, blank=True, choices=settings.LANGUAGES, help_text=_("Preferred language for messages to this person. Empty means the club default."))
@@ -164,6 +165,30 @@ class Member(UUIDModel):
         return self.photo_url_for("profile_photo")
 
     @property
+    def staff_photo_url(self):
+        return self.photo_url_for("staff_photo")
+
+    @property
+    def roster_picture(self):
+        """The picture the club apps show for a player position: the player picture, else the profile picture."""
+        return self.player_photo or self.profile_photo
+
+    @property
+    def staff_roster_picture(self):
+        """The picture the club apps show for a staff position: the staff picture, else the player picture, else the profile picture."""
+        return self.staff_photo or self.roster_picture
+
+    @property
+    def roster_photo_url(self):
+        """URL of ``roster_picture``."""
+        return self._versioned_photo_url("members:roster_photo", self.roster_picture)
+
+    @property
+    def staff_roster_photo_url(self):
+        """URL of ``staff_roster_picture``."""
+        return self._versioned_photo_url("members:staff_roster_photo", self.staff_roster_picture)
+
+    @property
     def photo_url(self):
         """URL of the effective picture (profile, else player)."""
         f = self.photo
@@ -171,6 +196,18 @@ class Member(UUIDModel):
             return None
         version = hashlib.sha256(f.name.encode()).hexdigest()[:12]
         return f"{reverse('members:photo', args=[self.pk])}?v={version}"
+
+    @property
+    def public_staff_photo(self):
+        """The picture of a staff position on public surfaces: the staff picture, else the player picture (never the profile
+        picture), under the same consent gate as ``public_photo``."""
+        return (self.staff_photo or self.player_photo or None) if self.photo_public_consent else None
+
+    @property
+    def public_staff_photo_url(self):
+        """URL of ``public_staff_photo``: the view behind that very picture, so its own consent rules apply."""
+        picture = self.public_staff_photo
+        return picture.url if picture else None
 
     @property
     def public_photo(self):
@@ -193,13 +230,15 @@ class Member(UUIDModel):
         return self.first_name
 
     def photo_url_for(self, field_name: str):
-        f = getattr(self, field_name)
+        route = {"player_photo": "members:player_photo", "profile_photo": "members:profile_photo", "staff_photo": "members:staff_photo"}[field_name]
+        return self._versioned_photo_url(route, getattr(self, field_name))
 
+    def _versioned_photo_url(self, route: str, f):
+        """The private picture view's URL, with a version taken from the file name so a replaced picture is not served from cache."""
         if not f:
             return None
 
         version = hashlib.sha256(f.name.encode()).hexdigest()[:12]
-        route = {"player_photo": "members:player_photo", "profile_photo": "members:profile_photo"}[field_name]
         return f"{reverse(route, args=[self.pk])}?v={version}"
 
 

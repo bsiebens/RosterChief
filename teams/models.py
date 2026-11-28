@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -102,6 +103,10 @@ class TeamPhoto(UUIDModel):
     season = models.ForeignKey(Season, on_delete=models.PROTECT, related_name="team_photos", verbose_name=_("season"))
     image = models.ImageField(_("image"), upload_to=team_photo_path)
 
+    #: Where a cropped display centres, in percent from the left/top of the original image.
+    focal_x = models.PositiveSmallIntegerField(_("focal point (x)"), default=50, validators=[MinValueValidator(0), MaxValueValidator(100)])
+    focal_y = models.PositiveSmallIntegerField(_("focal point (y)"), default=50, validators=[MinValueValidator(0), MaxValueValidator(100)])
+
     class Meta:
         verbose_name = _("team photo")
         verbose_name_plural = _("team photos")
@@ -111,6 +116,10 @@ class TeamPhoto(UUIDModel):
 
     def __str__(self):
         return f"{self.team} - {self.season}"
+
+    @property
+    def object_position(self) -> str:
+        return f"{self.focal_x}% {self.focal_y}%"
 
 
 class Position(UUIDModel):

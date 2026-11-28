@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ parent, params, fetch }) => {
 	const res = await api<MemberDetail>('GET', `/members/${params.id}`, { f: fetch });
 	if (!res.ok) error(res.status === 404 ? 404 : res.status || 500);
 	const m = res.data!;
-	return { id: m.id, name: `${m.first_name} ${m.last_name}`.trim(), hasLogin: m.has_login, profilePhotoUrl: m.profile_photo_url, playerPhotoUrl: m.player_photo_url, initial: formValuesFrom(m) };
+	return { id: m.id, name: `${m.first_name} ${m.last_name}`.trim(), hasLogin: m.has_login, profilePhotoUrl: m.profile_photo_url, playerPhotoUrl: m.player_photo_url, staffPhotoUrl: m.staff_photo_url, initial: formValuesFrom(m) };
 };
 
 export const actions: Actions = {

@@ -3608,6 +3608,108 @@
         ]
       }
     },
+    "/api/v1/members/{member_id}/staff-photo": {
+      "post": {
+        "operationId": "api_routers_members_upload_staff_photo",
+        "summary": "Upload the staff picture (admin)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Member Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": "Multipart, field ``photo``: JPEG, PNG or WebP up to 5 MB (422 otherwise). Shown for staff positions (without one the\nplayer picture is used); public only once ``photo_public_consent`` is set.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "photo": {
+                    "format": "binary",
+                    "title": "Photo",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "photo"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "api_routers_members_delete_staff_photo",
+        "summary": "Remove the staff picture (admin)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Member Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberDetail"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/members/{member_id}/officiating": {
       "get": {
         "operationId": "api_routers_members_get_officiating",
@@ -23266,6 +23368,56 @@
           }
         ]
       },
+      "patch": {
+        "operationId": "update_team_photo",
+        "summary": "Set the focal point of the team photo (team manager)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Team Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamDetailOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "``focal_x`` / ``focal_y`` in percent (0-100) from the left/top of the picture, of the photo of ``season_id`` (default:\nthe current season). A new upload starts again at the centre.",
+        "tags": [
+          "teams"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamPhotoFocalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      },
       "delete": {
         "operationId": "remove_team_photo",
         "summary": "Remove the team photo of a season (team manager)",
@@ -23611,6 +23763,93 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PeopleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/teams/{team_id}/player-photos": {
+      "post": {
+        "operationId": "set_team_player_photos",
+        "summary": "Upload the player pictures of several players at once (team manager)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Team Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerPhotosOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Multipart: ``files`` (JPEG, PNG or WebP up to 5 MB each) and ``member_ids``, one per file in the same order; only\nthe official player picture changes. Players must be on the roster of the season (default: the current one). A row\nthat fails is reported with the reason and the others are saved.",
+        "tags": [
+          "teams"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  },
+                  "member_ids": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "title": "Member Ids",
+                    "type": "array"
+                  },
+                  "season_id": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Season Id"
+                  }
+                },
+                "required": [
+                  "files",
+                  "member_ids"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
               }
             }
           },
@@ -25345,6 +25584,58 @@
         "tags": [
           "events"
         ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/events/{event_id}/score": {
+      "post": {
+        "operationId": "set_game_score",
+        "summary": "Set the score and the live flag of a game by hand",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetailOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "For games nobody feeds from a competition (or to correct one): both scores or neither, plus the live flag. Whoever may edit the event.\nA game that is fetched from its competition is overwritten by the next fetch.",
+        "tags": [
+          "events"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GameScoreIn"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "TokenAuth": []
@@ -30652,6 +30943,17 @@
             },
             "title": "Features",
             "type": "array"
+          },
+          "event_background": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Background"
           }
         },
         "required": [
@@ -33118,6 +33420,17 @@
             ],
             "title": "Player Photo Url"
           },
+          "staff_photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Photo Url"
+          },
           "phone": {
             "anyOf": [
               {
@@ -34783,6 +35096,17 @@
               }
             ],
             "title": "Player Photo Url"
+          },
+          "staff_photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Photo Url"
           },
           "phone": {
             "anyOf": [
@@ -50069,6 +50393,18 @@
             ],
             "title": "Team Id"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "include": {
             "anyOf": [
               {
@@ -52037,6 +52373,28 @@
             ],
             "title": "Photo Url"
           },
+          "photo_focal_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Focal X"
+          },
+          "photo_focal_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Focal Y"
+          },
           "can_manage": {
             "default": false,
             "title": "Can Manage",
@@ -52213,6 +52571,36 @@
           "kept_with_data"
         ],
         "title": "FixtureGamesDeletedOut",
+        "type": "object"
+      },
+      "TeamPhotoFocalIn": {
+        "properties": {
+          "focal_x": {
+            "title": "Focal X",
+            "type": "integer"
+          },
+          "focal_y": {
+            "title": "Focal Y",
+            "type": "integer"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          }
+        },
+        "required": [
+          "focal_x",
+          "focal_y"
+        ],
+        "title": "TeamPhotoFocalIn",
         "type": "object"
       },
       "EligibleRefereeOut": {
@@ -52490,6 +52878,11 @@
             ],
             "title": "Jersey Number"
           },
+          "override_number": {
+            "default": false,
+            "title": "Override Number",
+            "type": "boolean"
+          },
           "is_captain": {
             "default": false,
             "title": "Is Captain",
@@ -52643,6 +53036,56 @@
         "title": "PersonRowIn",
         "type": "object"
       },
+      "PlayerPhotoRowOut": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "required": [
+          "index",
+          "ok"
+        ],
+        "title": "PlayerPhotoRowOut",
+        "type": "object"
+      },
+      "PlayerPhotosOut": {
+        "properties": {
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerPhotoRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "saved",
+          "rows"
+        ],
+        "title": "PlayerPhotosOut",
+        "type": "object"
+      },
       "RosterPatch": {
         "properties": {
           "position_id": {
@@ -52667,6 +53110,11 @@
               }
             ],
             "title": "Jersey Number"
+          },
+          "override_number": {
+            "default": false,
+            "title": "Override Number",
+            "type": "boolean"
           },
           "is_captain": {
             "anyOf": [
@@ -55747,6 +56195,40 @@
           "state"
         ],
         "title": "GameMomentOut",
+        "type": "object"
+      },
+      "GameScoreIn": {
+        "description": "Both scores (ours first) or neither, and whether the game is being played right now.",
+        "properties": {
+          "score_for": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score For"
+          },
+          "score_against": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Against"
+          },
+          "is_live": {
+            "default": false,
+            "title": "Is Live",
+            "type": "boolean"
+          }
+        },
+        "title": "GameScoreIn",
         "type": "object"
       },
       "AttendanceListOut": {

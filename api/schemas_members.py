@@ -182,6 +182,7 @@ class MemberDetail(MemberSummary):
     photo_public_consent: bool
     profile_photo_url: str | None = None
     player_photo_url: str | None = None  # admins only
+    staff_photo_url: str | None = None  # admins only
     # Contact details; null when the viewer may not see them (see the endpoint docstring).
     phone: str | None = None
     emergency_phone: str | None = None

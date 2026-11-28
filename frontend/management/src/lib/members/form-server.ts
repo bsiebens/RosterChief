@@ -38,8 +38,8 @@ export async function saveMember(event: RequestEvent, id?: string) {
 		return fail(res.status >= 400 && res.status < 600 ? res.status : 500, { fields: res.fields, message: res.fields && Object.keys(res.fields).length ? '' : (res.message ?? ''), code: res.code ?? '', values: valuesFromForm(form) });
 	}
 	const memberId = res.data!.id;
-	// Pictures: profile (`photo` endpoint) and official player picture (`player-photo`); each can be uploaded or removed.
-	for (const [field, path] of [['profile_photo', 'photo'], ['player_photo', 'player-photo']] as const) {
+	// Pictures: profile (`photo` endpoint), official player picture (`player-photo`) and staff picture (`staff-photo`); each can be uploaded or removed.
+	for (const [field, path] of [['profile_photo', 'photo'], ['player_photo', 'player-photo'], ['staff_photo', 'staff-photo']] as const) {
 		const file = form.get(field);
 		const upload = file instanceof File && file.size > 0;
 		if (!upload && form.get(`remove_${field}`) !== 'on') continue;

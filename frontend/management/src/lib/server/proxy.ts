@@ -35,8 +35,8 @@ const FORWARDED_REQUEST_HEADERS = [
 	'if-modified-since'
 ];
 
-/** Private member pictures: Django serves them at /members/<uuid>/(player-|profile-)photo/ and checks the session token. */
-const MEMBER_PHOTO = /^\/members\/[0-9a-f-]{36}\/(?:player-|profile-)?photo\/?$/;
+/** Private member pictures: Django serves them at /members/<uuid>/(player-|profile-|staff-|roster-|staff-roster-)photo/ and checks the session token. */
+const MEMBER_PHOTO = /^\/members\/[0-9a-f-]{36}\/(?:player-|profile-|staff-|roster-|staff-roster-)?photo\/?$/;
 
 export function isProxied(pathname: string) {
 	return pathname.startsWith(ALLAUTH_PREFIX) || pathname.startsWith(API_PREFIX) || pathname.startsWith(MEDIA_PREFIX) || MEMBER_PHOTO.test(pathname);

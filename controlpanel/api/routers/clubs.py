@@ -9,20 +9,21 @@ from django_countries import countries
 from ninja import Query, Router, Schema
 from ninja.pagination import paginate
 
-from authorization.permissions import is_platform_superuser  # noqa: F401
+from authorization.permissions import is_platform_superuser
 from authorization.services import ProtectedRoleError
 from club import services as club_services
 from club.models import Club, Domain, Sport
 from controlpanel import audit
 from controlpanel.models import ClubProvisioning
 from controlpanel.services import home_location as home_svc
+from controlpanel.services import photo_consent as consent_svc
 from controlpanel.services import provisioning
 from features.models import Subscription
 
 from ..auth import superuser_auth
 from ..errors import ApiError
 from ..idempotency import idempotent
-from ..schemas import ClubAdminIn, ClubAdminOut, ClubCreateIn, ClubDeleteIn, ClubDetailOut, ClubListOut, ClubUpdateIn, CountryOut, HomeLocationIn, HomeLocationOut, ProvisioningOut
+from ..schemas import ClubAdminIn, ClubAdminOut, ClubCreateIn, ClubDeleteIn, ClubDetailOut, ClubListOut, ClubUpdateIn, CountryOut, HomeLocationIn, HomeLocationOut, PhotoConsentEnabledOut, PhotoConsentOut, ProvisioningOut
 
 router = Router(tags=["clubs"])
 
@@ -239,3 +240,24 @@ def delete_home_location(request, club_id: UUID):
         raise ApiError(404, "not_found", "This club has no home location.")
     audit.record(request.user, "club.home_location_cleared", target=club, club=club)
     return 204, None
+
+
+def _consent_out(request, data: dict) -> dict:
+    return {**data, "skipped_count": len(data["skipped"]), "skipped": data["skipped"] if is_platform_superuser(request.user) else []}
+
+
+@router.get("/clubs/{club_id}/photo-consent", response=PhotoConsentOut, summary="How many of the club's people have given consent to publish their photos")
+def get_photo_consent(request, club_id: UUID):
+    """``skipped`` (names, people who said no) is only filled in for superusers, the ones who may enable consent."""
+    return _consent_out(request, consent_svc.photo_consent(_get_club(club_id)))
+
+
+@router.post("/clubs/{club_id}/photo-consent", response=PhotoConsentEnabledOut, auth=superuser_auth, summary="Switch photo consent on for everyone in the club, once (superuser)")
+def enable_photo_consent(request, club_id: UUID):
+    """Player and staff pictures of consenting people are public. People who withdrew consent, or registered through the form
+    without giving it, are skipped. A one-off: people added later start without consent."""
+    club = _get_club(club_id)
+    result = consent_svc.enable_for_everyone(request.user, club)
+    audit.record(request.user, "club.photo_consent_enabled", target=club, club=club, data={"updated": result["updated"], "skipped": len(result["skipped"])})
+    return _consent_out(request, result)
+

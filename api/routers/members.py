@@ -118,6 +118,7 @@ def _member_detail(request, member: Member) -> dict:
         "photo_url": member.photo_url,
         "profile_photo_url": member.profile_photo_url,
         "player_photo_url": member.player_photo_url if admin else None,
+        "staff_photo_url": member.staff_photo_url if admin else None,
         "roles": sorted(str(r.value) for r in member.roles),
         "club_staff": member.club_staff,
         "family_ids": sorted({str(link.family_id) for link in links}),
@@ -729,6 +730,22 @@ def upload_player_photo(request, member_id: uuid.UUID, photo: File[UploadedFile]
 def delete_player_photo(request, member_id: uuid.UUID):
     member = _visible_member(request, member_id)
     member_services.remove_photo(request.user, member, "player_photo")
+    return _member_detail(request, member)
+
+
+@router.post("/{member_id}/staff-photo", response=MemberDetail, summary="Upload the staff picture (admin)")
+def upload_staff_photo(request, member_id: uuid.UUID, photo: File[UploadedFile]):
+    """Multipart, field ``photo``: JPEG, PNG or WebP up to 5 MB (422 otherwise). Shown for staff positions (without one the
+    player picture is used); public only once ``photo_public_consent`` is set."""
+    member = _visible_member(request, member_id)
+    member_services.set_photo(request.user, member, photo, "staff_photo")
+    return _member_detail(request, member)
+
+
+@router.delete("/{member_id}/staff-photo", response=MemberDetail, summary="Remove the staff picture (admin)")
+def delete_staff_photo(request, member_id: uuid.UUID):
+    member = _visible_member(request, member_id)
+    member_services.remove_photo(request.user, member, "staff_photo")
     return _member_detail(request, member)
 
 

@@ -9,6 +9,11 @@ streamed by ``members.views.MemberPhotoView`` after this check; there is no publ
 * no ``field``: the *effective* picture, the profile picture, else the player picture. The player picture used as that
   fallback is shown club-wide like a profile picture (otherwise rosters would show broken images); asked for directly
   it keeps the stricter rules.
+* ``staff_photo``, the picture used for staff positions: the same rules as ``player_photo``.
+* the *position* pictures the club apps show: ``roster`` (a player position: the player picture, else the profile
+  picture) and ``staff_roster`` (a staff position: the staff picture, else the player picture, else the profile
+  picture). Shown club-wide like a profile picture; a player or staff picture also to anyone once
+  ``photo_public_consent`` is set, a profile picture never. The public roster API does not use these.
 
 Parents and guardians (families) do exist now (``members.models.FamilyMembership``) but do not grant picture access
 yet; if that is wanted, the check belongs next to the "member themselves" checks below.
@@ -39,8 +44,20 @@ def can_manage_members(user, club) -> bool:
     return club is not None and access.can_manage_members(user)
 
 
+def picture_for(member: Member, field: str | None):
+    """The stored file behind ``field`` (see ``can_view_member_photo``); empty or ``None`` when there is none."""
+    if field is None:
+        return member.photo
+    if field == "roster":
+        return member.roster_picture
+    if field == "staff_roster":
+        return member.staff_roster_picture
+    return getattr(member, field)
+
+
 def can_view_member_photo(user, member: Member, club=None, field: str | None = None) -> bool:
-    """``field`` is ``"player_photo"``, ``"profile_photo"`` or ``None`` for the effective picture."""
+    """``field`` is ``"player_photo"``, ``"profile_photo"``, ``"staff_photo"``, ``"roster"``, ``"staff_roster"`` or ``None``
+    for the effective picture."""
     authenticated = user is not None and user.is_authenticated and user.is_active
     if field is None:
         if member.profile_photo:
@@ -49,6 +66,10 @@ def can_view_member_photo(user, member: Member, club=None, field: str | None = N
             return True
         else:
             field = "player_photo"
+    if field in ("roster", "staff_roster"):
+        chosen = picture_for(member, field)
+        publishable = bool(chosen) and chosen.name != member.profile_photo.name
+        return (publishable and member.photo_public_consent) or can_view_member_photo(user, member, club, field="profile_photo")
     if field == "profile_photo":
         if not authenticated:
             return False

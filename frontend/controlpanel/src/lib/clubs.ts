@@ -18,6 +18,15 @@ export type ClubRow = {
 
 export type ClubAdmin = { id: string; email: string; first_name: string; last_name: string; is_owner: boolean };
 
+export type PhotoConsent = {
+	members: number;
+	consented: number;
+	to_enable: number;
+	skipped_count: number;
+	/** Filled in for superusers only. */
+	skipped: { id: string; name: string; reason: 'withdrew' | 'registered_without' }[];
+};
+
 export type ClubDetail = ClubRow & {
 	legal_name: string;
 	contact_email: string;

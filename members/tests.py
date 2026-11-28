@@ -15,7 +15,7 @@ from club.models import Club, Domain
 from club.services import create_club, grant_login
 from controlpanel.tests import login_session, make_user
 from members.models import Member
-from members.services.photos import can_view_member_photo
+from members.services.photos import can_view_member_photo, picture_for
 from rosterchief.storage import private_storage
 
 User = get_user_model()
@@ -127,6 +127,23 @@ class PrivatePhotoTests(TestCase):
         other_owner = User.objects.get(email="owner2@photo.test")
         for name in ("photo", "player_photo", "profile_photo"):
             self.assertEqual(self.get(name, user=other_owner).status_code, 404, name)
+
+    def test_position_pictures_follow_the_cascade_and_never_publish_the_profile_picture(self):
+        with schema_context(self.club.schema_name):
+            m = self.member  # has a profile and a player picture
+            m.photo_public_consent = True
+            self.assertEqual(picture_for(m, "roster").name, m.player_photo.name)
+            self.assertEqual(picture_for(m, "staff_roster").name, m.player_photo.name)
+            m.staff_photo = "members/staff.png"
+            self.assertEqual(picture_for(m, "staff_roster").name, "members/staff.png")
+            self.assertEqual(picture_for(m, "roster").name, m.player_photo.name)
+            self.assertTrue(can_view_member_photo(None, m, self.club, field="staff_roster"))  # consented
+            m.staff_photo = m.player_photo = ""
+            for field in ("roster", "staff_roster"):
+                self.assertEqual(picture_for(m, field).name, m.profile_photo.name)
+                self.assertTrue(can_view_member_photo(self.teammate, m, self.club, field=field))
+                self.assertFalse(can_view_member_photo(None, m, self.club, field=field))  # consent does not publish a profile picture
+            self.assertIsNone(m.public_staff_photo_url)
 
     def test_public_consent_opens_only_the_player_photo(self):
         with schema_context(self.club.schema_name):

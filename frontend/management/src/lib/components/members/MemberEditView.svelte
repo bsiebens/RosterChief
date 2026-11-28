@@ -24,7 +24,7 @@
 <svelte:head><title>{pageTitle(t('members.form.title_edit', { name: data.name }))}</title></svelte:head>
 
 {#if data.initial}
-<MemberForm action="?/save" initial={form?.values ?? data.initial} fields={form?.fields} message={form?.message} code={form?.code} cancelHref="/members/{data.id}" profilePhotoUrl={data.profilePhotoUrl} playerPhotoUrl={data.playerPhotoUrl} />
+<MemberForm action="?/save" initial={form?.values ?? data.initial} fields={form?.fields} message={form?.message} code={form?.code} cancelHref="/members/{data.id}" profilePhotoUrl={data.profilePhotoUrl} playerPhotoUrl={data.playerPhotoUrl} staffPhotoUrl={data.staffPhotoUrl} />
 {/if}
 
 <Modal bind:open={confirmOpen} title={t('members.form.delete_title')}>

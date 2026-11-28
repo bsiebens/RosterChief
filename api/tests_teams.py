@@ -236,7 +236,19 @@ class TeamsApiTests(TestCase):
             self.assertTrue(first and first.startswith("/media/"), first)
             self.assertEqual(self.admin("get", f"/{self.u12.pk}").json()["photo_url"], first)
             self.assertIsNone(self.admin("get", f"/{self.u12.pk}?season={self.old_season.pk}").json()["photo_url"])  # per season
-            self.assertNotEqual(up(self._png()).json()["photo_url"], first)  # replaced
+            # focal point
+            focal = lambda body, user=None: Client().patch(  # noqa: E731
+                f"{BASE}/{self.u12.pk}/photo", body, content_type="application/json", HTTP_HOST=self.host, HTTP_X_SESSION_TOKEN=login_session(user or self.owner)
+            )
+            point = {"focal_x": 20, "focal_y": 80, "season_id": str(self.season.pk)}
+            self.assertEqual(focal(point, user=self.coach_user).status_code, 403)
+            self.assertEqual(focal({**point, "focal_x": 101}).status_code, 422)
+            self.assertEqual(focal({**point, "season_id": str(self.old_season.pk)}).status_code, 422)  # no photo that season
+            body = focal(point).json()
+            self.assertEqual((body["photo_focal_x"], body["photo_focal_y"]), (20, 80))
+            replaced = up(self._png()).json()
+            self.assertNotEqual(replaced["photo_url"], first)  # replaced
+            self.assertEqual((replaced["photo_focal_x"], replaced["photo_focal_y"]), (50, 50))  # a new picture starts centred
             self.assertEqual(self.admin("delete", f"/{self.u12.pk}/photo").status_code, 204)
             self.assertIsNone(self.admin("get", f"/{self.u12.pk}").json()["photo_url"])
             self.assertTrue(AuditEntry.objects.filter(action="team.photo_set").exists())

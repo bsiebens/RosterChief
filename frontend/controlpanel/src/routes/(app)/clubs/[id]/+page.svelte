@@ -13,6 +13,7 @@
 	import Kpi from '#lib/components/Kpi.svelte';
 	import PieChart from '#lib/components/PieChart.svelte';
 	import StatGroupCard from '#lib/components/StatGroup.svelte';
+	import PhotoConsentCard from '#lib/components/club/PhotoConsentCard.svelte';
 	import PlanCard from '#lib/components/club/PlanCard.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 
@@ -114,6 +115,7 @@
 		<PlanCard {club} subscriptions={data.subscriptions} plans={data.plans} billing={data.billing} {isSuperuser} {canEdit} onchange={refresh} />
 		<BillingCard {club} billing={data.billing} {canEdit} onchange={refresh} archiveDays={data.archiveAfterDays} />
 		<HomeLocationCard {club} location={data.overview?.home_location ?? null} countries={data.countries} {canEdit} onchange={refresh} />
+		{#if data.photoConsent}<PhotoConsentCard {club} consent={data.photoConsent} {isSuperuser} onchange={refresh} />{/if}
 		{#if isSuperuser}
 			<section class="card flex flex-col gap-3 p-4">
 				<h2 class="flex items-center gap-2 font-display text-sm font-extrabold uppercase"><Download size={16} aria-hidden="true" /> Club backup</h2>

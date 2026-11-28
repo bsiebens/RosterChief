@@ -58,7 +58,7 @@ class LeaderOut(Schema):
     number: int | None = None
     member_id: uuid.UUID | None = None
     initials: str = ""
-    photo_url: str | None = None  # the matched member's player picture (the file view enforces who may see it)
+    photo_url: str | None = None  # the matched member's player picture, else profile picture (the file view enforces who may see it)
     total: int
     goals: int = 0
     pct: int  # share of the leader's total, for a bar

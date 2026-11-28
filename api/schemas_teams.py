@@ -92,9 +92,17 @@ class StaffEntryOut(Schema):
     is_self: bool = False
 
 
+class TeamPhotoFocalIn(Schema):
+    focal_x: int
+    focal_y: int
+    season_id: UUID | None = None
+
+
 class TeamDetailOut(TeamBase):
     season_id: UUID | None = None
     photo_url: str | None = None  # the team photo of that season
+    photo_focal_x: int | None = None  # where a cropped display of it centres, percent from the left/top; null without a photo
+    photo_focal_y: int | None = None
     can_manage: bool = False  # the signed-in person may edit this team's roster and staff
     analytics_available: bool = False  # game analytics exist for this club (hockey + the analytics feature): GET /teams/{id}/analytics
     roster: list[RosterEntryOut]
