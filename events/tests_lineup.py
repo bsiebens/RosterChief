@@ -18,7 +18,7 @@ from events.tasks import publish_scheduled_lineups
 from members.models import AuditEntry, Member
 from members.services.errors import Invalid, NotAllowed
 from notifications.models import InboxNotification, OutboxEntry
-from teams.models import Position, StaffAssignment, Team, TeamMembership
+from teams.models import LineupSlotPosition, Position, StaffAssignment, Team, TeamMembership
 
 S = Attendance.AttendanceStatus
 
@@ -327,24 +327,30 @@ class LineupTests(TestCase):
             self.assertIn("slots", ctx.exception.errors)
         self.assertEqual(self.slots_of(self.ann), ["line1.c"])  # nothing changed by the failures
 
-    def test_a_player_can_hold_several_slots(self):
+    def test_one_regular_slot_plus_one_per_special_group(self):
+        special = [{"key": k, "label": k, "special": True, "slots": [{"key": "c", "label": "C"}, {"key": "lw", "label": "LW"}]} for k in ("pp1", "pk1")]
+        self.enable_slots(self.TEMPLATE + special)
+        self.pick([self.ann, self.bob], {"line1.c": self.ann.pk, "pp1.c": self.ann.pk, "pk1.c": self.ann.pk, "line1.lw": self.bob.pk})
+        self.assertEqual(self.slots_of(self.ann), ["line1.c", "pk1.c", "pp1.c"])
+        for slots in ({"line1.c": self.ann.pk, "goalies.g1": self.ann.pk}, {"line1.c": self.ann.pk, "line1.lw": self.ann.pk}, {"pp1.c": self.ann.pk, "pp1.lw": self.ann.pk}):
+            with self.assertRaises(Invalid) as ctx:
+                self.pick([self.ann, self.bob], slots)
+            self.assertIn("slots", ctx.exception.errors, slots)
+        self.assertEqual(self.slots_of(self.ann), ["line1.c", "pk1.c", "pp1.c"])  # nothing changed by the failures
+        self.pick([self.bob])  # un-picking removes all of a player's slots
+        self.assertEqual(LineupSlotAssignment.objects.filter(lineup=self.lineup, member=self.ann).count(), 0)
+
+    def test_slot_positions_follow_the_template(self):
+        LineupSlotPosition.objects.create(slot="c", position=self.forward)
+        LineupSlotPosition.objects.create(slot="g1", position=self.goalie)
+        LineupSlotPosition.objects.create(slot="gone", position=self.goalie)
+        self.assertEqual(svc.slot_positions(), {})  # no lines for this sport
         self.enable_slots()
-        both = {"line1.c": self.ann.pk, "goalies.g1": self.ann.pk, "line1.lw": self.bob.pk}
-        self.pick([self.ann, self.bob], both)
-        self.assertEqual(self.slots_of(self.ann), ["goalies.g1", "line1.c"])
-        self.assertEqual(svc.selection_slots(self.lineup), {self.ann.pk: ["goalies.g1", "line1.c"], self.bob.pk: ["line1.lw"]})  # template order
-        self.pick([self.ann, self.bob], {"line1.c": self.ann.pk, "goalies.g1": self.bob.pk, "line1.lw": self.bob.pk})  # clear one of ann's two
-        self.assertEqual((self.slots_of(self.ann), self.slots_of(self.bob)), (["line1.c"], ["goalies.g1", "line1.lw"]))
-        self.pick([self.ann], {"line1.c": self.ann.pk})  # un-picking bob removes all his slots
-        self.assertEqual(LineupSlotAssignment.objects.filter(lineup=self.lineup, member=self.bob).count(), 0)
-        self.pick([self.ann])  # un-picking with slots omitted too
-        self.assertEqual(self.slots_of(self.ann), ["line1.c"])
-        self.pick([self.bob])
-        self.assertEqual(svc.selection_slots(self.lineup), {})
+        self.assertEqual(svc.slot_positions(), {"c": self.forward.pk, "g1": self.goalie.pk})
 
     def test_slots_do_not_touch_publishing_and_survive_template_changes(self):
         sport = self.enable_slots()
-        self.pick([self.ann, self.bob], {"goalies.g1": self.ann.pk, "line1.c": self.bob.pk, "line1.lw": self.ann.pk})
+        self.pick([self.ann, self.bob], {"goalies.g1": self.ann.pk, "line1.c": self.bob.pk})
         svc.publish_lineup(self.coach_user, self.lineup)
         self.assertEqual((self.status(self.ann), self.status(self.bob)), (S.SELECTED, S.SELECTED))
         sport.lineup_template = [{"key": "line1", "label": "Line 1", "slots": [{"key": "c", "label": "C"}]}]  # goalies and lw removed
@@ -366,13 +372,13 @@ class LineupTests(TestCase):
 
     def test_overview_context_with_lines(self):
         self.enable_slots()
-        self.pick([self.ann, self.bob], {"goalies.g1": self.ann.pk, "line1.c": self.ann.pk, "line1.lw": self.bob.pk})
+        self.pick([self.ann, self.bob], {"goalies.g1": self.ann.pk, "line1.lw": self.bob.pk})
         ctx = svc.overview_context(self.lineup)
         self.assertEqual(
             self.groups(ctx),
             {
                 "Goalies": [("G1", self.ann.get_full_name()), ("G2", None)],  # the empty slot prints as a dash
-                "Line 1": [("LW", self.bob.get_full_name()), ("C", self.ann.get_full_name())],  # ann is in two groups
+                "Line 1": [("LW", self.bob.get_full_name()), ("C", None)],
             },
         )
         self.assertEqual(ctx["loose"], [])

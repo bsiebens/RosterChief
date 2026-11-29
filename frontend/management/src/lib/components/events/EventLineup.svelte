@@ -202,7 +202,7 @@
 				{/each}
 			</section>
 		{:else if view === 'lines' && linesOn}
-			<LineupLines template={lineup.template ?? []} members={pickedMembers} bind:slots editable busy={busy} {pdfHref} onsave={save} saveDisabled={!dirty} hideActions />
+			<LineupLines template={lineup.template ?? []} slotPositions={lineup.slot_positions ?? {}} members={pickedMembers} bind:slots editable busy={busy} {pdfHref} onsave={save} saveDisabled={!dirty} hideActions />
 		{/if}
 		<p class="text-xs text-muted">{lineup.published_at ? t('events.lineup.notify_hint_published') : t('events.lineup.notify_hint')}</p>
 		<div class="action-dock md:sticky md:bottom-2 md:z-10 md:rounded-box md:border md:border-line md:bg-(--portal-panel) md:p-2.5 md:shadow-sm"><div class="grid w-full gap-1.5">
@@ -311,14 +311,14 @@
 					</div>
 					{#if linesOn}
 						<div class="card card-body gap-2">
-							<LineupLines template={lineup.template ?? []} members={pickedMembers} bind:slots editable busy={busy} {pdfHref} title={t('coach.lu_view_lines')} onsave={save} saveDisabled={!dirty} />
+							<LineupLines template={lineup.template ?? []} slotPositions={lineup.slot_positions ?? {}} members={pickedMembers} bind:slots editable busy={busy} {pdfHref} title={t('coach.lu_view_lines')} onsave={save} saveDisabled={!dirty} />
 						</div>
 					{/if}
 				</div>
 			</div>
 		{/if}
 	{:else if lineup.status === 'published' && linesOn && lineup.members.some((m) => m.selected && m.slots?.length)}
-		<LineupLines template={lineup.template ?? []} members={lineup.members.filter((m) => m.selected)} slots={savedSlots} {pdfHref} />
+		<LineupLines template={lineup.template ?? []} slotPositions={lineup.slot_positions ?? {}} members={lineup.members.filter((m) => m.selected)} slots={savedSlots} {pdfHref} />
 	{:else if lineup.status === 'published'}
 		<div class="card">
 			{#each byPosition(lineup.members.filter((m) => m.selected)) as [position, members] (position)}

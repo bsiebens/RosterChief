@@ -28,6 +28,22 @@ class PositionOrderIn(Schema):
     ids: list[UUID]
 
 
+class LineupSlotTypeOut(Schema):
+    key: str
+    label: str
+    groups: list[str]
+    position_id: UUID | None = None
+
+
+class LineupSlotsOut(Schema):
+    enabled: bool
+    slots: list[LineupSlotTypeOut]
+
+
+class LineupSlotPositionsIn(Schema):
+    positions: dict[str, UUID | None]  # slot key -> player position; null removes the mapping; keys not sent stay as they are
+
+
 class PositionPatch(Schema):
     """Only the fields that are sent are changed."""
 

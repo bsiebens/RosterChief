@@ -43,6 +43,12 @@
 	}
 	const chatOn = $derived(chatEnabled(data.me) || (!data.me && a.status === 'authenticated' && a.memberChatEnabled === true));
 	$effect(() => (chatOn ? chatList.acquire() : undefined));
+	// The title row stays on one line: when the full context line does not fit next to the title, the page's short form is shown.
+	let titleRoom = $state(0);
+	let titleWidth = $state(0);
+	let contextWidth = $state(0);
+	let badgeWidth = $state(0);
+	const shortContext = $derived(!!header.contextShort && titleWidth + contextWidth + badgeWidth + 32 > titleRoom);
 	let navOpen = $state(false);
 	afterNavigate(() => { navOpen = false; });
 	// People with both a member side and a staff side land in the app they used last (see lib/landing.ts).
@@ -105,7 +111,7 @@
 			</div>
 		{/if}
 
-		<header class="z-10 min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-white px-3 py-2 sm:px-5 {portal ? 'md:sticky md:top-0 md:min-h-16 md:gap-4 md:px-7' : 'lg:sticky lg:top-0 lg:min-h-16 lg:gap-4 lg:px-7'} {portal ? 'hidden md:flex' : 'flex'}" class:portal-topbar={!!portal}>
+		<header class="z-10 min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-white px-3 py-2 sm:px-5 {portal ? 'md:sticky md:top-0 md:min-h-16 md:gap-4 md:px-7' : 'lg:sticky lg:top-0 lg:min-h-16 lg:gap-4 lg:px-7'} {portal ? 'hidden md:flex' : 'flex'} {portal ? 'xl:flex-nowrap' : 'lg:flex-nowrap'}" class:portal-topbar={!!portal}>
 			{#if !clubShell}
 				<a class="flex shrink-0 items-center gap-2.5" href={home}>
 					{#if data.mode === 'club' && data.branding}
@@ -118,25 +124,34 @@
 				</a>
 				<span class="h-6 w-px bg-line" aria-hidden="true"></span>
 			{/if}
-			<span class="min-w-0 truncate font-display text-lg font-extrabold text-ink uppercase sm:text-2xl">{header.title}</span>
-			{#if parent && season}<span class="badge badge-outline hidden md:inline-flex">{season}</span>{/if}
-			{#if header.context}<span class="hidden font-mono text-xs text-muted sm:inline">{header.context}</span>{/if}
-			<!-- The badge and buttons are snippets owned by the page: while navigating away they can briefly read the next page's data
-			     and throw. The boundary swallows that (the next page sets its own header a moment later). -->
-			{#key header.badge}<svelte:boundary>
-				{#if header.badge}{@render header.badge()}{/if}
-				{#snippet failed()}{/snippet}
-			</svelte:boundary>{/key}
-			<div class="flex-1"></div>
-			{#key header.actions}<svelte:boundary>
-				{#if header.actions}
-					<div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{@render header.actions()}</div>
+			<!-- Takes whatever the buttons leave over (basis 0), so its width does not depend on what it shows. The context line gives way first. -->
+			<div class="relative flex min-w-[12rem] flex-1 basis-0 items-center gap-x-3" bind:clientWidth={titleRoom}>
+				<span class="min-w-0 truncate font-display text-lg font-extrabold text-ink uppercase sm:text-2xl"><span class="inline-block" bind:offsetWidth={titleWidth}>{header.title}</span></span>
+				{#if parent && season}<span class="badge badge-outline hidden shrink-0 md:inline-flex">{season}</span>{/if}
+				{#if header.context}
+					<!-- Never visible: measures the full context line. -->
+					<span class="invisible absolute top-0 left-0 size-0 overflow-hidden" aria-hidden="true"><span class="inline-block font-mono text-xs whitespace-nowrap" bind:offsetWidth={contextWidth}>{header.context}</span></span>
+					<span class="hidden min-w-0 shrink-[1000] truncate font-mono text-xs text-muted sm:inline">{shortContext ? header.contextShort : header.context}</span>
 				{/if}
-				{#snippet failed()}{/snippet}
-			</svelte:boundary>{/key}
-			{#if headerBack.link}<a class="btn btn-outline gap-2" href={headerBack.link.href}><ArrowLeft size={16} aria-hidden="true" /> {headerBack.link.label}</a>{/if}
-			{#if management}<NotificationBell />{/if}
-			{#if portal}<div class="hidden md:block"><NotificationBell {portal} /></div>{/if}
+				<!-- The badge and buttons are snippets owned by the page: while navigating away they can briefly read the next page's data
+				     and throw. The boundary swallows that (the next page sets its own header a moment later). -->
+				<span class="flex shrink-0 empty:hidden" bind:offsetWidth={badgeWidth}>{#key header.badge}<svelte:boundary>
+					{#if header.badge}{@render header.badge()}{/if}
+					{#snippet failed()}{/snippet}
+				</svelte:boundary>{/key}</span>
+			</div>
+			<!-- One cluster, so the bell never drops to a row of its own. -->
+			<div class="ml-auto flex max-w-full min-w-0 items-center justify-end gap-2">
+				{#key header.actions}<svelte:boundary>
+					{#if header.actions}
+						<div class="flex min-w-0 flex-wrap items-center justify-end gap-2">{@render header.actions()}</div>
+					{/if}
+					{#snippet failed()}{/snippet}
+				</svelte:boundary>{/key}
+				{#if headerBack.link}<a class="btn btn-outline gap-2" href={headerBack.link.href}><ArrowLeft size={16} aria-hidden="true" /> {headerBack.link.label}</a>{/if}
+				{#if management}<NotificationBell />{/if}
+				{#if portal}<div class="hidden md:block"><NotificationBell {portal} /></div>{/if}
+			</div>
 			{#if !clubShell}<LangSwitcher /><AccountMenu {email} />{/if}
 		</header>
 

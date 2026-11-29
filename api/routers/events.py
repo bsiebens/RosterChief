@@ -856,6 +856,7 @@ def _lineup_out(request, event, lineup=None) -> dict:
                 "member": _ref(r["member"]),
                 "slots": slots.get(r["member"].pk, []) if r["selected"] else [],
                 "position": r["position"],
+                "position_id": r["position_id"],
                 "jersey_number": r["jersey_number"],
                 "status": r["status"],
                 "available": r["available"],
@@ -878,6 +879,7 @@ def _lineup_out(request, event, lineup=None) -> dict:
         "members": members,
         "slots_enabled": config[0],
         "template": config[1],
+        "slot_positions": lineup_svc.slot_positions(config),
     }
 
 

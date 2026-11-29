@@ -1,5 +1,9 @@
 """The line-up template of a sport: ordered groups of slots, e.g. ``[{"key": "line1", "label": "Line 1", "slots": [{"key": "c", "label": "C"}]}]``.
 
+A group may be marked ``"special": true`` (power play, penalty kill ...). A player is in at most one regular slot of the whole
+template, and additionally at most once in each special group (``slot_scope``). The *slot key* ("c", "g1" ...) is the type of
+position of a slot: clubs map it to one of their player positions (``slot_types``, ``teams.LineupSlotPosition``).
+
 A player's slot is stored as ``"<group key>.<slot key>"``. Platform admins edit the template (``clean_template`` validates it);
 everything that reads one is tolerant: unknown slots are simply "unassigned". Slots are informational only and never used for statistics."""
 
@@ -68,7 +72,7 @@ def clean_template(raw) -> list[dict]:
             slot_keys.add(skey)
             slots.append({"key": skey, "label": slabel})
         total += len(slots)
-        out.append({"key": key, "label": label, "slots": slots})
+        out.append({"key": key, "label": label, "slots": slots, **({"special": True} if g.get("special") is True else {})})
     if total > MAX_SLOTS:
         raise TemplateError(f"At most {MAX_SLOTS} slots in total.")
     return out
@@ -83,3 +87,22 @@ def slot_keys(template) -> set[str]:
                 if isinstance(s, dict) and g.get("key") and s.get("key"):
                     keys.add(f"{g['key']}.{s['key']}")
     return keys
+
+
+def slot_scope(template, slot) -> str:
+    """Where a player may appear only once: the group of ``slot`` when that is a special group, else "" (all regular slots together)."""
+    group_key = (slot or "").partition(".")[0]
+    special = any(isinstance(g, dict) and g.get("key") == group_key and g.get("special") for g in template if isinstance(template, list))
+    return group_key if special else ""
+
+
+def slot_types(template) -> list[dict]:
+    """The distinct slot keys of a (stored) template in template order: ``{"key", "label", "groups": [group labels]}`` (label of the first occurrence)."""
+    types: dict = {}
+    for g in template if isinstance(template, list) else []:
+        if isinstance(g, dict) and g.get("key"):
+            for s in g.get("slots") or []:
+                if isinstance(s, dict) and s.get("key"):
+                    entry = types.setdefault(s["key"], {"key": s["key"], "label": s.get("label", ""), "groups": []})
+                    entry["groups"].append(g.get("label", ""))
+    return list(types.values())

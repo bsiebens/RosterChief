@@ -27,6 +27,7 @@
 	$effect(() => {
 		list = [...(data.positions ?? [])];
 	});
+	const playerPositions = $derived((data.positions ?? []).filter((p) => !p.staff_position));
 	const nextOrdering = $derived(Math.max(0, ...(data.positions ?? []).map((p) => p.ordering)) + 1);
 	let reorderForm: HTMLFormElement | undefined = $state();
 	let idsValue = $state('');
@@ -153,6 +154,32 @@
 					</tbody>
 				</table>
 			</div>
+		{/if}
+
+		{#if data.lineupSlots?.enabled && data.lineupSlots.slots.length}
+			<form method="POST" action="?/slots" class="card card-body gap-3" use:enhance={submit(() => {})}>
+				<div>
+					<h2 class="font-display text-base font-extrabold tracking-[.04em] text-ink uppercase">{t('positions.slots.title')}</h2>
+					<p class="mt-1 max-w-prose text-sm text-muted">{t('positions.slots.help')}</p>
+				</div>
+				{#if form?.posAction === 'slots'}<Alert kind="error" title={t('positions.slots.failed')}>{form.posError}</Alert>{/if}
+				{#if form?.done === 'slots'}<Alert kind="success">{t('positions.slots.saved')}</Alert>{/if}
+				<div class="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+					{#each data.lineupSlots.slots as s (s.key)}
+						<label class="flex items-center gap-3">
+							<span class="min-w-0 flex-1">
+								<span class="block font-display text-sm font-bold text-ink uppercase">{s.label}</span>
+								<span class="block truncate text-xs text-muted" title={s.groups.join(', ')}>{s.groups.join(', ')}</span>
+							</span>
+							<select class="select select-sm w-44 shrink-0" name="slot:{s.key}" value={s.position_id ?? ''}>
+								<option value="">{t('positions.slots.any')}</option>
+								{#each playerPositions as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+							</select>
+						</label>
+					{/each}
+				</div>
+				<div class="flex justify-end"><button class="btn btn-primary" type="submit" disabled={busy}>{t('positions.slots.save')}</button></div>
+			</form>
 		{/if}
 	</div>
 </div>

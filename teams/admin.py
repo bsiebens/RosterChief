@@ -3,6 +3,7 @@ from django.contrib import admin
 from rosterchief.admin import ClubAdminMixin
 
 from .models import (
+    LineupSlotPosition,
     NumberPool,
     NumberReservation,
     OfficialLevel,
@@ -71,6 +72,13 @@ class StaffAssignmentAdmin(ClubAdminMixin, admin.ModelAdmin):
     search_fields = ["member__first_name", "member__last_name", "team__name"]
     list_select_related = ["member", "team", "season", "position"]
     autocomplete_fields = ["member", "team"]
+
+
+@admin.register(LineupSlotPosition)
+class LineupSlotPositionAdmin(ClubAdminMixin, admin.ModelAdmin):
+    list_display = ["slot", "position"]
+    search_fields = ["slot", "position__name"]
+    list_select_related = ["position"]
 
 
 @admin.register(Position)

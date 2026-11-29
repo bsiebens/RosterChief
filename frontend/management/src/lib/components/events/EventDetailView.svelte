@@ -90,7 +90,8 @@
     // On a coach phone the header is the kind of event (Training, Game ...) on every tab, with the day and start time above it; the title and the rest are below.
     const phoneTitle = $derived(t(kindLabelKey(ev.kind)));
     const phoneContext = $derived(`${new Intl.DateTimeFormat(getLang(), {weekday: 'short', day: 'numeric', month: 'short'}).format(new Date(ev.start))} · ${formatTime(ev.start)}`);
-    usePageHeader(() => ({title: phone ? phoneTitle : ev.title, context: phone ? phoneContext : `${t(kindLabelKey(ev.kind))} · ${formatDay(ev.start)}`, badge, actions}));
+    const shortDay = $derived(new Intl.DateTimeFormat(getLang(), {day: 'numeric', month: 'short'}).format(new Date(ev.start)));
+    usePageHeader(() => ({title: phone ? phoneTitle : ev.title, context: phone ? phoneContext : `${t(kindLabelKey(ev.kind))} · ${formatDay(ev.start)}`, contextShort: phone ? '' : `${t(kindLabelKey(ev.kind))} · ${shortDay}`, badge, actions}));
     const whereWhen = $derived([formatRange(ev.start, ev.end), ev.location ? [ev.location.name, ev.location.city].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · '));
 </script>
 
