@@ -82,7 +82,7 @@
 	}
 	const badge = { ok: 'badge-success', error: 'badge-error', running: 'badge-info', paused: 'badge-warning', never: '' } as const;
 	const barColor = (s: string) => (s === 'success' ? 'bg-ok' : s === 'failure' ? 'bg-club' : 'bg-ice');
-	const columns = 'grid-cols-[1.5rem_6rem_minmax(14rem,1fr)_14rem_10rem_8.5rem_17.5rem]';
+	const columns = 'grid-cols-[1.5rem_6rem_minmax(14rem,1fr)_14rem_10rem_6.5rem_8.5rem_17.5rem]';
 </script>
 
 <svelte:head><title>Jobs · RosterChief</title></svelte:head>
@@ -109,9 +109,9 @@
 {#if notice}<Alert kind={notice.kind}>{notice.text}</Alert>{/if}
 
 <div class="card overflow-x-auto">
-	<div class="min-w-[64rem]">
+	<div class="min-w-[71.5rem]">
 		<div class="grid {columns} items-center gap-3 border-b border-line bg-subhead px-4 py-2 font-mono text-[10px] tracking-[.06em] text-dim uppercase">
-			<span></span><span>Status</span><span>Job</span><span>Schedule</span><span>Next run{zoneShort ? ` (${zoneShort})` : ''}</span><span>Recent</span><span class="text-right">Actions</span>
+			<span></span><span>Status</span><span>Job</span><span>Schedule</span><span>Next run{zoneShort ? ` (${zoneShort})` : ''}</span><span>Last run</span><span>Recent</span><span class="text-right">Actions</span>
 		</div>
 
 		{#each jobs as job (job.name)}
@@ -136,6 +136,9 @@
 					</span>
 					<span class="font-mono text-[11px] text-slate">
 						{#if job.enabled && job.next_run_at}{when(job.next_run_at)}<span class="block text-dim">{relative(job.next_run_at)}</span>{:else}<span class="text-dim">—</span>{/if}
+					</span>
+					<span class="font-mono text-[11px] text-slate">
+						{#if job.latest}{job.latest.duration_seconds != null ? took(job.latest.duration_seconds) : job.latest.status}<span class="block text-dim">{relative(job.latest.started_at)}</span>{:else}<span class="text-dim">—</span>{/if}
 					</span>
 					<span class="flex items-center gap-0.5">
 						{#each job.recent as status, i (i)}<span class="h-4 w-1.5 rounded-sm {barColor(status)}" title={status}></span>{:else}<span class="font-mono text-[11px] text-dim">—</span>{/each}
