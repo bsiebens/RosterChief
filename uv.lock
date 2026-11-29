@@ -1640,7 +1640,7 @@ wheels = [
 
 [[package]]
 name = "rosterchief"
-version = "1.0.0rc20"
+version = "1.0.0rc21"
 source = { virtual = "." }
 dependencies = [
     { name = "beautifulsoup4" },
