@@ -9,7 +9,7 @@ from django.db import connection
 from django.test import Client, TestCase
 from django_tenants.utils import schema_context
 
-from club.models import Club, Domain
+from club.models import Club, Domain, Sport
 from club.services import create_club, grant_login
 from controlpanel.tests import login_session, make_user
 from events.models import Season
@@ -103,6 +103,7 @@ class TeamSettingsApiTests(TestCase):
             ("patch", f"/number-pools/{pid}", {"name": "X"}),
             ("delete", f"/number-pools/{pid}", None),
             ("post", f"/number-pools/{pid}/reservations", {"number": 1}),  # needs a team to manage
+            ("put", "/team-lineup-slots", {"positions": {}}),
         ]
         for method, path, data in writes:
             self.assertEqual(self.call(method, path, self.coach_user, data).status_code, 403, (method, path))
@@ -110,6 +111,31 @@ class TeamSettingsApiTests(TestCase):
             self.assertEqual(self.call(method, path, self.coach_user).status_code, 200, path)
         for method, path, data in [*writes, ("get", "/team-positions", None), ("get", "/officiating/people", None)]:
             self.assertIn(self.call(method, path, None, data).status_code, (401, 403))
+
+    # -- line-up slots --
+
+    def test_lineup_slot_positions(self):
+        self.assertEqual(self.admin("get", "/team-lineup-slots").json(), {"enabled": False, "slots": []})
+        template = [
+            {"key": "line1", "label": "Line 1", "slots": [{"key": "lw", "label": "LW"}, {"key": "c", "label": "C"}]},
+            {"key": "line2", "label": "Line 2", "slots": [{"key": "c", "label": "C"}]},
+        ]
+        self.club.sport = Sport.objects.create(name="Mapped sport", lineup_slots_enabled=True, lineup_template=template)
+        self.club.save(update_fields=["sport"])
+        forward, coach = self.mkpos("Forward"), self.mkpos("Coach", staff_position=True)
+        body = self.admin("get", "/team-lineup-slots").json()
+        self.assertEqual(body["slots"], [{"key": "lw", "label": "LW", "groups": ["Line 1"], "position_id": None}, {"key": "c", "label": "C", "groups": ["Line 1", "Line 2"], "position_id": None}])
+        # one position on several slots
+        r = self.admin("put", "/team-lineup-slots", {"positions": {"lw": forward["id"], "c": forward["id"]}})
+        self.assertEqual([s["position_id"] for s in r.json()["slots"]], [forward["id"], forward["id"]], r.content)
+        r = self.admin("put", "/team-lineup-slots", {"positions": {"lw": None}})  # keys not sent stay
+        self.assertEqual([s["position_id"] for s in r.json()["slots"]], [None, forward["id"]])
+        for positions in ({"nope": forward["id"]}, {"c": coach["id"]}, {"c": str(uuid.uuid4())}):
+            self.assertEqual(self.admin("put", "/team-lineup-slots", {"positions": positions}).status_code, 422, positions)
+        self.assertEqual(len(self.audit("club.lineup_slot_positions_changed")), 2)
+        # a mapped but unused position can still be deleted; the mapping goes with it
+        self.assertEqual(self.admin("delete", f"/team-positions/{forward['id']}").status_code, 204)
+        self.assertEqual([s["position_id"] for s in self.admin("get", "/team-lineup-slots").json()["slots"]], [None, None])
 
     # -- positions --
 

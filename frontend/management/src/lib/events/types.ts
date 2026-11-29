@@ -213,8 +213,8 @@ export type BulkAnswerOut = { results: BulkResult[] };
 
 // -- line-up --
 
-export type LineupMember = { member: Ref; position: string; jersey_number: number | null; status: string; available: boolean; on_roster: boolean; selected: boolean; slots?: string[]; note?: string; games_rate?: number | null; practices_rate?: number | null };
-export type LineupTemplateGroup = { key: string; label: string; slots: { key: string; label: string }[] };
+export type LineupMember = { member: Ref; position: string; position_id?: string | null; jersey_number: number | null; status: string; available: boolean; on_roster: boolean; selected: boolean; slots?: string[]; note?: string; games_rate?: number | null; practices_rate?: number | null };
+export type LineupTemplateGroup = { key: string; label: string; /** Power play etc.: may be combined with a regular line. */ special?: boolean; slots: { key: string; label: string }[] };
 /** GET /events/{id}/lineup */
 export type Lineup = {
 	available: boolean;
@@ -228,6 +228,8 @@ export type Lineup = {
 	/** Set per sport by platform admins; slots are informational only (never used for statistics). */
 	slots_enabled?: boolean;
 	template?: LineupTemplateGroup[];
+	/** The club's mapping: slot key (without the group) -> position id. */
+	slot_positions?: Record<string, string>;
 };
 export type LineupPublishOut = { lineup: Lineup; newly_selected: string[]; dropped: string[] };
 

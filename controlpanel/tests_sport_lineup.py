@@ -26,6 +26,12 @@ class SportLineupSlotsTests(UserApiBase):
         self.assertTrue(sport.lineup_slots_enabled)
         self.assertTrue(PlatformAuditLog.objects.filter(action="sport.lineup_slots_changed", target_id=str(sport.pk)).exists())
 
+    def test_special_groups_are_kept(self):
+        sport = Sport.objects.create(name="Ice hockey")
+        template = [{**TEMPLATE[0], "special": False}, {**TEMPLATE[1], "special": True}]
+        r = self.put(sport, {"enabled": True, "template": template})
+        self.assertEqual([g.get("special", False) for g in r.json()["lineup_template"]], [False, True])
+
     def test_validation(self):
         sport = Sport.objects.create(name="Ice hockey")
         bad = [

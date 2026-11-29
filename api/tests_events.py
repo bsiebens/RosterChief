@@ -566,7 +566,7 @@ class EventsApiTests(TestCase):
         self.assertIn("slots", r.json()["errors"])
         template = [
             {"key": "goalies", "label": "Goalies", "slots": [{"key": "g1", "label": "G1"}]},
-            {"key": "pp", "label": "Power play", "slots": [{"key": "c", "label": "C"}, {"key": "lw", "label": "LW"}]},
+            {"key": "pp", "label": "Power play", "special": True, "slots": [{"key": "c", "label": "C"}, {"key": "lw", "label": "LW"}]},
         ]
         sport = Sport.objects.create(name="Slot sport", lineup_slots_enabled=True, lineup_template=template)
         self.club.sport = sport
@@ -582,6 +582,9 @@ class EventsApiTests(TestCase):
         self.assertEqual(slots_of(self.call("put", url, self.head.user, multi).json()), {str(self.p1.pk): ["goalies.g1", "pp.c"], str(self.p2.pk): ["pp.lw"]})
         as_list = {"member_ids": both, "slots": [{"slot": "pp.c", "member_id": str(self.p2.pk)}, {"slot": "pp.lw", "member_id": None}]}
         self.assertEqual(slots_of(self.call("put", url, self.head.user, as_list).json()), {str(self.p1.pk): [], str(self.p2.pk): ["pp.c"]})
+        twice = {"member_ids": both, "slots": {"pp.c": str(self.p1.pk), "pp.lw": str(self.p1.pk)}}
+        self.assertEqual(self.call("put", url, self.head.user, twice).status_code, 422)  # two places in the same group
+        self.assertEqual(body["slot_positions"], {})
         bad = {"member_ids": [str(self.p1.pk)], "slots": {"goalies.nope": str(self.p1.pk)}}
         self.assertEqual(self.call("put", url, self.head.user, bad).status_code, 422)
         dup = {"member_ids": both, "slots": [{"slot": "pp.c", "member_id": str(self.p1.pk)}, {"slot": "pp.c", "member_id": str(self.p2.pk)}]}

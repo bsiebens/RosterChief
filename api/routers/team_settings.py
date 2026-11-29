@@ -1,4 +1,4 @@
-"""Team settings API: everyone reads; changes need the settings permission (403 first). Positions (``/team-positions``), number pools and their reservations
+"""Team settings API: everyone reads; changes need the settings permission (403 first). Positions (``/team-positions``), the mapping of line-up slot types to positions (``/team-lineup-slots``), number pools and their reservations
 (``/number-pools``) and the club-wide referee / official overview (``/officiating/people``, feature ``referee_officials``).
 Writes go through ``teams.services.settings``."""
 
@@ -9,6 +9,8 @@ from ninja import Router
 from ninja.errors import HttpError
 
 from api.schemas_team_settings import (
+    LineupSlotPositionsIn,
+    LineupSlotsOut,
     OfficiatingPersonOut,
     PoolIn,
     PoolOut,
@@ -70,6 +72,20 @@ def delete_position(request, position_id: uuid.UUID):
     _admin(request)
     svc.delete_position(request.user, _found(svc.get_position(position_id)))
     return 204, None
+
+
+# -- line-up slots --
+
+
+@router.get("/team-lineup-slots", response=LineupSlotsOut, summary="The slot types of the sport's line-up lines and the position the club mapped to each", operation_id="list_team_lineup_slots")
+def list_lineup_slots(request):
+    return svc.lineup_slots(request.user)
+
+
+@router.put("/team-lineup-slots", response=LineupSlotsOut, summary="Map line-up slot types to player positions (settings permission)", operation_id="set_team_lineup_slots")
+def set_lineup_slots(request, payload: LineupSlotPositionsIn):
+    _admin(request)
+    return svc.set_lineup_slot_positions(request.user, payload.positions)
 
 
 # -- number pools --

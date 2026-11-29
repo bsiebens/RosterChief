@@ -1,7 +1,9 @@
 """A game's selection ("line-up"): a yes/no pick per player (``LineupSelection``), optionally placed in a slot ("line").
 
 Slots exist only when the club's sport has them switched on by a platform admin (``Sport.lineup_slots_enabled`` with a
-``lineup_template``); a slot is stored as ``"<group key>.<slot key>"`` (``LineupSlotAssignment``): one player per slot, a player may hold several slots (a line plus power play ...), only picked players. They are
+``lineup_template``); a slot is stored as ``"<group key>.<slot key>"`` (``LineupSlotAssignment``): one player per slot, only picked players. A player holds at most
+one regular slot, plus at most one in each special group (power play ...). The club maps slot types to positions (``slot_positions``) so screens can offer the
+fitting players first; that mapping is never enforced. Slots are
 informational only: they never change attendance and are never used for statistics. Unknown slot values (template edited,
 feature switched off later) are ignored when reading (``selection_slots``).
 
@@ -29,7 +31,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django_tenants.utils import get_public_schema_name, get_tenant_model
 
-from club.lineup_template import slot_keys
+from club.lineup_template import slot_keys, slot_scope
 from events.models import Attendance, Event, Lineup, LineupSelection, LineupSlotAssignment, Season
 from members.models import Member
 from members.services import audit
@@ -37,7 +39,7 @@ from members.services.access import can_manage_attendance
 from members.services.errors import Invalid, NotAllowed
 from notifications import inbox
 from notifications.models import Category
-from teams.models import StaffAssignment, TeamMembership
+from teams.models import LineupSlotPosition, StaffAssignment, TeamMembership
 
 #: Answers that mean "not actually available": not pickable, and left untouched on publish.
 UNAVAILABLE_STATUSES = [Attendance.AttendanceStatus.ABSENT, Attendance.AttendanceStatus.EXCUSED, Attendance.AttendanceStatus.NO_RESPONSE]
@@ -143,7 +145,7 @@ def _selected_ids(lineup) -> set:
 
 def selectable_members(lineup) -> list[dict]:
     """Every roster player of the line-up's team (event's season), plus anyone still picked who is no longer on it,
-    with what the selection screen shows: ``member``, ``position`` (name or ""), ``position_order``, ``jersey_number``,
+    with what the selection screen shows: ``member``, ``position`` (name or ""), ``position_id``, ``position_order``, ``jersey_number``,
     ``status`` (attendance answer; "no_response" without a row), ``available`` (pickable), ``on_roster``, ``selected``.
     Sorted by position, then name."""
     roster = _roster(lineup)
@@ -161,6 +163,7 @@ def selectable_members(lineup) -> list[dict]:
             {
                 "member": member,
                 "position": position.name if position else "",
+                "position_id": position.pk if position else None,
                 "position_order": position.ordering if position else 9999,
                 "jersey_number": tm.jersey_number if tm is not None else None,
                 "status": status,
@@ -207,7 +210,7 @@ def set_selection(actor, lineup, member_ids, slots=None) -> set:
 
     ``slots`` (``{slot key: member_id}``) replaces the slot assignments; ``None`` leaves them as they are. It needs the sport's
     slots switched on (else ``Invalid`` on ``slots`` unless empty); every slot must exist in the template and belong to a picked player
-    (a slot holds one player; a player may hold several slots). Un-picking a player removes all their assignments."""
+    (a slot holds one player; a player holds one regular slot at most and one per special group). Un-picking a player removes all their assignments."""
     require_lineup_manager(actor, lineup.event)
     Lineup.objects.select_for_update().filter(pk=lineup.pk).first()
     wanted = {_as_uuid(member_id) for member_id in member_ids}
@@ -251,6 +254,8 @@ def _checked_slots(slots, picked) -> dict:
         _fail("slots", "Unknown line-up slot.")
     if set(given.values()) - set(picked):
         _fail("slots", "Only picked players can have a slot.")
+    if len({(slot_scope(template, slot), member_id) for slot, member_id in given.items()}) != len(given):
+        _fail("slots", "A player can only be in one line at a time.")
     return given
 
 
@@ -263,6 +268,15 @@ def slots_config(club=None) -> tuple[bool, list]:
     if sport is None or not sport.lineup_slots_enabled or not isinstance(sport.lineup_template, list):
         return False, []
     return True, sport.lineup_template
+
+
+def slot_positions(config=None) -> dict:
+    """``{slot type key: position id}``: the club's mapping, for the slot types of the sport's current template (else empty)."""
+    enabled, template = config if config is not None else slots_config()
+    if not enabled:
+        return {}
+    keys = {key.partition(".")[2] for key in slot_keys(template)}
+    return dict(LineupSlotPosition.objects.filter(slot__in=keys, position__staff_position=False).values_list("slot", "position_id"))
 
 
 def selection_slots(lineup, config=None) -> dict:

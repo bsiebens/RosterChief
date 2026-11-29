@@ -4,11 +4,12 @@ Everyone reads; changing positions and pools needs the settings permission; audi
 from django.db import transaction
 from django.db.models import Q
 
+from club.lineup_template import slot_types
 from events.models import Season
 from members.services import audit
 from members.services.access import can_manage_any_team, require_settings
 from members.services.errors import Invalid, NotAllowed
-from teams.models import NumberPool, NumberReservation, OfficialProfile, Position, RefereeProfile, Team, TeamMembership
+from teams.models import LineupSlotPosition, NumberPool, NumberReservation, OfficialProfile, Position, RefereeProfile, Team, TeamMembership
 
 
 def _invalid(errors: dict, message="Please correct the highlighted fields."):
@@ -85,6 +86,8 @@ def update_position(actor, position, **values):
     if position.staff_position != before["staff_position"] and (roster if before["staff_position"] is False else staff):
         _invalid({"staff_position": ["This position is in use, so it can't switch between roster and staff."]})
     position.save()
+    if position.staff_position:
+        LineupSlotPosition.objects.filter(position=position).delete()  # only player positions fill line-up slots
     after = _position_state(position)
     changes = {k: {"from": before[k], "to": after[k]} for k in after if before[k] != after[k]}
     if changes:
@@ -113,6 +116,39 @@ def reorder_positions(actor, ids: list):
     if changed:
         audit.record(actor, "club.positions_reordered", changes=changed)
     return list_positions(actor)
+
+
+def lineup_slots(actor) -> dict:
+    """The slot types of the sport's line-up template with the position mapped to each (disabled sport: no slots)."""
+    from events.services import lineup
+
+    enabled, template = lineup.slots_config()
+    mapped = lineup.slot_positions((enabled, template))
+    return {"enabled": enabled, "slots": [{**t, "position_id": mapped.get(t["key"])} for t in slot_types(template)] if enabled else []}
+
+
+@transaction.atomic
+def set_lineup_slot_positions(actor, positions: dict) -> dict:
+    """``{slot key: position id or None}``: only the given slot types change."""
+    require_settings(actor)
+    current = {t["key"]: t["position_id"] for t in lineup_slots(actor)["slots"]}
+    if any(slot not in current for slot in positions):
+        _invalid({"positions": ["Unknown line-up slot."]})
+    players = set(Position.objects.filter(staff_position=False).values_list("pk", flat=True))
+    if any(position_id is not None and position_id not in players for position_id in positions.values()):
+        _invalid({"positions": ["Choose a player position."]})
+    changes = {}
+    for slot, position_id in positions.items():
+        if current[slot] == position_id:
+            continue
+        if position_id is None:
+            LineupSlotPosition.objects.filter(slot=slot).delete()
+        else:
+            LineupSlotPosition.objects.update_or_create(slot=slot, defaults={"position_id": position_id})
+        changes[slot] = {"from": str(current[slot]) if current[slot] else None, "to": str(position_id) if position_id else None}
+    if changes:
+        audit.record(actor, "club.lineup_slot_positions_changed", changes=changes)
+    return lineup_slots(actor)
 
 
 @transaction.atomic

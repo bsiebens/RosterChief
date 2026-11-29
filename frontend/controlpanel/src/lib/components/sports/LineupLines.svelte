@@ -47,7 +47,7 @@
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<h2 class="font-display text-lg font-extrabold tracking-[.06em] text-ink uppercase">Line-up lines</h2>
-				<p class="mt-1 max-w-prose text-xs text-muted">When on, coaches of clubs in this sport can place picked players in the slots below (for example Line 1 · LW). Clubs cannot switch this on themselves. Slots are informational only and are not used for statistics.</p>
+				<p class="mt-1 max-w-prose text-xs text-muted">When on, coaches of clubs in this sport can place picked players in the slots below (for example Line 1 · LW). Clubs cannot switch this on themselves. A player can be in one regular line only, plus once in each group marked as a special team. Slots are informational only and are not used for statistics.</p>
 			</div>
 			<label class="flex cursor-pointer items-center gap-2 text-sm font-semibold">
 				<input type="checkbox" class="toggle toggle-sm" bind:checked={enabled} />
@@ -67,6 +67,10 @@
 						<button type="button" class="btn btn-ghost btn-sm btn-square" aria-label="Move group down" disabled={gi === groups.length - 1} onclick={() => move(groups, gi, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
 						<button type="button" class="btn btn-ghost btn-sm btn-square text-error" aria-label="Remove group" onclick={() => groups.splice(gi, 1)}><Trash2 size={14} aria-hidden="true" /></button>
 					</div>
+					<label class="mt-2 flex cursor-pointer items-center gap-2 pl-3 text-xs">
+						<input type="checkbox" class="checkbox checkbox-xs" checked={!!g.special} onchange={(e) => (g.special = e.currentTarget.checked || undefined)} />
+						<span><span class="font-semibold">Special team</span> <span class="text-muted">(power play, penalty kill …): its players can also be in a regular line</span></span>
+					</label>
 					<ul class="mt-2 grid gap-1.5 pl-3">
 						{#each g.slots as s, si (si)}
 							<li class="flex items-center gap-2">

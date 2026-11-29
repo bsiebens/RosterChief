@@ -143,6 +143,22 @@ class Position(UUIDModel):
         return self.name
 
 
+class LineupSlotPosition(UUIDModel):
+    """Which player position fills a type of line-up slot (the slot key of the sport's line-up template: "g1", "c" ...) in this
+    club. A position can be mapped to several slot types. Only narrows the players offered for a slot; it never forbids one."""
+
+    slot = models.CharField(_("slot"), max_length=30, unique=True, help_text=_("Slot key of the sport's line-up template."))
+    position = models.ForeignKey(Position, on_delete=models.CASCADE, related_name="lineup_slots", verbose_name=_("position"), limit_choices_to={"staff_position": False})
+
+    class Meta:
+        verbose_name = _("line-up slot position")
+        verbose_name_plural = _("line-up slot positions")
+        ordering = ["slot"]
+
+    def __str__(self):
+        return f"{self.slot} - {self.position}"
+
+
 class TeamMembership(UUIDModel):
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="roster", verbose_name=_("team"))
     member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="team_memberships", verbose_name=_("member"))

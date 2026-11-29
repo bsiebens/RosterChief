@@ -357,12 +357,13 @@ class BulkAnswerOut(Schema):
 class LineupMemberOut(Schema):
     member: Ref
     position: str
+    position_id: uuid.UUID | None = None
     jersey_number: int | None = None
     status: str
     available: bool
     on_roster: bool
     selected: bool
-    slots: list[str] = []  # "<group key>.<slot key>" of the sport's line-up template, in template order; [] = not in a line (a player may hold several)
+    slots: list[str] = []  # "<group key>.<slot key>" of the sport's line-up template, in template order; [] = not in a line (one regular slot, plus one per special group)
     # Only for attendance managers: the player's own reason for this event and their season turnout (None: too little data).
     note: str = ""
     games_rate: int | None = None
@@ -379,7 +380,8 @@ class LineupOut(Schema):
     scheduled_publish_at: datetime.datetime | None = None
     members: list[LineupMemberOut]
     slots_enabled: bool = False  # set per sport by platform admins; slots are informational only (never used for statistics)
-    template: list[dict] = []  # [{key, label, slots: [{key, label}]}]
+    template: list[dict] = []  # [{key, label, special?, slots: [{key, label}]}]
+    slot_positions: dict[str, uuid.UUID] = {}  # the club's mapping: slot key (without the group) -> player position
 
 
 class LineupSlotIn(Schema):
@@ -390,7 +392,7 @@ class LineupSlotIn(Schema):
 class LineupIn(Schema):
     team_id: uuid.UUID | None = None
     member_ids: list[uuid.UUID]
-    # slot key -> member id (a slot holds one player, a player may hold several slots), or a list of {slot, member_id}; omitted = leave the slots as they are
+    # slot key -> member id (a slot holds one player; a player: one regular slot, plus one per special group), or a list of {slot, member_id}; omitted = leave the slots as they are
     slots: dict[str, uuid.UUID | None] | list[LineupSlotIn] | None = None
 
 

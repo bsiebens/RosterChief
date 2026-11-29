@@ -1,5 +1,11 @@
 export default {
 	en: {
+		'positions.slots.title': "Line-up slots",
+		'positions.slots.help': "Choose which position fills each slot of the line-up. Coaches are then offered those players first; they can still show the others. One position can fill several slots.",
+		'positions.slots.any': "Any position",
+		'positions.slots.save': "Save slots",
+		'positions.slots.saved': "Saved.",
+		'positions.slots.failed': "The line-up slots could not be saved.",
 		'positions.col.move': "Order",
 		'positions.move_up': "Move {name} up",
 		'positions.move_down': "Move {name} down",
@@ -35,6 +41,12 @@ export default {
 		'positions.delete_failed': 'The position could not be deleted.'
 	},
 	nl: {
+		'positions.slots.title': "Opstellingsplaatsen",
+		'positions.slots.help': "Kies welke positie elke plaats in de opstelling invult. Coaches krijgen die spelers dan eerst te zien; de anderen kunnen ze nog altijd tonen. Eén positie kan meerdere plaatsen invullen.",
+		'positions.slots.any': "Elke positie",
+		'positions.slots.save': "Plaatsen opslaan",
+		'positions.slots.saved': "Opgeslagen.",
+		'positions.slots.failed': "De opstellingsplaatsen konden niet opgeslagen worden.",
 		'positions.col.move': "Volgorde",
 		'positions.move_up': "{name} omhoog",
 		'positions.move_down': "{name} omlaag",
@@ -70,6 +82,12 @@ export default {
 		'positions.delete_failed': 'De positie kon niet verwijderd worden.'
 	},
 	fr: {
+		'positions.slots.title': "Places de la composition",
+		'positions.slots.help': "Choisissez le poste qui occupe chaque place de la composition. Les entraîneurs voient d’abord ces joueurs et peuvent toujours afficher les autres. Un poste peut occuper plusieurs places.",
+		'positions.slots.any': "Tous les postes",
+		'positions.slots.save': "Enregistrer les places",
+		'positions.slots.saved': "Enregistré.",
+		'positions.slots.failed': "Les places de la composition n’ont pas pu être enregistrées.",
 		'positions.col.move': "Ordre",
 		'positions.move_up': "Monter {name}",
 		'positions.move_down': "Descendre {name}",
