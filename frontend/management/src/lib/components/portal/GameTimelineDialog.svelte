@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flipScore } from '#lib/score.ts';
 	import { Goal, ShieldHalf, Timer, X } from '@lucide/svelte';
 	import { formatDateTime } from '#lib/events/types.ts';
 	import { t } from '#lib/i18n.svelte.ts';
@@ -22,7 +23,7 @@
 	const count = (type: string, ours: boolean) => rows.filter((row) => row.type === type && row.ours === ours).length;
 	// The scoreboard reads home team first, like a game sheet: when we are the away team our side moves to the right and every "ours–theirs" score flips
 	const home = $derived(game.is_home !== false);
-	const flip = (value?: string | null) => (!value ? '' : home ? value : value.replace(/^\s*(.*?)\s*([–-])\s*(.*?)\s*$/, '$3$2$1'));
+	const flip = (value?: string | null) => flipScore(value, home);
 	const [scoreLeft, scoreRight] = $derived(flip(game.score || '–').split(/[–-]/).map((part) => part.trim()));
 	const leftLabel = $derived(home ? game.ours_label : game.theirs_label);
 	const rightLabel = $derived(home ? game.theirs_label : game.ours_label);
@@ -55,8 +56,8 @@
 			{/if}
 		</div>
 		<div class="flex flex-wrap items-center justify-center gap-x-12 gap-y-1 border-b border-line bg-white px-5 py-3 font-display">
-			<span class="inline-flex items-baseline gap-3"><b class="text-xl text-ink">{count('goal', true)}</b><span class="text-xs tracking-[.1em] text-muted uppercase">{t('portal.goals')}</span><b class="text-xl text-muted">{count('goal', false)}</b></span>
-			<span class="inline-flex items-baseline gap-3"><b class="text-xl text-ink">{count('penalty', true)}</b><span class="text-xs tracking-[.1em] text-muted uppercase">{t('portal.penalties')}</span><b class="text-xl text-muted">{count('penalty', false)}</b></span>
+			<span class="inline-flex items-baseline gap-3"><b class="text-xl {home ? 'text-ink' : 'text-muted'}">{count('goal', home)}</b><span class="text-xs tracking-[.1em] text-muted uppercase">{t('portal.goals')}</span><b class="text-xl {home ? 'text-muted' : 'text-ink'}">{count('goal', !home)}</b></span>
+			<span class="inline-flex items-baseline gap-3"><b class="text-xl {home ? 'text-ink' : 'text-muted'}">{count('penalty', home)}</b><span class="text-xs tracking-[.1em] text-muted uppercase">{t('portal.penalties')}</span><b class="text-xl {home ? 'text-muted' : 'text-ink'}">{count('penalty', !home)}</b></span>
 		</div>
 		<div class="grid gap-5 p-5">
 			{#each game.periods as period, pi (pi)}

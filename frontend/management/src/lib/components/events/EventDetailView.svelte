@@ -19,7 +19,7 @@
     import EventTasks from '#lib/components/events/EventTasks.svelte';
     import {usePageHeader} from '#lib/header.svelte.ts';
     import {getLang, t} from '#lib/i18n.svelte.ts';
-    import {describeRecurrence, eventEditHref, formatDateTime, formatDay, formatRange, formatTime, kindLabelKey, kindStyle, mapsHref, statusLabelKey, statusStyle} from '#lib/events/types.ts';
+    import {scoreText, describeRecurrence, eventEditHref, formatDateTime, formatDay, formatRange, formatTime, kindLabelKey, kindStyle, mapsHref, statusLabelKey, statusStyle} from '#lib/events/types.ts';
 
     import type {ActionData, PageData} from '../../../routes/(app)/calendar/events/[id]/$types';
 
@@ -247,7 +247,7 @@
                 </div>
                 <h1 class="font-display text-2xl leading-tight font-extrabold break-words text-ink uppercase {ev.cancelled ? 'line-through decoration-2' : ''}">{ev.title}</h1>
                 {#if ev.opponent && ev.score_for !== null && ev.score_against !== null}
-                    <p class="font-display text-3xl font-extrabold text-ink">{ev.score_for} – {ev.score_against}</p>
+                    <p class="font-display text-3xl font-extrabold text-ink">{scoreText(ev)}</p>
                 {/if}
                 <dl class="grid min-w-0 gap-1.5 text-sm">
                     <div class="flex min-w-0 items-start gap-2"><dt class="mt-0.5 text-muted"><CalendarClock size={15} aria-label={t('eventform.sum.when')}/></dt><dd class="min-w-0 font-semibold break-words text-ink">{formatRange(ev.start, ev.end)}</dd></div>
@@ -362,7 +362,7 @@
                         <span class="block font-display text-xs font-bold tracking-[.08em] text-muted uppercase">{t('events.opponent')}</span>
                         <span class="font-display text-xl font-extrabold text-ink uppercase">{ev.opponent.name}</span>
                         {#if ev.score_for !== null && ev.score_against !== null}
-                            <span class="block font-display text-3xl font-extrabold text-ink">{ev.score_for} – {ev.score_against}</span>
+                            <span class="block font-display text-3xl font-extrabold text-ink">{scoreText(ev)}</span>
                         {/if}
                     </div>
                     {#if ev.opponent.logo_url}

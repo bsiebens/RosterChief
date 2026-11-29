@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { Clock, MapPin } from '@lucide/svelte';
 	import { formatDay, formatTime, kindLabelKey, kindStyle } from '#lib/events/types.ts';
 	import { t } from '#lib/i18n.svelte.ts';
@@ -18,7 +19,7 @@
 	{#if event.opponent_logo}<img class="pointer-events-none absolute -z-10 size-44 object-contain opacity-25 xl:size-56 {event.is_home ? '-right-10' : '-left-10'}" src={event.opponent_logo} alt="" />
 	{:else if event.opponent}<span class="pointer-events-none absolute -z-10 opacity-25 {event.is_home ? '-right-10' : '-left-10'}" aria-hidden="true"><ClubCrest name={event.opponent} size={208} /></span>{/if}
 	<span class="badge badge-sm border {kindStyle(event.kind).chip}">{t(kindLabelKey(event.kind))} · {formatDay(event.start)}</span>
-	{#if event.score_for != null && event.score_against != null}<span class="absolute top-3 right-4 font-display text-5xl leading-none font-extrabold tabular-nums text-[#fff]" aria-label="{event.score_for} – {event.score_against}">{event.score_for}–{event.score_against}</span>{/if}
+	{#if event.score_for != null && event.score_against != null}<span class="absolute top-3 right-4 font-display text-5xl leading-none font-extrabold tabular-nums text-[#fff]" aria-label={scoreLine(event.score_for, event.score_against, event.is_home, ' – ')}>{scoreLine(event.score_for, event.score_against, event.is_home)}</span>{/if}
 	<span class="font-display text-2xl leading-none font-extrabold wrap-break-word uppercase sm:text-3xl">{event.title}</span>
 	<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
 	<span class="inline-flex items-center gap-1.5"><Clock size={14} aria-hidden="true" />{#if event.gathering}{t('portal.meet_time', { time: formatTime(event.gathering) })} · {t('portal.start_time', { time: formatTime(event.start) })}{:else}{formatTime(event.start)}{/if}</span>

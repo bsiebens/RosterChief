@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { ChartColumn, Flame, Home, Plane, TrendingUp } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { num, shortDate } from '#lib/analytics.ts';
@@ -29,7 +30,7 @@
 				{ value: g.goals, cls: 'bg-ink' },
 				{ value: g.assists, cls: 'bg-club' }
 			],
-			tip: [g.event.opponent ? t('stats.vs', { name: g.event.opponent }) : g.event.title, `${shortDate(g.event.start)} · ${g.event.is_home_game ? t('analytics.home') : t('analytics.away')}${g.event.score_for !== null ? ` · ${g.event.score_for}–${g.event.score_against}` : ''}`, `${g.goals} ${t('gamestats.goals')} · ${g.assists} ${t('gamestats.assists')}${g.penalty_minutes ? ` · ${g.penalty_minutes} ${t('gamestats.pim')}` : ''}`]
+			tip: [g.event.opponent ? t('stats.vs', { name: g.event.opponent }) : g.event.title, `${shortDate(g.event.start)} · ${g.event.is_home_game ? t('analytics.home') : t('analytics.away')}${g.event.score_for !== null ? ` · ${scoreLine(g.event.score_for, g.event.score_against, g.event.is_home_game)}` : ''}`, `${g.goals} ${t('gamestats.goals')} · ${g.assists} ${t('gamestats.assists')}${g.penalty_minutes ? ` · ${g.penalty_minutes} ${t('gamestats.pim')}` : ''}`]
 		}))
 	);
 	const maxPoints = $derived(Math.max(1, player.home.points, player.away.points));

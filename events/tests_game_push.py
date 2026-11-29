@@ -7,8 +7,8 @@ from django.utils import timezone
 
 from controlpanel.tests import make_user
 from events.models import EventFollow, GameFollow, GameMoment, Location
-from events.services import follows, game_push, game_timeline
-from events.tests_timelines import GameTestBase, goal_item
+from events.services import follows, game_moments, game_push, game_timeline
+from events.tests_timelines import FakeCompetition, GameTestBase, goal_item
 from members.services.errors import Invalid
 from notifications.models import InboxNotification, OutboxEntry
 from teams.models import Team
@@ -150,6 +150,32 @@ class GamePushTests(GameTestBase):
         self.assertEqual(moment.kind, GameMoment.Kind.GOAL_FOR)
         self.assertIsNotNone(moment.delivered_at)
         self.assertEqual(InboxNotification.objects.get(user=self.fan).body, "GOAL First Team · Sam (#9) · P1 01:00")
+
+    def test_a_game_switched_to_live_is_announced_once_even_without_a_game_sheet(self):
+        game = self.make_game(start=timezone.now())
+        follows.follow_team(self.fan, self.team)
+        competition = FakeCompetition(live=True, score=(0, 0))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            game_timeline.fetch_game(game, competition)
+            game_timeline.fetch_game(game, competition)
+        # Flagged off and on again by hand: followers already heard it.
+        game.is_live = True
+        self.assertEqual(game_moments.record_game_started(game), [])
+
+        entry = InboxNotification.objects.get(user=self.fan)
+        self.assertEqual((entry.title, entry.body), ("First Team 0–0 Olympia Heist", "GAME STARTED"))
+
+    def test_only_a_live_game_around_its_start_is_announced(self):
+        now = timezone.now()
+        for game in (
+            self.make_game(start=now),  # not live
+            self.make_game(start=now, is_live=True, cancelled=True),
+            self.make_game(start=now - timedelta(days=2), is_live=True),  # a correction of an old game
+            self.make_game(start=now + timedelta(hours=3), is_live=True),  # far too early
+        ):
+            self.assertEqual(game_moments.record_game_started(game), [])
+        self.assertFalse(GameMoment.objects.exists())
 
     def test_a_failing_delivery_never_breaks_the_timeline_update(self):
         game = self.make_game(is_live=True)

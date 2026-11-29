@@ -1,3 +1,4 @@
+import { scoreLine } from '#lib/score.ts';
 /**
  * Calendar types (mirror of api/schemas_events.py) and small helpers shared by the calendar, the event page and the
  * event form. Datetimes are ISO strings as the API sends them; dates are YYYY-MM-DD.
@@ -251,6 +252,8 @@ export type GameSheet = {
 	source: string;
 	ours_label: string;
 	theirs_label: string;
+	/** False when we are the away team: scores are then shown with the opponent first. */
+	is_home: boolean;
 	score: string;
 	period_scores: { label: string; score: string }[];
 	periods: { label: string; title: string; score: string; rows: GameSheetRow[] }[];
@@ -281,8 +284,8 @@ export const KIND_STYLE: Record<EventKind, { dot: string; chip: string; bar: str
 	social: { dot: 'bg-ok', chip: 'bg-ok-bg text-ok-text border-ok-border', bar: 'border-l-ok' },
 	other: { dot: 'bg-dim', chip: 'bg-subhead text-slate border-line', bar: 'border-l-dim' }
 };
-/** "5 – 2" (our score first) for a played game with a score, else ''. */
-export const scoreText = (e: { score_for: number | null; score_against: number | null }) => (e.score_for === null || e.score_against === null ? '' : `${e.score_for} – ${e.score_against}`);
+/** "5 – 2" (home team first) for a played game with a score, else ''. */
+export const scoreText = (e: { score_for: number | null; score_against: number | null; is_home_game: boolean }) => scoreLine(e.score_for, e.score_against, e.is_home_game, ' – ');
 /** Badge colours of a result: won / drawn / lost for us. */
 export const resultStyle = (e: { score_for: number | null; score_against: number | null }) =>
 	e.score_for === null || e.score_against === null ? '' : e.score_for > e.score_against ? 'bg-ok-bg text-ok-text border-ok-border' : e.score_for < e.score_against ? 'bg-danger-bg text-danger border-danger-border' : 'bg-subhead text-muted border-line';

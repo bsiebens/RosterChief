@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { formatLongDay, formatTime, kindStyle, statusLabelKey, statusStyle } from '#lib/events/types.ts';
 	import { getLang, t } from '#lib/i18n.svelte.ts';
 	import type { CalendarEntry } from '#lib/portal.ts';
@@ -83,7 +84,7 @@
 						class="absolute overflow-hidden rounded border border-l-4 border-line bg-white px-1.5 py-1 text-xs shadow-sm hover:z-10 hover:shadow-md focus:z-10 {kindStyle(event.kind).bar} {event.cancelled ? 'bg-subhead opacity-70' : ''}"
 						style="top: {seg.top}px; height: {seg.height - 2}px; left: calc({(seg.lane / seg.lanes) * 100}% + 2px); width: calc({100 / seg.lanes}% - 4px)"
 						title="{event.gathering ? formatTime(event.gathering) + ' → ' : ''}{formatTime(event.start)} {event.title}">
-						<span class="flex items-center justify-between gap-1 font-mono text-[10px] text-muted"><span>{event.gathering ? `${t('portal.meet_time', { time: formatTime(event.gathering) })} · ${t('portal.start_time', { time: formatTime(event.start) })}` : formatTime(event.start)}</span>{#if event.score_for != null && event.score_against != null}<b class="font-display text-sm text-ink">{event.score_for}–{event.score_against}</b>{/if}</span>
+						<span class="flex items-center justify-between gap-1 font-mono text-[10px] text-muted"><span>{event.gathering ? `${t('portal.meet_time', { time: formatTime(event.gathering) })} · ${t('portal.start_time', { time: formatTime(event.start) })}` : formatTime(event.start)}</span>{#if event.score_for != null && event.score_against != null}<b class="font-display text-sm text-ink">{scoreLine(event.score_for, event.score_against, event.is_home)}</b>{/if}</span>
 						<span class="block truncate font-semibold text-ink {event.cancelled ? 'line-through' : ''}">{event.title}</span>
 						{#if seg.height > 70}
 							<span class="mt-0.5 flex flex-wrap gap-1">

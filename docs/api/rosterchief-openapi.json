@@ -25622,7 +25622,7 @@
             }
           }
         },
-        "description": "For games nobody feeds from a competition (or to correct one): both scores or neither, plus the live flag. Whoever may edit the event.\nA game that is fetched from its competition is overwritten by the next fetch.",
+        "description": "For games nobody feeds from a competition (or to correct one): both scores or neither, plus the live flag. Whoever may edit the event.\nSwitching a game to live around its start time tells its followers it started (once per game).\nA game that is fetched from its competition is overwritten by the next fetch.",
         "tags": [
           "events"
         ],
@@ -55822,7 +55822,7 @@
         "type": "object"
       },
       "GameSheetOut": {
-        "description": "The game's timeline laid out from the club's own side (ours first), names included.",
+        "description": "The game's timeline laid out from the club's own side (ours first), names included. ``is_home`` says whether our\nside is the home team: a scoreboard lists that one first.",
         "properties": {
           "status": {
             "title": "Status",
@@ -55855,6 +55855,11 @@
           "theirs_label": {
             "title": "Theirs Label",
             "type": "string"
+          },
+          "is_home": {
+            "type": "boolean",
+            "title": "Is Home",
+            "default": true
           },
           "score": {
             "default": "",
