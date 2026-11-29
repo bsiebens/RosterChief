@@ -37,7 +37,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 
 from events.models import Event, GameTimeline
-from events.services.game_moments import PENALTY_KIND_LABELS, game_timeline_changed
+from events.services.game_moments import PENALTY_KIND_LABELS, game_timeline_changed, record_game_started
 from events.services.game_stats import ensure_game_stats, sync_game_stats
 from events.services.timeline_parsers import SERIOUS_PENALTIES, finalize_document, parse_cehl, parse_hockeydata, parse_ijnl
 
@@ -451,7 +451,11 @@ def fetch_game(event, competition=None) -> str | None:
     except Exception as error:
         raise CompetitionFetchError(f"Could not fetch game info from “{event.competition}”: {error}") from error
     _debounce_not_live(event, was_live)
-    return refresh_timeline(event, source)
+    outcome = refresh_timeline(event, source)
+    # After the timeline, so a "game started" it recorded itself goes out together with whatever else it found.
+    if event.is_live and not was_live:
+        record_game_started(event)
+    return outcome
 
 
 # -- the scheduled sweeps -------------------------------------------------------------------------------------------------

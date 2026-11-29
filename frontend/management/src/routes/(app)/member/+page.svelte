@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flipScore, scoreLine } from '#lib/score.ts';
 	import { onMount } from 'svelte';
 	import { ArrowLeft, Bell, CalendarDays, ChartColumn, Check, CircleQuestionMark, Clock, X, Shirt, Info, ListChecks, MapPin, Users, ChevronRight, CircleCheck, ClipboardList, FileText, Handshake, KeyRound, List, ListOrdered, UserRound, UsersRound, Wallet, Whistle } from '@lucide/svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -414,7 +415,7 @@
 
 {#snippet scoreMark(entry: CalendarEntry)}
 	{#if entry.event.score_for != null && entry.event.score_against != null}
-		<span class="shrink-0 px-2 font-display text-3xl leading-none font-extrabold tabular-nums {entry.event.score_for > entry.event.score_against ? 'text-ok-text' : entry.event.score_for < entry.event.score_against ? 'text-danger' : 'text-ink'}" aria-label="{entry.event.score_for} – {entry.event.score_against}">{entry.event.score_for}–{entry.event.score_against}</span>
+		<span class="shrink-0 px-2 font-display text-3xl leading-none font-extrabold tabular-nums {entry.event.score_for > entry.event.score_against ? 'text-ok-text' : entry.event.score_for < entry.event.score_against ? 'text-danger' : 'text-ink'}" aria-label={scoreLine(entry.event.score_for, entry.event.score_against, entry.event.is_home, ' – ')}>{scoreLine(entry.event.score_for, entry.event.score_against, entry.event.is_home)}</span>
 	{/if}
 {/snippet}
 
@@ -764,7 +765,7 @@
 					{#if extras?.game}
 						<button type="button" class="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left" onclick={() => (timelineOpen = true)}>
 							<span class="grid size-10 shrink-0 place-items-center rounded-box bg-subhead text-ink"><ListOrdered size={18} aria-hidden="true" /></span>
-							<span class="min-w-0 flex-1"><b class="block text-ink">{t('portal.timeline_view')}</b>{#if extras.game.score}<span class="block truncate text-sm text-muted">{extras.game.score}</span>{/if}</span>
+							<span class="min-w-0 flex-1"><b class="block text-ink">{t('portal.timeline_view')}</b>{#if extras.game.score}<span class="block truncate text-sm text-muted">{flipScore(extras.game.score, extras.game.is_home)}</span>{/if}</span>
 							<ChevronRight size={16} class="shrink-0 text-muted" aria-hidden="true" />
 						</button>
 					{/if}
@@ -842,7 +843,7 @@
 				{@const mine = new Set(people.map((person) => person.id))}
 				<section class="card card-body">
 					<h2 class="card-title"><Users size={16} aria-hidden="true" />{t('portal.lineup_dressed')}</h2>
-					<p class="text-center font-display text-4xl leading-none font-extrabold tabular-nums text-ink">{game.score}</p>
+					<p class="text-center font-display text-4xl leading-none font-extrabold tabular-nums text-ink">{flipScore(game.score, game.is_home)}</p>
 					{#if game.lineup?.ours.length}
 						<div class="flex flex-wrap gap-1.5">
 							{#each game.lineup.ours as player (`${player.number}-${player.name}`)}

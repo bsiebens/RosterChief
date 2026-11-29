@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { CalendarDays, List } from '@lucide/svelte';
 	import { formatTime, kindStyle } from '#lib/events/types.ts';
 	import { getLang, t } from '#lib/i18n.svelte.ts';
@@ -49,7 +50,7 @@
 		for (const { event, attendance, officiating } of entries) {
 			if (!past && key(new Date(event.start)) < todayKey) continue;
 			const meet = event.gathering ? t('portal.meet_time', { time: formatTime(event.gathering) }) : '';
-			const base = { start: event.start, title: event.title, kind: event.kind, official: false, line: [meet, event.location].filter(Boolean).join(' · '), going: undefined as number | null | undefined, eventId: event.event_id, cancelled: event.cancelled, score: event.score_for != null && event.score_against != null && !event.cancelled ? `${event.score_for}–${event.score_against}` : '' };
+			const base = { start: event.start, title: event.title, kind: event.kind, official: false, line: [meet, event.location].filter(Boolean).join(' · '), going: undefined as number | null | undefined, eventId: event.event_id, cancelled: event.cancelled, score: event.cancelled ? '' : scoreLine(event.score_for, event.score_against, event.is_home) };
 			for (const row of attendance) add(event.event_id, { ...base, going: row.going_count }, { name: firstName(row.member_id), pill: statusPill(row.status) });
 			for (const offer of officiating) add(`${event.event_id}-official`, { ...base, official: true, title: `${event.title} · ${t(`portal.crew_${offer.role}`)}` }, { name: firstName(offer.member_id), pill: statusPill(offer.status === 'invited' ? 'no_response' : 'duty') });
 		}

@@ -89,6 +89,8 @@
 	const manage = $derived(canManageTeam(data.me, team?.id));
 	const seasonObj = $derived((data.seasons ?? []).find((x) => x.id === seasonId));
 	const seasonName = $derived(seasonObj?.name ?? '');
+	// Season names often carry the word themselves ("Season '26 - '27"): it is only added to the ones that don't.
+	const seasonLabel = $derived(/\b(season|seizoen|saison)\b/i.test(seasonName) ? seasonName : t('teampage.season', { name: seasonName }));
 	const sinceYear = $derived(seasonObj?.start_date ? new Date(seasonObj.start_date).getFullYear() : null);
 	// Attendance statistics of the season (null when they could not be loaded: the cards then say there is no data).
 	const attendance = $derived(data.attendance);
@@ -148,17 +150,18 @@
 
 {#if team}
 <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-	<!-- Header: the team photo of the season (when there is one) behind the name, with the upload controls. -->
-	<section class="card relative isolate overflow-hidden border-ink bg-ink text-white">
-		{#if team.photo_url}
-			<img src={team.photo_url} alt="" class="absolute inset-0 -z-20 h-full w-full object-cover" style:object-position="{team.photo_focal_x ?? 50}% {team.photo_focal_y ?? 50}%" />
-			<div class="absolute inset-0 -z-10 bg-gradient-to-t from-ink via-ink/55 to-ink/25"></div>
-		{:else}
-			<!-- No photo: the club logo (else the RosterChief one) as a big, light grayscale watermark clipped on the right half. -->
-			<!-- The logo in light grey, faint, on top of the header background; its own transparency is kept. -->
-			<img src={watermark} alt="" aria-hidden="true" class="pointer-events-none absolute top-1/2 -right-12 -z-10 h-[156%] w-auto max-w-none -translate-y-1/2 object-contain opacity-[0.2] [filter:grayscale(1)_brightness(1.7)]" />
-		{/if}
-		<div class="flex min-h-[16rem] flex-col justify-between gap-8 p-7">
+	<!-- Header: the team photo of the season (when there is one) behind the name, with the upload controls; the actions sit in a bar below, so they never cover the picture. -->
+	<section class="card overflow-hidden border-ink bg-ink text-white">
+		<!-- With a photo the block grows with the screen width, so more of the picture shows. -->
+		<div class="relative isolate flex flex-col justify-between gap-8 p-5 sm:p-7 {team.photo_url ? 'min-h-[max(18rem,75vw)] sm:min-h-[clamp(26rem,38vw,40rem)]' : 'min-h-[12rem]'}">
+			{#if team.photo_url}
+				<img src={team.photo_url} alt="" class="absolute inset-0 -z-20 h-full w-full object-cover" style:object-position="{team.photo_focal_x ?? 50}% {team.photo_focal_y ?? 50}%" />
+				<div class="absolute inset-0 -z-10 bg-gradient-to-t from-ink/90 via-ink/20 via-45% to-ink/20"></div>
+			{:else}
+				<!-- No photo: the club logo (else the RosterChief one) as a big, light grayscale watermark clipped on the right half. -->
+				<!-- The logo in light grey, faint, on top of the header background; its own transparency is kept. -->
+				<img src={watermark} alt="" aria-hidden="true" class="pointer-events-none absolute top-1/2 -right-12 -z-10 h-[156%] w-auto max-w-none -translate-y-1/2 object-contain opacity-[0.2] [filter:grayscale(1)_brightness(1.7)]" />
+			{/if}
 			<div class="flex flex-wrap items-center justify-end gap-3 text-sm text-on-dark">
 				{#if !team.photo_url}<span>{t('teampage.no_photo')}</span>{/if}
 				{#if manage}
@@ -177,9 +180,9 @@
 					{/if}
 				{/if}
 			</div>
-			<div class="flex flex-wrap items-end justify-between gap-4">
-				<div>
-					{#if seasonName}<p class="font-mono text-xs font-bold tracking-[.12em] text-ice uppercase">{t('teampage.season', { name: seasonName })}</p>{/if}
+			<div class="flex items-end justify-between gap-4">
+				<div class="min-w-0">
+					{#if seasonName}<p class="font-mono text-xs font-bold tracking-[.12em] text-ice uppercase">{seasonLabel}</p>{/if}
 					<h2 class="font-display text-5xl leading-none font-extrabold uppercase">{team.name}</h2>
 					<p class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-on-dark">
 						<span>{team.roster.length === 1 ? t('teampage.player_one') : t('teampage.players', { n: team.roster.length })}</span>
@@ -187,15 +190,17 @@
 						{#if team.feeds_into_name}<span>{t('teampage.feeds', { name: team.feeds_into_name })}</span>{/if}
 					</p>
 				</div>
-				<div class="flex flex-wrap gap-2">
-					<FollowButton kind="team" id={team.id} class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" />
-					<a class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" href={rosterPdfHref} target="_blank" rel="noopener noreferrer"><FileDown size={14} aria-hidden="true" /> {t('teampage.roster_pdf')}</a>
-					{#if team.analytics_available}<a class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" href={analyticsHref(team.id, season || seasonId)}><BarChart3 size={14} aria-hidden="true" /> {t('analytics.button')}</a>{/if}
-					{#if manage}<button class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" type="button" onclick={() => (editOpen = true)}><Pencil size={14} /> {t('common.edit')}</button>{/if}
-					{#if isSettings}<button class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" type="button" onclick={() => (deleteOpen = true)}><Trash2 size={14} /> {t('common.delete')}</button>{/if}
-					{#if manage}<a class="btn btn-primary gap-2" href={addHref}><UserPlus size={16} /> {t('teampage.add.button')}</a>{/if}
-				</div>
+				<!-- The logo as a watermark in the bottom right corner of the picture. -->
+				{#if team.photo_url}<img src={watermark} alt="" aria-hidden="true" class="pointer-events-none size-14 shrink-0 object-contain opacity-80 drop-shadow-lg sm:size-24 lg:size-28" />{/if}
 			</div>
+		</div>
+		<div class="flex flex-wrap justify-end gap-2 border-t border-white/15 px-5 py-4 sm:px-7">
+			<FollowButton kind="team" id={team.id} class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" />
+			<a class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" href={rosterPdfHref} target="_blank" rel="noopener noreferrer"><FileDown size={14} aria-hidden="true" /> {t('teampage.roster_pdf')}</a>
+			{#if team.analytics_available}<a class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" href={analyticsHref(team.id, season || seasonId)}><BarChart3 size={14} aria-hidden="true" /> {t('analytics.button')}</a>{/if}
+			{#if manage}<button class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" type="button" onclick={() => (editOpen = true)}><Pencil size={14} /> {t('common.edit')}</button>{/if}
+			{#if isSettings}<button class="btn gap-2 border-white/25 bg-white/10 text-white hover:bg-white/20" type="button" onclick={() => (deleteOpen = true)}><Trash2 size={14} /> {t('common.delete')}</button>{/if}
+			{#if manage}<a class="btn btn-primary gap-2" href={addHref}><UserPlus size={16} /> {t('teampage.add.button')}</a>{/if}
 		</div>
 	</section>
 	{#if form?.teamAction === 'photo' && form.teamError}<Alert kind="error" title={t('teampage.photo_failed')}>{form.teamError}</Alert>{/if}

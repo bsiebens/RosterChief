@@ -22,16 +22,18 @@ this from becoming spam live here too:
   outage doesn't replay a whole period.
 """
 
+import datetime
 import logging
 from dataclasses import dataclass, field
 
 import django.dispatch
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 from django.utils.translation import ngettext
 
-from events.models import GameMoment
+from events.models import Event, GameMoment
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,11 @@ game_timeline_changed = django.dispatch.Signal()
 #: How far behind the newest event (in game seconds) a moment may be and still
 #: be worth telling someone about right now.
 RECENT_SECONDS = 5 * 60
+
+#: A game switched to live is only announced from this long before its scheduled start ...
+START_ANNOUNCE_LEAD = datetime.timedelta(hours=1)
+#: ... until this long after it: flagging an older game live (a correction) isn't news.
+START_ANNOUNCE_TRAIL = datetime.timedelta(hours=3)
 
 #: events.services.timeline_parsers.PENALTY_MINUTES' kinds, as people read them.
 PENALTY_KIND_LABELS = {
@@ -159,16 +166,34 @@ def derive_moments(previous: dict | None, current: dict, *, our_side: str, first
 
 
 def record_moments(sender, *, event, previous, current, first_fetch, **kwargs) -> list:
-    """game_timeline_changed receiver: stores each derived moment once, then
-    hands the notifiable ones to events.services.game_push for delivery (after
-    commit). The unique (event, key) constraint makes a repeat (a retry, two
-    pollers racing) a no-op rather than a duplicate -- and a duplicate is never
-    pushed twice. Returns the stored notifiable moments' ids."""
+    """game_timeline_changed receiver: stores what's new in the timeline (see
+    ``_store_moments``). Returns the stored notifiable moments' ids."""
+    our_side = "home" if event.is_home_game else "away"
+    return _store_moments(event, derive_moments(previous, current, our_side=our_side, first_fetch=first_fetch))
+
+
+def record_game_started(event, *, now=None) -> list:
+    """For a game that was just switched to live, by hand or by its competition: records and pushes "game started",
+    with or without a game sheet. Shares its key with the timeline's own GAME_STARTED, so followers hear it once.
+    Returns the stored moment's id in a list, empty when there is nothing to announce."""
+    now = now or timezone.now()
+    if event.kind != Event.EventKind.GAME or event.cancelled or not event.is_live:
+        return []
+    if not event.start - START_ANNOUNCE_LEAD <= now <= event.start + START_ANNOUNCE_TRAIL:
+        return []
+    score = {"for": event.score_for or 0, "against": event.score_against or 0}
+    return _store_moments(event, [Moment(kind=GAME_STARTED, key=GAME_STARTED, payload={"score": score})])
+
+
+def _store_moments(event, moments: list[Moment]) -> list:
+    """Stores each moment once, then hands the notifiable ones to
+    events.services.game_push for delivery (after commit). The unique
+    (event, key) constraint makes a repeat (a retry, two pollers racing) a
+    no-op rather than a duplicate -- and a duplicate is never pushed twice."""
     from events.services.game_push import schedule_delivery  # deferred: game_push imports from here
 
-    our_side = "home" if event.is_home_game else "away"
     recorded = []
-    for moment in derive_moments(previous, current, our_side=our_side, first_fetch=first_fetch):
+    for moment in moments:
         try:
             with transaction.atomic():
                 stored = GameMoment.objects.create(event=event, key=moment.key, kind=moment.kind, payload=moment.payload, game_seconds=moment.game_seconds, notifiable=moment.notifiable)

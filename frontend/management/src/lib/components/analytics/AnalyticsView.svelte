@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -157,7 +158,7 @@
 						<p class="font-mono text-[11px] tracking-[.14em] text-on-dark uppercase">{t('analytics.form')}</p>
 						<div class="mt-2 flex gap-2">
 							{#each a.form as game, i (`${game.event.id}-${i}`)}
-								<a href={eventHref(game.event.id)} class="flex size-10 items-center justify-center rounded-lg font-display text-xl font-extrabold {game.result === 'W' ? 'bg-ok text-(--portal-hero-content)' : game.result === 'L' ? 'bg-club text-club-content' : 'bg-steel text-on-dark'}" title="{game.event.opponent ?? game.event.title} · {shortDate(game.event.start)} · {game.event.score_for}–{game.event.score_against}">{resultLabel(game.result)}</a>
+								<a href={eventHref(game.event.id)} class="flex size-10 items-center justify-center rounded-lg font-display text-xl font-extrabold {game.result === 'W' ? 'bg-ok text-(--portal-hero-content)' : game.result === 'L' ? 'bg-club text-club-content' : 'bg-steel text-on-dark'}" title="{game.event.opponent ?? game.event.title} · {shortDate(game.event.start)} · {scoreLine(game.event.score_for, game.event.score_against, game.event.is_home_game)}">{resultLabel(game.result)}</a>
 							{/each}
 						</div>
 					</div>

@@ -577,7 +577,8 @@ class GameLineupOut(Schema):
 
 
 class GameSheetOut(Schema):
-    """The game's timeline laid out from the club's own side (ours first), names included."""
+    """The game's timeline laid out from the club's own side (ours first), names included. ``is_home`` says whether our
+    side is the home team: a scoreboard lists that one first."""
 
     status: str
     final: bool
@@ -585,6 +586,7 @@ class GameSheetOut(Schema):
     source: str
     ours_label: str
     theirs_label: str
+    is_home: bool = True
     score: str = ""
     period_scores: list[PeriodScore]
     periods: list[GameSheetPeriod]

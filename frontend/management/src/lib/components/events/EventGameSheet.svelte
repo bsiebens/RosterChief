@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flipScore, homeFirst } from '#lib/score.ts';
 	import { Clock, Zap, Bug, CircleDot, CirclePause, LoaderCircle, ShieldUser, Target, Timer } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import EventBackdrop from '#lib/components/portal/EventBackdrop.svelte';
@@ -7,7 +8,7 @@
 	import { api } from '#lib/management-api.ts';
 	import { formatDateTime, type GameSheet, type GameSheetRow } from '#lib/events/types.ts';
 
-	/** The game sheet: a scoreboard with the line score, a few totals, and a two-sided timeline (ours left, theirs right). */
+	/** The game sheet: a scoreboard with the line score and a few totals, both home team first, and the timeline. */
 	let { sheet, eventId, canDebug = false, ourLogo = '', theirLogo = '', background = null }: { sheet: GameSheet; eventId: string; canDebug?: boolean; ourLogo?: string; theirLogo?: string; background?: string | null } = $props();
 	const lineup = $derived(sheet.lineup);
 
@@ -34,10 +35,11 @@
 	const rows = $derived(sheet.periods.flatMap((p) => p.rows));
 	const count = (type: string, ours: boolean) => rows.filter((r) => r.type === type && r.ours === ours).length;
 	const totals = $derived([
-		{ key: 'goals', label: t('events.sheet.goals'), ours: count('goal', true), theirs: count('goal', false) },
-		{ key: 'penalties', label: t('events.sheet.penalties'), ours: count('penalty', true), theirs: count('penalty', false) }
+		{ key: 'goals', label: t('events.sheet.goals'), sides: homeFirst(count('goal', true), count('goal', false), sheet.is_home) },
+		{ key: 'penalties', label: t('events.sheet.penalties'), sides: homeFirst(count('penalty', true), count('penalty', false), sheet.is_home) }
 	]);
-	const [scoreOurs, scoreTheirs] = $derived((sheet.score || '').split(/\s*[–-]\s*/).concat(['', '']).slice(0, 2)) as unknown as [string, string];
+	const [scoreLeft, scoreRight] = $derived(flipScore(sheet.score, sheet.is_home).split(/\s*[–-]\s*/).concat(['', '']).slice(0, 2)) as unknown as [string, string];
+	const [leftLabel, rightLabel] = $derived(homeFirst(sheet.ours_label, sheet.theirs_label, sheet.is_home));
 
 	const tone = (r: GameSheetRow) => (r.type === 'goal' ? (r.ours ? 'bg-club text-club-content' : 'bg-ink text-white') : r.serious ? 'bg-danger-bg text-danger' : 'bg-warn-bg text-warn-text');
 </script>
@@ -48,8 +50,8 @@
 		{#if background}<EventBackdrop src={background} />{/if}
 		<!-- Each side's logo as a big, light grayscale watermark behind its name (transparency kept). The opponent's sits in a square
 		     of 150% (under 80% of our 200%), so a wide logo cannot grow past ours. -->
-		{#if ourLogo}<img src={ourLogo} alt="" aria-hidden="true" class="pointer-events-none absolute top-1/2 -left-10 -z-10 h-[200%] w-auto max-w-none -translate-y-1/2 object-contain opacity-[0.3] [filter:grayscale(1)_brightness(1.7)]" />{/if}
-		{#if theirLogo}<img src={theirLogo} alt="" aria-hidden="true" class="pointer-events-none absolute top-1/2 -right-6 -z-10 aspect-square h-[150%] w-auto max-w-none -translate-y-1/2 object-contain opacity-[0.3] [filter:grayscale(1)_brightness(1.7)]" />{/if}
+		{#if ourLogo}<img src={ourLogo} alt="" aria-hidden="true" class="pointer-events-none absolute top-1/2 -z-10 h-[200%] w-auto max-w-none -translate-y-1/2 object-contain opacity-[0.3] [filter:grayscale(1)_brightness(1.7)] {sheet.is_home ? '-left-10' : '-right-10'}" />{/if}
+		{#if theirLogo}<img src={theirLogo} alt="" aria-hidden="true" class="pointer-events-none absolute top-1/2 -z-10 aspect-square h-[150%] w-auto max-w-none -translate-y-1/2 object-contain opacity-[0.3] [filter:grayscale(1)_brightness(1.7)] {sheet.is_home ? '-right-6' : '-left-6'}" />{/if}
 		<div class="flex flex-wrap items-center justify-between gap-2 px-6 pt-3">
 			<span class="font-mono text-xs tracking-[.08em] text-on-dark uppercase">{t('events.tab.sheet')}</span>
 			<div class="flex flex-wrap items-center gap-2">
@@ -58,16 +60,16 @@
 			</div>
 		</div>
 		<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 py-3">
-			<p class="truncate text-right font-display text-xl font-extrabold tracking-[.03em] uppercase sm:text-3xl">{sheet.ours_label}</p>
-			<p class="font-display text-5xl leading-none font-extrabold tabular-nums sm:text-6xl">{scoreOurs || '–'}<span class="mx-2 text-white/40">:</span>{scoreTheirs || '–'}</p>
-			<p class="truncate font-display text-xl font-extrabold tracking-[.03em] uppercase sm:text-3xl">{sheet.theirs_label}</p>
+			<p class="truncate text-right font-display text-xl font-extrabold tracking-[.03em] uppercase sm:text-3xl">{leftLabel}</p>
+			<p class="font-display text-5xl leading-none font-extrabold tabular-nums sm:text-6xl">{scoreLeft || '–'}<span class="mx-2 text-white/40">:</span>{scoreRight || '–'}</p>
+			<p class="truncate font-display text-xl font-extrabold tracking-[.03em] uppercase sm:text-3xl">{rightLabel}</p>
 		</div>
 		{#if sheet.period_scores.length}
 			<ul class="flex flex-wrap justify-center gap-px border-t border-white/10 bg-white/10">
 				{#each sheet.period_scores as p, i (i)}
 					<li class="min-w-24 flex-1 bg-ink px-4 py-1.5 text-center">
 						<span class="block font-mono text-[10px] tracking-[.1em] text-on-dark uppercase">{p.label}</span>
-						<span class="font-display text-xl font-extrabold tabular-nums">{p.score}</span>
+						<span class="font-display text-xl font-extrabold tabular-nums">{flipScore(p.score, sheet.is_home)}</span>
 					</li>
 				{/each}
 			</ul>
@@ -79,9 +81,9 @@
 		<div class="card flex flex-wrap items-center justify-center gap-x-8 gap-y-1 px-4 py-2">
 			{#each totals as x (x.key)}
 				<p class="flex items-baseline gap-2">
-					<span class="font-display text-xl font-extrabold text-ink tabular-nums">{x.ours}</span>
+					<span class="font-display text-xl font-extrabold tabular-nums {sheet.is_home ? 'text-ink' : 'text-muted'}">{x.sides[0]}</span>
 					<span class="font-display text-xs font-bold tracking-[.1em] text-muted uppercase">{x.label}</span>
-					<span class="font-display text-xl font-extrabold text-muted tabular-nums">{x.theirs}</span>
+					<span class="font-display text-xl font-extrabold tabular-nums {sheet.is_home ? 'text-muted' : 'text-ink'}">{x.sides[1]}</span>
 				</p>
 			{/each}
 		</div>
@@ -134,7 +136,7 @@
 		{#each sheet.periods as period, pi (pi)}
 			<header class="flex items-center justify-between border-b border-line bg-subhead px-4 py-2 {period !== sheet.periods[0] ? 'border-t' : ''}">
 				<h3 class="font-display text-sm font-extrabold tracking-[.06em] text-ink uppercase flex items-center gap-2"><Clock size={16} class="shrink-0" aria-hidden="true" /> {period.title}</h3>
-				{#if period.score}<span class="font-mono text-xs font-bold text-ink">{period.score}</span>{/if}
+				{#if period.score}<span class="font-mono text-xs font-bold text-ink">{flipScore(period.score, sheet.is_home)}</span>{/if}
 			</header>
 			{#if period.rows.length}
 				<ul class="divide-y divide-rule">
@@ -150,7 +152,7 @@
 							</p>
 							<span class="flex items-center gap-2 justify-self-end">
 								{#if r.team && r.team !== r.who}<span class="hidden font-display text-xs font-bold tracking-[.06em] uppercase sm:inline {r.ours ? 'text-ink' : 'text-muted'}">{r.team}</span>{/if}
-								{#if r.score}<span class="rounded bg-ink px-1.5 font-mono text-[11px] font-bold text-white">{r.score}</span>{/if}
+								{#if r.score}<span class="rounded bg-ink px-1.5 font-mono text-[11px] font-bold text-white">{flipScore(r.score, sheet.is_home)}</span>{/if}
 							</span>
 						</li>
 					{/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { page } from '$app/state';
@@ -415,7 +416,7 @@
 										{/if}
 									{/if}
 								</td>
-								<td class="font-mono text-xs whitespace-nowrap">{g.score_for !== null && g.score_against !== null ? `${g.score_for}–${g.score_against}` : '—'}</td>
+								<td class="font-mono text-xs whitespace-nowrap">{scoreLine(g.score_for, g.score_against, g.is_home) || '—'}</td>
 								<td class="text-xs">
 									{#each changeList(g.changes) as [k, c] (k)}
 										<div><span class="font-semibold text-ink">{changeLabel(k)}:</span> <span class="text-muted line-through">{changeValue(c.old)}</span> → <span class="text-ink">{changeValue(c.new)}</span></div>

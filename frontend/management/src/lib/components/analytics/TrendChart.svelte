@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scoreLine } from '#lib/score.ts';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { shortDate, signed, type Trend } from '#lib/analytics.ts';
 
@@ -36,7 +37,7 @@
 		<div class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-white px-3 py-2 text-xs whitespace-nowrap text-ink shadow-lg" style="left: {Math.min(85, Math.max(15, hovered.x))}%; top: calc({hovered.y}% - 0.75rem)">
 			<p class="font-display text-sm font-bold">{hovered.game.opponent ?? hovered.game.title}</p>
 			<p class="text-muted">{shortDate(hovered.game.start)} · {hovered.game.is_home_game ? t('analytics.home') : t('analytics.away')}</p>
-			<p class="mt-1 flex gap-4"><span class="font-mono font-semibold">{hovered.game.score_for}–{hovered.game.score_against}</span><span class="ml-auto">{t('analytics.trend.running')} <span class="font-mono font-semibold">{signed(hovered.value)}</span></span></p>
+			<p class="mt-1 flex gap-4"><span class="font-mono font-semibold">{scoreLine(hovered.game.score_for, hovered.game.score_against, hovered.game.is_home_game)}</span><span class="ml-auto">{t('analytics.trend.running')} <span class="font-mono font-semibold">{signed(hovered.value)}</span></span></p>
 		</div>
 	{/if}
 </div>
