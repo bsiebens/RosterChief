@@ -8,7 +8,7 @@
     import EventCard from '#lib/components/events/EventCard.svelte';
     import {usePageHeader} from '#lib/header.svelte.ts';
     import {t} from '#lib/i18n.svelte.ts';
-    import {eventEditHref, eventHref, formatTime, resultStyle, scoreText, type AttendanceCounts} from '#lib/events/types.ts';
+    import {distinctCity, eventEditHref, eventHref, formatTime, placeLabel, resultStyle, scoreText, type AttendanceCounts} from '#lib/events/types.ts';
     import {addDays, AGENDA_DAYS, EVENT_KINDS, type EventRow, formatDateTime, formatDay, formatLongDay, formatMonth, formatWeekday, isoDate, kindLabelKey, kindStyle, parseIsoDate, sameDay, weekStart} from '#lib/events/types.ts';
 
     import type {PageData} from '../../../routes/(app)/calendar/$types';
@@ -262,7 +262,7 @@
                             </td>
                             <td class="hidden text-sm md:table-cell">{audienceOf(e) || '—'}</td>
                             <td class="hidden text-sm lg:table-cell">
-                                {#if e.location}<span class="flex items-center gap-1"><MapPin size={12} class="shrink-0 text-dim" aria-hidden="true"/>{e.location.name}{e.location.city ? `, ${e.location.city}` : ''}</span>{:else}—{/if}
+                                {#if e.location}<span class="flex items-center gap-1"><MapPin size={12} class="shrink-0 text-dim" aria-hidden="true"/>{placeLabel(e.location)}</span>{:else}—{/if}
                             </td>
                             <td class="hidden font-mono text-xs whitespace-nowrap text-muted xl:table-cell">{attSummary(e.attendance) || '—'}</td>
                             <td class="text-right"><div class="flex items-center justify-end gap-1">{#if e.can_edit}<a class="btn btn-outline btn-xs btn-square" href={eventEditHref(e.id)} aria-label={t('events.edit_named', {name: e.title})} title={t('common.edit')}><Pencil size={13}/></a>{/if}</div></td>
@@ -314,7 +314,7 @@
         <select class="select select-sm w-auto" aria-label={t('events.cal.f.location')} value={data.filters.location} onchange={(e) => go({ location: e.currentTarget.value })}>
             <option value="">{t('events.cal.f.all_locations')}</option>
             {#each data.options?.locations ?? [] as l (l.id)}
-                <option value={l.id}>{l.name}{l.city ? ` (${l.city})` : ''}</option>
+                <option value={l.id}>{l.name}{distinctCity(l) ? ` (${distinctCity(l)})` : ''}</option>
             {/each}
         </select>
         <select class="select select-sm w-auto" aria-label={t('events.cal.f.opponent')} value={data.filters.opponent} onchange={(e) => go({ opponent: e.currentTarget.value })}>

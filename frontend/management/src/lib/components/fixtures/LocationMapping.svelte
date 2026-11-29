@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { distinctCity } from '#lib/events/types.ts';
 	import { t } from '#lib/i18n.svelte.ts';
 	import type { Country } from '#lib/calendar.ts';
 	import type { LocationRef, UnknownLocation } from '#lib/fixtures.ts';
@@ -13,7 +14,7 @@
 	const uid = $props.id();
 	const suggested = $derived(new Set(item.suggestions.map((s) => s.id)));
 	const err = (k?: string) => errors[k ? `locations.${item.source_text}.${k}` : `locations.${item.source_text}`];
-	const label = (l: LocationRef) => (l.city && l.city !== l.name ? `${l.name} (${l.city})` : l.name);
+	const label = (l: LocationRef) => (distinctCity(l) ? `${l.name} (${distinctCity(l)})` : l.name);
 </script>
 
 <div class="grid gap-3 border-t border-line px-6 py-4 first:border-t-0 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">

@@ -19,7 +19,7 @@
     import EventTasks from '#lib/components/events/EventTasks.svelte';
     import {usePageHeader} from '#lib/header.svelte.ts';
     import {getLang, t} from '#lib/i18n.svelte.ts';
-    import {scoreText, describeRecurrence, eventEditHref, formatDateTime, formatDay, formatRange, formatTime, kindLabelKey, kindStyle, mapsHref, statusLabelKey, statusStyle} from '#lib/events/types.ts';
+    import {scoreText, describeRecurrence, eventEditHref, formatDateTime, formatDay, formatRange, formatTime, kindLabelKey, kindStyle, mapsHref, placeLabel, statusLabelKey, statusStyle} from '#lib/events/types.ts';
 
     import type {ActionData, PageData} from '../../../routes/(app)/calendar/events/[id]/$types';
 
@@ -92,7 +92,7 @@
     const phoneContext = $derived(`${new Intl.DateTimeFormat(getLang(), {weekday: 'short', day: 'numeric', month: 'short'}).format(new Date(ev.start))} · ${formatTime(ev.start)}`);
     const shortDay = $derived(new Intl.DateTimeFormat(getLang(), {day: 'numeric', month: 'short'}).format(new Date(ev.start)));
     usePageHeader(() => ({title: phone ? phoneTitle : ev.title, context: phone ? phoneContext : `${t(kindLabelKey(ev.kind))} · ${formatDay(ev.start)}`, contextShort: phone ? '' : `${t(kindLabelKey(ev.kind))} · ${shortDay}`, badge, actions}));
-    const whereWhen = $derived([formatRange(ev.start, ev.end), ev.location ? [ev.location.name, ev.location.city].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · '));
+    const whereWhen = $derived([formatRange(ev.start, ev.end), ev.location ? placeLabel(ev.location) : ''].filter(Boolean).join(' · '));
 </script>
 
 {#snippet officiating(key: 'referee' | 'official', list: { name: string; member_id: string | null; type_name?: string }[])}
@@ -185,7 +185,7 @@
         <div class="grid min-w-0 gap-2.5 p-4">
             <dl class="grid min-w-0 gap-1.5 text-sm">
                     {#if ev.location}
-                        <div class="flex min-w-0 items-start gap-2"><dt class="mt-0.5 text-muted"><MapPin size={15} aria-label={t('events.location')}/></dt><dd class="min-w-0 break-words"><a class="link font-semibold" href={mapsLink} target="_blank" rel="noreferrer">{ev.location.name}{ev.location.city ? `, ${ev.location.city}` : ''}</a></dd></div>
+                        <div class="flex min-w-0 items-start gap-2"><dt class="mt-0.5 text-muted"><MapPin size={15} aria-label={t('events.location')}/></dt><dd class="min-w-0 break-words"><a class="link font-semibold" href={mapsLink} target="_blank" rel="noreferrer">{placeLabel(ev.location)}</a></dd></div>
                     {/if}
                     <div class="flex min-w-0 items-start gap-2"><dt class="mt-0.5 text-muted"><Users size={15} aria-label={t('events.audience')}/></dt>
                         <dd class="flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
@@ -329,7 +329,7 @@
                         <div class="flex items-center gap-2">
                             <dt class="flex items-center gap-1.5 text-muted">
                                 <MapPin size={14} aria-hidden="true"/> {t('events.location')}</dt>
-                            <dd><a class="link font-semibold" href={mapsLink} target="_blank" rel="noreferrer" title={t('events.open_map')}>{ev.location.name}{ev.location.city ? `, ${ev.location.city}` : ''}</a></dd>
+                            <dd><a class="link font-semibold" href={mapsLink} target="_blank" rel="noreferrer" title={t('events.open_map')}>{placeLabel(ev.location)}</a></dd>
                         </div>
                     {/if}
                         {@render officiating('referee', ev.referees)}
