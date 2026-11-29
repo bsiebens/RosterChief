@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { MapPin, Pencil, Repeat } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
-	import { eventEditHref, eventHref, formatTime, kindLabelKey, kindStyle, resultStyle, scoreText, type AttendanceCounts, type EventRow } from '#lib/events/types.ts';
+	import { eventEditHref, eventHref, formatTime, kindLabelKey, kindStyle, placeLabel, resultStyle, scoreText, type AttendanceCounts, type EventRow } from '#lib/events/types.ts';
 
 	/**
 	 * One event in the calendar. `chip`: one line for a month cell; `card`: the full card for the week and agenda views.
@@ -55,7 +55,7 @@
 		{#if event.location || event.opponent}
 			<p class="mt-1 flex items-center gap-1 truncate text-xs text-muted">
 				{#if event.opponent}<span class="font-semibold">{t('events.vs', { name: event.opponent.name })}</span>{/if}
-				{#if event.location}<MapPin size={12} class="shrink-0" aria-hidden="true" /><span class="truncate">{event.location.name}{event.location.city ? `, ${event.location.city}` : ''}</span>{/if}
+				{#if event.location}<MapPin size={12} class="shrink-0" aria-hidden="true" /><span class="truncate">{placeLabel(event.location)}</span>{/if}
 			</p>
 		{/if}
 		{#if att}<p class="mt-1 font-mono text-[11px] text-muted">{att}</p>{/if}

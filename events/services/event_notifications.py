@@ -28,7 +28,7 @@ def describe_when_where(event: Event) -> str:
         text += f"-{end:%H:%M}" if end.date() == start.date() else f" - {end:%a %d %b %Y %H:%M}"
     if event.location_id is not None:
         location = event.location
-        text += f" at {location.name}" + (f" ({location.city})" if location.city else "")
+        text += f" at {location.name}" + (f" ({location.distinct_city})" if location.distinct_city else "")
     return text
 
 

@@ -395,6 +395,12 @@ export type AttendanceChange = {
 /** The street address on one line ("Stationsstraat 12, 2800 Mechelen"), without the venue's name. */
 export const addressLine = (loc: { address?: string; zip_code?: string; city?: string } | null | undefined) => [loc?.address, [loc?.zip_code, loc?.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 
+/** The venue's town, or '' when the venue is simply named after it ("Deurne", not "Deurne, Deurne"). */
+export const distinctCity = (loc: { name: string; city?: string }) => (loc.city && loc.city.trim().toLowerCase() !== loc.name.trim().toLowerCase() ? loc.city : '');
+
+/** A venue's name with its town: "Ice Rink, Deurne". */
+export const placeLabel = (loc: { name: string; city?: string }) => [loc.name, distinctCity(loc)].filter(Boolean).join(', ');
+
 /** The maps link for a venue: its exact map pin when it has one, else the full street address, else just the name. Never only the town. */
 export function mapsHref(loc: { name?: string; address?: string; zip_code?: string; city?: string; latitude?: number | null; longitude?: number | null } | null | undefined, fallback = ''): string {
 	const query = loc?.latitude != null && loc?.longitude != null ? `${loc.latitude},${loc.longitude}` : [loc?.name, addressLine(loc)].filter(Boolean).join(', ') || fallback;

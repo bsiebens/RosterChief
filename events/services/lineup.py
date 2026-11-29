@@ -371,7 +371,7 @@ def overview_context(lineup, *, now=None) -> dict:
             current["players"].append(person(r))
     location = ""
     if event.location_id:
-        location = ", ".join(part for part in (event.location.name, event.location.city) if part)
+        location = ", ".join(part for part in (event.location.name, event.location.distinct_city) if part)
     return {
         "club": club,
         "event": event,

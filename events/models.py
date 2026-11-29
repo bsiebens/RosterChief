@@ -120,6 +120,11 @@ class Location(UUIDModel):
     def __str__(self):
         return self.name
 
+    @property
+    def distinct_city(self) -> str:
+        """The city, or "" when the location is simply named after it, so it isn't shown twice."""
+        return "" if self.city.strip().casefold() == self.name.strip().casefold() else self.city
+
     def clean(self):
         if (self.latitude is None) != (self.longitude is None):
             raise ValidationError({"latitude" if self.latitude is None else "longitude": _("Give both latitude and longitude, or neither.")})
