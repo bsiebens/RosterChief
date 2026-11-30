@@ -7,7 +7,7 @@
 	import ActionRow from '#lib/components/actions/ActionRow.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import NoticeAlert from '#lib/components/NoticeAlert.svelte';
-	import Modal from '#lib/components/Modal.svelte';
+	import DeleteTournament from '#lib/components/tournaments/DeleteTournament.svelte';
 	import TournamentFields from '#lib/components/tournaments/TournamentFields.svelte';
 	import TournamentSummary from '#lib/components/tournaments/TournamentSummary.svelte';
 	import { statusPill } from '#lib/components/tournaments/headerBadge.svelte';
@@ -15,10 +15,12 @@
 	import { t } from '#lib/i18n.svelte.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { Runner, statusBadge, TBASE } from '#lib/tournaments.svelte.ts';
-	import { formOf, payload } from '#lib/tournaments-form.ts';
+	import { basicsPayload, formOf, payload } from '#lib/tournaments-form.ts';
 
 	let { data } = $props();
 	const tn = $derived(data.tournament);
+	/** Without it only the basics and the status can change: no cancelling, no deleting. */
+	const canManage = $derived(tn.can_manage);
 	/** The address of the public pages on this club's site (the management app runs on the same host). */
 	const publicUrl = $derived(`${page.url.origin}${tn.public_path}`);
 	let copied = $state(false);
@@ -36,7 +38,7 @@
 	const NEXT: Record<string, string> = { draft: 'published', published: 'in_progress', in_progress: 'completed' };
 	const BACK: Record<string, string> = { published: 'draft', in_progress: 'published', completed: 'in_progress', cancelled: 'draft' };
 	const next = $derived(NEXT[tn.status] ?? null);
-	const back = $derived(BACK[tn.status] ?? null);
+	const back = $derived(tn.status === 'cancelled' && !canManage ? null : (BACK[tn.status] ?? null));
 	const move = (status: string | null) => status && run.patch(`/tournaments/${tn.id}`, { status }, undefined, { notice: t('tn.next_status_done', { status: t(`tn.status.${status}`) }) });
 	// svelte-ignore state_referenced_locally
 	let v = $state(formOf(data.tournament));
@@ -48,15 +50,11 @@
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
 		// The home team is set when the tournament is created; changing it afterwards is left to the contract's PATCH only when it differs.
-		const body = payload(v, { homeTeam: v.home_team_id !== (tn.home_team?.id ?? '') });
+		const body = canManage ? payload(v, { homeTeam: v.home_team_id !== (tn.home_team?.id ?? '') }) : basicsPayload(v);
 		return run.patch(`/tournaments/${tn.id}`, body, undefined, { notice: t('tn.saved') });
 	};
 
-	let deleteOpen = $state(false);
-	const remove = async () => {
-		const ok = await run.del(`/tournaments/${tn.id}`, undefined, { reload: false });
-		if (ok) await goto(TBASE);
-	};
+	let doomed = $state<{ id: string; name: string } | null>(null);
 
 	usePageHeader(() => ({ badge: statusPill, title: tn.name, context: t('tn.tab.settings') }));
 </script>
@@ -69,20 +67,24 @@
 			<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><Trophy size={16} aria-hidden="true" />{t('tn.card.details')}</h2>
 			<NoticeAlert message={run.notice} onhide={() => (run.notice = '')} />
 			{#if run.error && !Object.keys(run.fields).length}<Alert kind="error">{run.error}</Alert>{/if}
-			<TournamentFields bind:v errors={run.fields} teams={data.teams} part="basics" />
+			<TournamentFields bind:v errors={run.fields} teams={data.teams} part="basics" limited={!canManage} />
 		</section>
+		{#if canManage}
 		<section class="card card-body card-hl gap-3">
 			<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><CalendarDays size={16} aria-hidden="true" />{t('tn.card.days')}</h2>
 			<TournamentFields bind:v errors={run.fields} teams={data.teams} part="days" />
 		</section>
+		{/if}
 		<section class="card card-body card-hl gap-3">
-			<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><CalendarClock size={16} aria-hidden="true" />{t('tn.card.entries')}</h2>
-			<TournamentFields bind:v errors={run.fields} teams={data.teams} part="entries" />
+			<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><CalendarClock size={16} aria-hidden="true" />{t(canManage ? 'tn.card.entries' : 'tn.card.games')}</h2>
+			<TournamentFields bind:v errors={run.fields} teams={data.teams} part="entries" limited={!canManage} />
 		</section>
+		{#if canManage}
 		<section class="card card-body card-hl gap-3">
 			<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><Wallet size={16} aria-hidden="true" />{t('tn.card.fees')}</h2>
 			<TournamentFields bind:v errors={run.fields} teams={data.teams} part="fees" />
 		</section>
+		{/if}
 	</div>
 	<aside class="grid content-start gap-5 xl:sticky xl:top-20">
 		<section class="card card-body card-hl gap-3">
@@ -96,11 +98,11 @@
 					</div>
 				{/if}
 				<button class="btn btn-primary w-full gap-2" type="submit" disabled={run.busy}><Save size={16} /> {t('common.save')}</button>
-				{#if tn.status !== 'cancelled' && tn.status !== 'completed'}
+				{#if canManage && tn.status !== 'cancelled' && tn.status !== 'completed'}
 					<ActionList><ActionRow icon={Ban} danger onclick={() => move('cancelled')}>{t('tn.cancel_tournament')}</ActionRow></ActionList>
 				{/if}
-				{#if tn.status === 'draft'}
-					<ActionList><ActionRow icon={Trash2} danger onclick={() => { run.clear(); deleteOpen = true; }}>{t('tn.delete')}</ActionRow></ActionList>
+				{#if canManage && tn.status === 'draft'}
+					<ActionList><ActionRow icon={Trash2} danger onclick={() => (doomed = { id: tn.id, name: tn.name })}>{t('tn.delete')}</ActionRow></ActionList>
 				{/if}
 			</div>
 		</section>
@@ -116,13 +118,4 @@
 	</aside>
 </form>
 
-<Modal bind:open={deleteOpen} title={t('tn.delete_title')}>
-	<div class="grid gap-3">
-		{#if run.error}<Alert kind="error">{run.error}</Alert>{/if}
-		<p>{t('tn.delete_body', { name: tn.name })}</p>
-		<div class="modal-action mt-2 flex justify-end gap-2">
-			<button class="btn btn-outline" type="button" onclick={() => (deleteOpen = false)}>{t('common.cancel')}</button>
-			<button class="btn btn-error gap-2" type="button" disabled={run.busy} onclick={remove}><Trash2 size={16} /> {t('common.delete')}</button>
-		</div>
-	</div>
-</Modal>
+<DeleteTournament bind:tournament={doomed} ondeleted={() => goto(TBASE)} />

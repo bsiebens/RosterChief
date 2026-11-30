@@ -10,16 +10,18 @@
 	const base = $derived(`${TBASE}/${tn.id}`);
 	const tabs = $derived(
 		[
-			{ key: '', label: t('tn.tab.settings'), manage: true },
+			{ key: '', label: t('tn.tab.settings') },
 			{ key: '/registrations', label: t('tn.tab.registrations'), manage: true, count: tn.pending_registration_count, warn: true },
 			{ key: '/teams', label: t('tn.tab.teams'), count: tn.teams_in_count },
 			{ key: '/setup', label: t('tn.tab.setup') },
 			{ key: '/schedule', label: t('tn.tab.schedule') },
+			{ key: '/referees', label: t('tn.tab.referees') },
 			{ key: '/scores', label: t('tn.tab.scores') },
 			{ key: '/standings', label: t('tn.tab.standings') },
 			{ key: '/messages', label: t('tn.tab.messages'), count: tn.unread_message_count, warn: true },
 			{ key: '/tasks', label: t('tn.tab.tasks') },
 			{ key: '/rooms', label: t('tn.tab.rooms') },
+			{ key: '/displays', label: t('tn.tab.displays') },
 			{ key: '/rules', label: t('tn.tab.rules'), manage: true },
 			{ key: '/sponsors', label: t('tn.tab.sponsors'), manage: true }
 		].filter((x) => !x.manage || tn.can_manage)

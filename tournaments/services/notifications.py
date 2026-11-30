@@ -49,7 +49,11 @@ def _status_url(registration, *, request=None) -> str:
 
 def _send(registration, subject: str, lines: list[str]) -> bool:
     """Plain-text mail to the registration's contact. Never fatal: the registration exists whether or not the mail leaves."""
-    message = EmailMultiAlternatives(subject, "\n\n".join(lines).strip() + "\n", settings.DEFAULT_FROM_EMAIL, [registration.foreign_contact_email])
+    return _mail(registration.foreign_contact_email, subject, lines)
+
+
+def _mail(address: str, subject: str, lines: list[str]) -> bool:
+    message = EmailMultiAlternatives(subject, "\n\n".join(lines).strip() + "\n", settings.DEFAULT_FROM_EMAIL, [address])
     try:
         return send_message(message, fail_silently=False)
     except OSError:
@@ -166,3 +170,16 @@ def send_team_link_email(registration, password: str, *, request=None) -> bool:
         _("Keep the link and password to yourself: anyone who has both can change your team's details. An earlier password no longer works."),
     ]
     return _send(registration, _("Your team page for %(tournament)s") % {"tournament": t.name}, lines)
+
+
+def send_tournament_removed_email(team, *, tournament_name: str, days: str, contact_email: str) -> bool:
+    """Warn an affected team (``deletion.Affected``) that the tournament is gone. Takes plain values: the rows no longer exist."""
+    club = _club()
+    names = {"club": club.name if club is not None else "", "tournament": tournament_name, "team": team.name, "days": days}
+    lines = [
+        _("Hi %(name)s,") % {"name": team.contact_name or team.name},
+        _("The organisers have removed %(tournament)s (%(days)s). The registration of %(team)s no longer stands, and your team page for this tournament no longer works.") % names,
+        *([_("An invoice was sent to your team for this tournament. Please contact the organisers about it before paying, or to get back what you paid.")] if team.invoiced else []),
+        *([_("Questions? Write to %(email)s.") % {"email": contact_email}] if contact_email else []),
+    ]
+    return _mail(team.email, " ".join((_("%(club)s: %(tournament)s has been removed") % names).split()), lines)

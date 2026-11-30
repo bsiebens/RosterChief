@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator
+from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator
 from django.db import connection, models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
@@ -180,6 +180,13 @@ class Tournament(UUIDModel):
     #: run Generate schedule to replan the rest around it" banner, so staff
     #: can make several manual tweaks first and only regenerate once.
     schedule_needs_regeneration = models.BooleanField(_("schedule needs regeneration"), default=False, help_text=_("Set automatically when a match is manually rescheduled; cleared the next time Generate schedule runs."))
+
+    #: Referee planning (``tournaments.services.referees``): how many referees a game needs, and the rest every referee in the pool gets.
+    referees_per_match = models.PositiveSmallIntegerField(_("referees per game"), default=2)
+    referee_max_consecutive = models.PositiveSmallIntegerField(_("games in a row"), default=2, help_text=_("The most games a referee does in a row before getting a break."))
+    referee_break_minutes = models.PositiveSmallIntegerField(_("referee break (minutes)"), default=30, help_text=_("The least free time that counts as a break. Games closer together than this count as in a row."))
+    referee_fee = models.DecimalField(_("referee fee"), max_digits=6, decimal_places=2, default=0)
+    referee_turnaround_minutes = models.PositiveSmallIntegerField(_("minutes between two games of a referee"), default=0, help_text=_("The least time between the end of one game and the start of the next for the same referee."))
 
     class Meta:
         verbose_name = _("tournament")
@@ -902,6 +909,7 @@ class Match(UUIDModel):
     #: alone even though its own ``scheduled_start`` is no longer null.
     auto_scheduled = models.BooleanField(_("auto-scheduled"), default=False, help_text=_("Set by Generate schedule; cleared by any manual reschedule. Lets a later re-run replan only what it placed itself."))
     status = models.CharField(_("status"), max_length=15, choices=Status.choices, default=Status.SCHEDULED)
+    referees_required = models.PositiveSmallIntegerField(_("referees needed"), null=True, blank=True, validators=[MaxValueValidator(10)], help_text=_("Only when this game differs from the tournament's referees per game (e.g. a final)."))
 
     score_home = models.PositiveSmallIntegerField(_("home score"), null=True, blank=True)
     score_away = models.PositiveSmallIntegerField(_("away score"), null=True, blank=True)
@@ -1084,6 +1092,40 @@ class ScheduleBlock(UUIDModel):
             raise ValidationError({"ends_at": _("Must be after the start time.")})
 
 
+class TournamentReferee(UUIDModel):
+    """One person in a tournament's pool of referees: a club member or an outside referee (by name), with the time they are off. The
+    planning (``tournaments.services.referees``) only picks referees from this pool. Not itself club-scoped -- its club is reached through
+    ``tournament``."""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name="referee_pool", verbose_name=_("tournament"))
+    member = models.ForeignKey("members.Member", on_delete=models.CASCADE, null=True, blank=True, related_name="tournament_referee_pools", verbose_name=_("member"))
+    external_name = models.CharField(_("external referee name"), max_length=255, blank=True)
+    #: ``[{"date": "2026-09-19", "start": "12:00", "end": "14:00"}, ...]``: no game is planned that overlaps one of these.
+    unavailable = models.JSONField(_("time off"), default=list, blank=True)
+    max_games_per_day = models.PositiveSmallIntegerField(_("most games per day"), null=True, blank=True, help_text=_("Leave blank for no limit."))
+    fee = models.DecimalField(_("own fee"), max_digits=6, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)], help_text=_("Empty: the tournament's referee fee."))
+    note = models.CharField(_("note"), max_length=255, blank=True, help_text=_("Printed on the referee's own planning, e.g. a phone number."))
+
+    class Meta:
+        verbose_name = _("tournament referee")
+        verbose_name_plural = _("tournament referees")
+        ordering = ["tournament", "created"]
+        constraints = [
+            models.UniqueConstraint(fields=["tournament", "member"], condition=Q(member__isnull=False), name="unique_member_per_referee_pool"),
+            models.CheckConstraint(
+                condition=(Q(member__isnull=False) & Q(external_name="")) | (Q(member__isnull=True) & ~Q(external_name="")),
+                name="tournament_referee_member_xor_external_name",
+            ),
+        ]
+
+    def __str__(self):
+        return self.display_name
+
+    @property
+    def display_name(self) -> str:
+        return str(self.member) if self.member_id else self.external_name
+
+
 class MatchReferee(UUIDModel):
     """One referee assigned to one match -- per-game, not per-tournament, since
     a home tournament typically rotates referees match by match rather than
@@ -1096,6 +1138,10 @@ class MatchReferee(UUIDModel):
         CONFIRMED = "confirmed", _("confirmed")
 
     match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="referees", verbose_name=_("match"))
+    #: The pool entry this assignment was planned from; ``member``/``external_name`` repeat who that is.
+    referee = models.ForeignKey(TournamentReferee, on_delete=models.CASCADE, null=True, blank=True, related_name="assignments", verbose_name=_("pool referee"))
+    #: Set by the planning; a hand-picked assignment has it off and survives planning again.
+    auto_assigned = models.BooleanField(_("auto-assigned"), default=False)
     member = models.ForeignKey("members.Member", on_delete=models.CASCADE, null=True, blank=True, related_name="tournament_referee_assignments", verbose_name=_("member"))
     external_name = models.CharField(_("external referee name"), max_length=255, blank=True)
     status = models.CharField(_("status"), max_length=10, choices=Status.choices, default=Status.CONFIRMED)
@@ -1107,6 +1153,7 @@ class MatchReferee(UUIDModel):
         ordering = ["match"]
         constraints = [
             models.UniqueConstraint(fields=["match", "member"], condition=Q(member__isnull=False), name="unique_referee_per_match"),
+            models.UniqueConstraint(fields=["match", "referee"], condition=Q(referee__isnull=False), name="unique_pool_referee_per_match"),
             models.CheckConstraint(
                 condition=(Q(member__isnull=False) & Q(external_name="")) | (Q(member__isnull=True) & ~Q(external_name="")),
                 name="match_referee_member_xor_external_name",
@@ -1118,6 +1165,8 @@ class MatchReferee(UUIDModel):
 
     @property
     def display_name(self) -> str:
+        if self.referee_id:
+            return self.referee.display_name  # the pool entry knows the current name
         return str(self.member) if self.member_id else self.external_name
 
 

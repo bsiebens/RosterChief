@@ -1,0 +1,150 @@
+{% load i18n %}
+
+{% comment %}
+    Rendered by WeasyPrint (A4 or A3 portrait): the programme to hang around the venue, readable from a step back, in the club's colour. Per day
+    a header, then a line per start time with a card per field; blocks (lunch ...) take a line across; then the dressing rooms. Every page ends
+    with the QR code of the public pages and the sponsors. Public information only: no referees, no contact details.
+
+    Context: club, tournament, size, large, colour, on_colour, logo, fonts (family, weight, url), qr, address, first_day, last_day, venue,
+    sponsors (name, logo), days (date, columns, span, lines), room_list (team, rooms), generated_at. Sizes are in em so A3 scales as a whole.
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>{% blocktrans with name=tournament.name %}{{ name }} programme{% endblocktrans %}</title>
+        <style>
+            {% for f in fonts %}@font-face { font-family: "{{ f.family }}"; font-weight: {{ f.weight }}; src: url("{{ f.url }}") format("woff2"); }
+            {% endfor %}
+            @page {
+                size: {{ size }} portrait;
+                /* the bottom margin holds the footer, which is taller with sponsors */
+                margin: {% if large %}13mm 13mm {% if sponsors %}81mm{% else %}66mm{% endif %}{% else %}9mm 9mm {% if sponsors %}56mm{% else %}46mm{% endif %}{% endif %};
+                @bottom-center { content: element(footer); width: 100%; vertical-align: bottom; padding-bottom: {% if large %}11mm{% else %}8mm{% endif %}; }
+            }
+            html { font-size: {% if large %}15pt{% else %}10.5pt{% endif %}; }
+            body { margin: 0; font-family: "Poster Text", sans-serif; color: #16181d; line-height: 1.25; }
+            h1, h2, .condensed { font-family: "Poster Condensed", "Poster Text", sans-serif; text-transform: uppercase; }
+
+            .footer { position: running(footer); font-size: {% if large %}15pt{% else %}10.5pt{% endif %}; width: 100%; }
+            .scan { display: table; box-sizing: border-box; width: 100%; border: 0.18em solid {{ colour }}; border-radius: 0.9em; border-collapse: separate; border-spacing: 0; }
+            .scan > div { display: table-cell; vertical-align: middle; }
+            .scan .code { width: 7.4em; padding: 0.55em 0 0.55em 0.65em; }
+            .scan .code img { display: block; width: 6.8em; height: 6.8em; }
+            .scan .text { padding: 0.6em 1em; }
+            .scan .call { font-family: "Poster Condensed", sans-serif; font-weight: 800; font-size: 2.1em; line-height: 1; text-transform: uppercase; color: #16181d; }
+            .scan .sub { font-size: 1.05em; margin-top: 0.25em; }
+            .scan .address { display: inline-block; margin-top: 0.55em; padding: 0.2em 0.7em; border-radius: 1em; background: {{ colour }}; color: {{ on_colour }}; font-weight: 600; overflow-wrap: anywhere; }
+            .sponsors { margin-top: 0.55em; text-align: center; height: 2.4em; overflow: hidden; }
+            .sponsors img { max-height: 2.2em; max-width: 7em; margin: 0 0.7em; vertical-align: middle; }
+            .sponsors span { margin: 0 0.7em; font-weight: 600; color: #555b66; vertical-align: middle; }
+            .asof { margin-top: 0.35em; font-size: 0.72em; color: #777d88; text-align: right; }
+
+            .day { page-break-after: always; }
+            .day:last-of-type { page-break-after: auto; }
+            .hero { display: table; width: 100%; background: {{ colour }}; color: {{ on_colour }}; border-radius: 0.9em; }
+            .hero > div { display: table-cell; vertical-align: middle; padding: 1em 1.2em; }
+            .hero .badge { width: 6em; padding-right: 0; }
+            .hero .badge div { width: 6em; height: 6em; background: #fff; border-radius: 0.7em; text-align: center; line-height: 6em; }
+            .hero .badge img { max-width: 5.2em; max-height: 5.2em; vertical-align: middle; }
+            .hero .club { font-weight: 600; font-size: 0.95em; opacity: 0.85; }
+            .hero h1 { margin: 0.05em 0 0.1em; font-weight: 800; font-size: 3.2em; line-height: 0.98; }
+            .hero .when { font-size: 1.05em; }
+            .dayname { margin: 0.7em 0 0.35em; font-weight: 800; font-size: 1.9em; border-bottom: 0.12em solid {{ colour }}; padding-bottom: 0.1em; }
+
+            table.programme { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 0.35em; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            th { font-family: "Poster Condensed", sans-serif; font-weight: 700; text-transform: uppercase; font-size: 1.1em; text-align: left; color: #555b66; padding: 0 0.6em; }
+            th.time, td.time { width: 4.6em; }
+            td { vertical-align: top; padding: 0 0.2em; }
+            td.time { padding: 0.25em 0 0; font-family: "Poster Condensed", sans-serif; font-weight: 800; font-size: 1.65em; width: 2.8em; line-height: 1.1; }
+            .game { background: #f1f2f5; border-radius: 0.55em; padding: 0.4em 0.65em 0.45em; overflow-wrap: break-word; }
+            .game + .game { margin-top: 0.25em; }
+            .team { font-weight: 600; font-size: 1.05em; padding-left: 1.05em; text-indent: -1.05em; }
+            .dot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; margin-right: 0.5em; background: #c4c8d0; border: 0.05em solid rgba(0, 0, 0, 0.25); }
+            .stage { margin-top: 0.15em; font-size: 0.72em; color: #666c78; text-transform: uppercase; letter-spacing: 0.04em; }
+            tr.block td.what { padding: 0.45em 0.8em; background: {{ colour }}; color: {{ on_colour }}; border-radius: 0.55em; vertical-align: middle; }
+            tr.block .title { font-family: "Poster Condensed", sans-serif; font-weight: 800; text-transform: uppercase; font-size: 1.3em; margin-right: 0.5em; }
+
+            /* One field: a game fits on one line, home and away facing each other. */
+            .single .game { display: table; box-sizing: border-box; width: 100%; table-layout: fixed; padding: 0.42em 0.65em; }
+            .single .game > div { display: table-cell; vertical-align: middle; }
+            .single .team { width: 32%; }
+            .single .stage { margin: 0; text-align: right; font-size: 0.66em; }
+            .single td.time { padding-top: 0.15em; font-size: 1.5em; }
+            /* A long day: tighter lines so that it stays on one page. */
+            .dense table.programme { border-spacing: 0 0.2em; }
+            .dense .game { padding-top: 0.2em; padding-bottom: 0.2em; border-radius: 0.4em; }
+            .dense td.time { font-size: 1.3em; padding-top: 0.1em; }
+            .dense tr.block td.what { padding-top: 0.2em; padding-bottom: 0.2em; }
+            .dense .dayname { margin-top: 0.45em; font-size: 1.6em; }
+            .dense .hero > div { padding-top: 0.55em; padding-bottom: 0.6em; }
+            .dense .hero h1 { font-size: 2.5em; }
+            .dense .hero .badge div { width: 5em; height: 5em; line-height: 5em; }
+            .dense .hero .badge img { max-width: 4.3em; max-height: 4.3em; }
+
+            .rooms { page-break-inside: avoid; margin-top: 1em; }
+            .rooms h2 { margin: 0 0 0.35em; font-weight: 800; font-size: 1.5em; border-bottom: 0.12em solid {{ colour }}; }
+            .rooms ul { columns: 2; column-gap: 1.4em; margin: 0; padding: 0; list-style: none; }
+            .rooms li { display: table; width: 100%; padding: 0.22em 0; border-bottom: 0.06em solid #dfe1e6; break-inside: avoid; }
+            .rooms li span { display: table-cell; }
+            .rooms li span + span { text-align: right; font-weight: 600; white-space: nowrap; padding-left: 0.6em; }
+        </style>
+    </head>
+    <body>
+        <div class="footer">
+            <div class="scan">
+                <div class="code"><img src="{{ qr }}" alt="{% trans 'QR code of the tournament page' %}"></div>
+                <div class="text">
+                    <div class="call">{% trans "Scan for live scores" %}</div>
+                    <div class="sub">{% trans "Results, standings and the latest programme on your phone." %}</div>
+                    <div class="address">{{ address }}</div>
+                </div>
+            </div>
+            {% if sponsors %}<div class="sponsors">{% for s in sponsors %}{% if s.logo %}<img src="{{ s.logo }}" alt="{{ s.name }}">{% else %}<span>{{ s.name }}</span>{% endif %}{% endfor %}</div>{% endif %}
+            <div class="asof">{% blocktrans with generated=generated_at|date:'j F, H:i' %}Programme as of {{ generated }}{% endblocktrans %}</div>
+        </div>
+
+        {% for day in days %}
+            <section class="day{% if day.span == 1 %} single{% endif %}{% if day.dense %} dense{% endif %}">
+                <div class="hero">
+                    {% if logo %}<div class="badge"><div><img src="{{ logo }}" alt=""></div></div>{% endif %}
+                    <div>
+                        <div class="club">{{ club.name }}</div>
+                        <h1>{{ tournament.name }}</h1>
+                        <div class="when">{% if first_day %}{% if last_day %}{{ first_day|date:"j F" }} – {{ last_day|date:"j F Y" }}{% else %}{{ first_day|date:"j F Y" }}{% endif %}{% endif %}{% if venue %} · {{ venue.name }}{% endif %}</div>
+                    </div>
+                </div>
+                <h2 class="dayname">{{ day.date|date:"l j F" }}</h2>
+                <table class="programme">
+                    <colgroup><col style="width: 4.8em">{% for name in day.columns %}<col>{% endfor %}</colgroup>
+                    <thead><tr><th class="time"></th>{% for name in day.columns %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+                    <tbody>
+                        {% for line in day.lines %}
+                            {% if line.block %}
+                                <tr class="block"><td class="time">{{ line.start|date:"H:i" }}</td><td class="what" colspan="{{ day.span }}"><span class="title">{{ line.title }}</span>{% trans "until" %} {{ line.end|date:"H:i" }}{% if line.field %} · {{ line.field }}{% endif %}{% if line.location %} · {{ line.location }}{% endif %}{% if line.teams %} · {{ line.teams|join:", " }}{% endif %}</td></tr>
+                            {% else %}
+                                <tr>
+                                    <td class="time">{{ line.start|date:"H:i" }}</td>
+                                    {% for cell in line.cells %}
+                                        <td>{% for g in cell %}<div class="game"><div class="team"><span class="dot"{% if g.home_colour %} style="background: {{ g.home_colour }}"{% endif %}></span>{{ g.home }}</div><div class="team"><span class="dot"{% if g.away_colour %} style="background: {{ g.away_colour }}"{% endif %}></span>{{ g.away }}</div><div class="stage">{{ g.stage }}{% if g.leg %} · {% blocktrans with n=g.leg %}period {{ n }}{% endblocktrans %}{% endif %}</div></div>{% endfor %}</td>
+                                    {% endfor %}
+                                </tr>
+                            {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        {% empty %}
+            <p>{% trans "The programme is not known yet." %}</p>
+        {% endfor %}
+
+        {% if room_list %}
+            <div class="rooms">
+                <h2>{% trans "Dressing rooms" %}</h2>
+                <ul>{% for r in room_list %}<li><span>{{ r.team }}</span><span>{{ r.rooms|join:", " }}</span></li>{% endfor %}</ul>
+            </div>
+        {% endif %}
+    </body>
+</html>

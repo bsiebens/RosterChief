@@ -714,17 +714,67 @@ class CheckEntryTests(ImportSourcesTestBase):
         result = self.check(rbihf_sample_html([rbihf_row(hour="20:00")]))
 
         self.assertEqual([game_id for game_id, _old, _new in result.rescheduled], ["5002"])
-        self.assertEqual(result.as_dict(), {"rescheduled": 1, "new_games": 0, "removed_games": 0, "error": ""})
+        self.assertEqual(result.as_dict(), {"rescheduled": 1, "opponent_changes": 0, "venue_changes": 0, "new_games": 0, "removed_games": 0, "error": ""})
 
-    def test_new_and_removed_games_are_reported_an_opponent_change_is_not(self):
+    def test_new_and_removed_games_are_reported(self):
         self.import_rows([rbihf_row(), rbihf_row("5003", days=14)])
 
-        result = self.check(rbihf_sample_html([rbihf_row(visit_name="Amsterdam Lions"), rbihf_row("5004", days=21)]))
+        result = self.check(rbihf_sample_html([rbihf_row(), rbihf_row("5004", days=21)]))
 
         self.assertEqual([game[0] for game in result.new_games], ["5004"])
         self.assertEqual([game[0] for game in result.removed_games], ["5003"])
-        self.assertEqual(result.rescheduled, [])
-        self.assertFalse(self.check(rbihf_sample_html([rbihf_row(visit_name="Amsterdam Lions"), rbihf_row("5003", days=14)])).has_changes)
+        self.assertEqual((result.rescheduled, result.opponent_changes, result.venue_changes), ([], [], []))
+
+    def test_another_opponent_or_venue_at_the_same_time_is_reported(self):
+        self.import_rows([rbihf_row()])
+        changed = rbihf_sample_html([rbihf_row(visit_name="Amsterdam Lions", venue="Leuven")])
+
+        result = self.check(changed)
+
+        self.assertEqual([(g[0], g[2], g[3]) for g in result.opponent_changes], [("5002", "Amsterdam Tigers", "Amsterdam Lions")])
+        self.assertEqual([(g[0], g[3]) for g in result.venue_changes], [("5002", "Leuven")])
+        self.assertTrue(result.has_changes)
+        self.assertIn("another opponent", import_sources.describe_result(self.team, result))
+        self.assertFalse(self.check(rbihf_sample_html([rbihf_row()])).has_changes)
+
+    def test_importing_another_opponent_does_not_rename_the_old_one(self):
+        self.import_rows([rbihf_row()])
+        old = Event.objects.get().opponent
+        plan = build_plan(self.team, RBIHF_TEAM_ID, rbihf_sample_html([rbihf_row(visit_name="Amsterdam Lions")]), "")
+        [planned] = plan.to_update
+        self.assertIsNone(planned.suggested_opponent)
+
+        apply_plan(plan)
+
+        old.refresh_from_db()
+        self.assertEqual((old.alternative_names, Event.objects.get().opponent.name), ([], "Amsterdam Lions"))
+
+    def test_a_game_without_a_remembered_venue_is_compared_with_its_location(self):
+        self.import_rows([rbihf_row()])
+        rink = Location.objects.create(name="Our Rink", address="Street 1", city="Mechelen", zip_code="2800", country="BE", is_home=True)
+        Event.objects.update(source_venue="", location=rink)
+
+        # a home game spelled differently by the source is no change; one that became an away game is
+        self.assertEqual(self.check(rbihf_sample_html([rbihf_row(venue="Mechelen Ice")])).venue_changes, [])
+        away = rbihf_away_row("5002")
+        away["date"] = rbihf_row()["date"]
+        away["hour"] = rbihf_row()["hour"]
+        self.assertEqual([g[0] for g in self.check(rbihf_sample_html([away])).venue_changes], ["5002"])
+
+    def test_a_city_in_another_language_is_the_same_place(self):
+        liege = Location.objects.create(name="Patinoire", address="Street 1", city="Luik", zip_code="4000", country="BE")
+        away = {**rbihf_away_row("5002", venue="Liege"), "date": rbihf_row()["date"]}
+        apply_plan(build_plan(self.team, RBIHF_TEAM_ID, rbihf_sample_html([away]), ""))
+        Event.objects.update(source_venue="", location=liege)
+
+        self.assertEqual(self.check(rbihf_sample_html([away])).venue_changes, [])
+
+    def test_an_import_remembers_the_venue_so_a_hand_picked_location_is_not_reported(self):
+        picked = Location.objects.create(name="Sportoase", address="Street 1", city="Antwerpen", zip_code="2000", country="BE")
+        self.import_rows([rbihf_row()])
+        Event.objects.update(location=picked)
+
+        self.assertEqual(self.check(rbihf_sample_html([rbihf_row()])).venue_changes, [])
 
     def test_a_fetch_error_is_captured_not_raised(self):
         result = self.check(import_sources.ImportSourceError("RBIHF is down"))
@@ -822,12 +872,12 @@ class RefreshFixturesTaskTests(ImportSourcesTestBase):
         self.import_rows([rbihf_row()])
         self.store()
 
-        with self.patch_fetch(rbihf_sample_html([rbihf_row(visit_name="Renamed Opponent")])):
+        with self.patch_fetch(rbihf_sample_html([rbihf_row()])):
             refresh_fixtures()
 
         self.assertFalse(self.inbox().exists())
         [entry] = self.stored()
-        self.assertEqual(entry["last_check"], {"rescheduled": 0, "new_games": 0, "removed_games": 0, "error": ""})
+        self.assertEqual(entry["last_check"], {"rescheduled": 0, "opponent_changes": 0, "venue_changes": 0, "new_games": 0, "removed_games": 0, "error": ""})
         self.assertTrue(entry["last_checked_at"])
 
     def test_skips_sources_without_the_feature_and_other_seasons(self):

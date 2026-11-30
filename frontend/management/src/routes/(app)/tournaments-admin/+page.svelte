@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ChevronRight, Plus, Trophy } from '@lucide/svelte';
+	import { ChevronRight, Plus, Trash2, Trophy } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
+	import DeleteTournament from '#lib/components/tournaments/DeleteTournament.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
@@ -17,6 +18,9 @@
 		else u.searchParams.delete(key);
 		goto(u, { reset: false });
 	}
+	// Only a draft can be deleted (the API enforces it too).
+	let doomed = $state<{ id: string; name: string } | null>(null);
+
 	usePageHeader(() => ({ title: t('tn.title'), context: t('tn.count', { n: data.rows.length }), actions }));
 </script>
 
@@ -74,6 +78,7 @@
 								{#if r.pending_registration_count && canManage}<a class="badge badge-warning badge-sm" href="{TBASE}/{r.id}/registrations">{r.pending_registration_count}</a>{:else}{r.pending_registration_count || '—'}{/if}
 							</td>
 							<td class="text-right whitespace-nowrap"><div class="flex items-center justify-end gap-1">
+								{#if canManage && r.status === 'draft'}<button class="btn btn-ghost btn-xs btn-square text-danger" type="button" aria-label={t('tn.delete_named', { name: r.name })} title={t('tn.delete')} onclick={() => (doomed = { id: r.id, name: r.name })}><Trash2 size={15} /></button>{/if}
 								<a class="btn btn-ghost btn-xs btn-square" href="{TBASE}/{r.id}" aria-label={t('tn.open_named', { name: r.name })} title={t('tn.open')}><ChevronRight size={16} /></a>
 							</div></td>
 						</tr>
@@ -83,3 +88,5 @@
 		</div>
 	{/if}
 </div>
+
+<DeleteTournament bind:tournament={doomed} ondeleted={invalidateAll} />

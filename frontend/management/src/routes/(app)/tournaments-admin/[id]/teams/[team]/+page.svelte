@@ -103,7 +103,7 @@
 		{/if}
 		{#snippet rosterCard(rows: Person[], staff: boolean)}
 			<section class="card overflow-x-auto">
-				<header class="flex items-center justify-between gap-3 px-4 pt-4">
+				<header class="flex items-center justify-between gap-3 p-4">
 					<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase">
 						{#if staff}<UserCog size={16} class="shrink-0" aria-hidden="true" />{:else}<Users size={16} class="shrink-0" aria-hidden="true" />{/if}
 						{staff ? t('tn.roster.staff') : t('tn.roster.players')}

@@ -179,6 +179,9 @@ class Event(UUIDModel):
         blank=True,
         help_text=_("Which of that data source's own entries this game came from -- e.g. RBIHF's own team id for the page it was scraped from. Set by the importer; scopes re-imports so one competition never deletes another's games."),
     )
+    #: The venue as the data source spelled it at the last import: a later check compares with this, so a hand-picked location
+    #: under another name is not reported as a change over and over.
+    source_venue = models.CharField(_("venue at the source"), max_length=255, blank=True, editable=False)
     score_for = models.PositiveSmallIntegerField(_("score (us)"), null=True, blank=True)
     score_against = models.PositiveSmallIntegerField(_("score (opponent)"), null=True, blank=True)
     is_live = models.BooleanField(_("live"), default=False, help_text=_("The game is currently in progress."))

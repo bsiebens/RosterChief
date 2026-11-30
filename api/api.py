@@ -67,6 +67,7 @@ from .routers import tournaments_content as tournaments_content_router
 from .routers import tournaments_logistics as tournaments_logistics_router
 from .routers import tournaments_lunch as tournaments_lunch_router
 from .routers import tournaments_messages as tournaments_messages_router
+from .routers import tournaments_referees as tournaments_referees_router
 from .routers import tournaments_roster as tournaments_roster_router
 from .routers import tournaments_setup as tournaments_setup_router
 from .routers import tournaments_timeline as tournaments_timeline_router
@@ -124,6 +125,7 @@ api.add_router("/tournaments", tournaments_timeline_router.router, tags=["tourna
 api.add_router("/tournaments", tournaments_messages_router.router, tags=["tournaments"])
 api.add_router("/tournaments", tournaments_logistics_router.router, tags=["tournaments"])
 api.add_router("/tournaments", tournaments_lunch_router.router, tags=["tournaments"])
+api.add_router("/tournaments", tournaments_referees_router.router, tags=["tournaments"])
 api.add_router("/dressing-rooms", tournaments_logistics_router.rooms_router, tags=["tournaments"])
 api.add_router("/public/tournaments", public_tournaments_router.router, tags=["public"])
 api.add_router("/chat", chat_router.router, tags=["chat"])

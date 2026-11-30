@@ -457,3 +457,48 @@ class PublicRegistrationIn(Schema):
 
 class PlayersIn(Schema):
     players: list[PlayerRowIn] = Field(max_length=200)
+
+
+# --- referee planning -----------------------------------------------------------------------------------------------------
+
+
+class PoolTimeOffIn(Schema):
+    date: datetime.date
+    start: datetime.time
+    end: datetime.time
+
+
+class PoolSettingsIn(Schema):
+    per_match: int = Field(ge=1, le=10)
+    max_consecutive: int = Field(ge=1, le=50)
+    break_minutes: int = Field(ge=0, le=720)
+    turnaround_minutes: int = Field(ge=0, le=240)
+
+
+class PoolRefereeIn(Schema):
+    member_id: uuid.UUID | None = None
+    external_name: str = Field("", max_length=255)
+    unavailable: list[PoolTimeOffIn] = Field(default_factory=list, max_length=100)
+    max_games_per_day: int | None = Field(None, ge=1, le=100)
+    fee: Decimal | None = Field(None, ge=0, le=9999, decimal_places=2)
+    note: str = Field("", max_length=255)
+
+
+class PoolRefereePatch(Schema):
+    external_name: str | None = Field(None, max_length=255)
+    unavailable: list[PoolTimeOffIn] | None = Field(None, max_length=100)
+    max_games_per_day: int | None = Field(None, ge=1, le=100)
+    fee: Decimal | None = Field(None, ge=0, le=9999, decimal_places=2)
+    note: str | None = Field(None, max_length=255)
+
+
+class PoolMatchRefereesIn(Schema):
+    referee_ids: list[uuid.UUID] = Field(max_length=10)
+
+
+class PoolFeeIn(Schema):
+    fee: Decimal = Field(ge=0, le=9999, decimal_places=2)
+
+
+class PoolMatchRequiredIn(Schema):
+    required: int | None = Field(ge=0, le=10)

@@ -10,6 +10,7 @@ Runs inside the club's schema: there is no club column, every query is the curre
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -219,6 +220,43 @@ class ImportPlan:
         return bool(self.to_create or self.to_update or self.to_delete)
 
 
+#: Places the federations' sites and a club's own locations name in different languages.
+_PLACE_NAMES = {"luik": "liege", "luttich": "liege", "antwerpen": "antwerp", "anvers": "antwerp", "brussel": "brussels", "bruxelles": "brussels", "gent": "ghent", "gand": "ghent", "koln": "cologne", "keulen": "cologne"}
+
+
+def _plain(text: str) -> str:
+    """Lower case, without accents and punctuation, and a city under one name: "Heist-op-den-berg" and "Heist op den Berg" are
+    one place, so are "Luik" and "Liège"."""
+    letters = unicodedata.normalize("NFKD", text or "")
+    letters = "".join(c for c in letters if not unicodedata.combining(c)).casefold()
+    return " ".join(_PLACE_NAMES.get(word, word) for word in re.findall(r"[a-z0-9]+", letters))
+
+
+def _same_place(location: Location, venue: str) -> bool:
+    wanted = f" {_plain(venue)} "
+    return any(name and (f" {name} " in wanted or f" {wanted.strip()} " in f" {name} ") for name in (_plain(location.name), _plain(location.city)))
+
+
+def _venue_changed(event: Event, fixture: ScrapedFixture) -> bool:
+    """Whether the source now has this game somewhere else. Against the venue stored at the last import where there is one;
+    a game without it is compared with its own location: home against away, or an away game in another place. A game
+    without a location has nothing to compare."""
+    venue = fixture.venue_text.strip()
+    if not venue:
+        return False
+    if event.source_venue:
+        return _plain(event.source_venue) != _plain(venue)
+    if not event.location_id:
+        return False
+    if event.location.is_home:
+        if not fixture.is_home:
+            return True
+        # still a home game: only a venue that is clearly another known place counts, the rink may be spelled differently
+        other = suggested_location(ScrapedFixture(fixture.external_game_id, fixture.start, False, fixture.opponent_name, venue))
+        return other is not None and not other.is_home and not _same_place(event.location, venue)
+    return not _same_place(event.location, venue)
+
+
 def _describe_changes(event: Event, fixture: ScrapedFixture, competition_label: str) -> dict:
     changes = {}
     if event.start != fixture.start:
@@ -228,6 +266,8 @@ def _describe_changes(event: Event, fixture: ScrapedFixture, competition_label: 
     known = event.opponent.knows_name(fixture.opponent_name) if event.opponent_id else False
     if existing_opponent != fixture.opponent_name and not known:
         changes["opponent"] = (existing_opponent, fixture.opponent_name)
+    if _venue_changed(event, fixture):
+        changes["location"] = (event.location.name if event.location_id else "", fixture.venue_text)
     if event.competition_label != competition_label:
         changes["competition label"] = (event.competition_label, competition_label)
     return changes
@@ -269,9 +309,14 @@ def plan_from_fixtures(team, *, competition: str, source_id: str, scraped_team_n
 
         changes = _describe_changes(existing, fixture, competition_label)
         if changes:
-            # Prefer what is already on the event (a previous run's manual pick) over a fresh guess.
+            # Prefer what is already on the event (a previous run's manual pick) over a fresh guess, except for what the source
+            # changed: keeping the old opponent there would also record the new one's name as another spelling of the old.
             default_location = existing.location if existing.location_id else suggested_location(fixture)
-            default_opponent = existing.opponent if existing.opponent_id else suggested_opponent(fixture)
+            if "location" in changes:
+                moved_to = suggested_location(fixture)
+                # unknown new place: empty when the source's venue changed for sure, else the staff's own pick stays
+                default_location = moved_to if moved_to is not None or existing.source_venue else existing.location
+            default_opponent = existing.opponent if existing.opponent_id and "opponent" not in changes else suggested_opponent(fixture)
             plan.to_update.append(PlannedUpdate(fixture=fixture, event=existing, changes=changes, suggested_location=default_location, suggested_opponent=default_opponent))
         else:
             plan.unchanged_count += 1
@@ -332,6 +377,7 @@ def apply_plan(plan: ImportPlan, locations_by_game_id: dict | None = None, oppon
                 external_source_id=plan.source_id,
                 opponent=opponent,
                 location=resolve_location(planned.fixture.external_game_id),
+                source_venue=planned.fixture.venue_text,
             )
             event.teams.add(plan.team)
             created += 1
@@ -345,8 +391,14 @@ def apply_plan(plan: ImportPlan, locations_by_game_id: dict | None = None, oppon
             # since it only runs for a game this scrape re-saw by external_game_id.
             event.competition_label = plan.competition_label
             event.external_source_id = plan.source_id
-            event.save(update_fields=["start", "opponent", "location", "competition_label", "external_source_id", "modified"])
+            event.source_venue = planned.fixture.venue_text
+            event.save(update_fields=["start", "opponent", "location", "competition_label", "external_source_id", "source_venue", "modified"])
             updated += 1
+
+        # games imported before the venue was remembered, and confirmed unchanged now
+        for fixture, event in plan.unchanged:
+            if event.source_venue != fixture.venue_text:
+                Event.objects.filter(pk=event.pk).update(source_venue=fixture.venue_text)
 
         for event in plan.to_delete:
             event.delete()

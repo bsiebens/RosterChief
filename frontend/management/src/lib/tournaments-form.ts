@@ -69,3 +69,9 @@ export function payload(v: TournamentForm, opts: { homeTeam?: boolean } = { home
 		clock_direction: v.clock_direction
 	};
 }
+
+/** The part of `payload` that someone who only operates tournaments may send (the status is changed by its own buttons). */
+export function basicsPayload(v: TournamentForm) {
+	const { name, contact_email, description, default_match_duration_minutes, default_gap_minutes, clock_direction } = payload(v, { homeTeam: false });
+	return { name, contact_email, description, default_match_duration_minutes, default_gap_minutes, clock_direction };
+}

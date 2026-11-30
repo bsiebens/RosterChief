@@ -7,14 +7,15 @@
 	import { STATUSES } from '#lib/tournaments.svelte.ts';
 	import type { TournamentForm } from '#lib/tournaments-form.ts';
 
-	let { v = $bindable(), errors = {}, teams = [], part }: { v: TournamentForm; errors?: Record<string, string>; teams?: { id: string; name: string }[]; part: 'basics' | 'days' | 'entries' | 'fees' } = $props();
+	let { v = $bindable(), errors = {}, teams = [], part, limited = false }: { v: TournamentForm; errors?: Record<string, string>; teams?: { id: string; name: string }[]; part: 'basics' | 'days' | 'entries' | 'fees'; /** Only what an operator may change: no home team, no registration settings. */ limited?: boolean } = $props();
 	const id = $props.id();
 </script>
 
 <div class="grid gap-3">
 {#if part === 'basics'}
 	<Field label={t('tn.f.name')} bind:value={v.name} error={errors.name} required maxlength={200} />
-	<div class="grid gap-3 sm:grid-cols-2">
+	<div class="grid gap-3 {limited ? '' : 'sm:grid-cols-2'}">
+		{#if !limited}
 		<div class="form-control w-full">
 			<label class="label" for="{id}-home"><span class="label-text">{t('tn.f.home_team')}</span></label>
 			<select id="{id}-home" class="select select-bordered w-full" bind:value={v.home_team_id}>
@@ -23,6 +24,7 @@
 			</select>
 			{#if errors.home_team_id}<span class="mt-1 block text-xs text-error">{errors.home_team_id}</span>{/if}
 		</div>
+		{/if}
 		<Field label={t('tn.f.contact_email')} type="email" bind:value={v.contact_email} error={errors.contact_email} />
 	</div>
 	<div class="form-control w-full">
@@ -33,6 +35,7 @@
 {:else if part === 'days'}
 	<DaysEditor bind:days={v.days} error={errors.days} />
 {:else if part === 'entries'}
+	{#if !limited}
 	<label class="flex cursor-pointer items-center gap-3 rounded-lg border border-line p-3">
 		<input type="checkbox" class="checkbox" bind:checked={v.registration_open} />
 		<span class="text-sm font-semibold text-ink">{t('tn.f.registration_open')}</span>
@@ -42,6 +45,7 @@
 		<Field label={t('tn.f.earliest_birth_year')} type="number" min="1900" placeholder="2012" bind:value={v.earliest_birth_year} error={errors.earliest_birth_year} />
 		<Field label={t('tn.f.latest_birth_year')} type="number" min="1900" placeholder="2016" bind:value={v.latest_birth_year} error={errors.latest_birth_year} />
 	</div>
+	{/if}
 	<div class="grid gap-3 sm:grid-cols-2">
 		<Field label={t('tn.f.match_duration')} type="number" min="1" bind:value={v.default_match_duration_minutes} error={errors.default_match_duration_minutes} help={t('tn.f.match_duration_help')} />
 		<Field label={t('tn.f.gap')} type="number" min="0" bind:value={v.default_gap_minutes} error={errors.default_gap_minutes} help={t('tn.f.gap_help')} />
