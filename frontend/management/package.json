@@ -1,7 +1,7 @@
 {
 	"name": "management",
 	"private": true,
-	"version": "1.0.0-rc21",
+	"version": "1.0.0-rc22",
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
