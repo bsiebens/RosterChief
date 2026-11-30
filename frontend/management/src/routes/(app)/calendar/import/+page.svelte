@@ -7,19 +7,22 @@
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { formatDateTime } from '#lib/events/types.ts';
+	import { rerunHref, type FixtureSource } from '#lib/fixtures.ts';
 
 	let { data } = $props();
 
 	type RunResult = { mode: 'check' | 'import'; sources: number; errors: number; created: number; updated: number; deleted: number; new: number; rescheduled: number; opponent: number; venue: number; removed: number; lines: string[] };
 	type Task = { id: string; state: string; done: boolean; ok: boolean; result: RunResult | null };
 	type PastResult = { games: number; updated: number; failed: number; skipped: number; with_score: number };
-	let runs = $state<Record<string, { busy?: boolean; mode?: 'check' | 'import' | 'past'; result?: RunResult; past?: PastResult; error?: string }>>({});
+	let runs = $state<Record<string, { busy?: boolean; mode?: 'check' | 'import' | 'past'; result?: RunResult; changed?: FixtureSource[]; past?: PastResult; error?: string }>>({});
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 	/** Queues the background task for one team (check only, or import) and waits for it. */
 	async function run(teamId: string, apply: boolean) {
 		const mode = apply ? 'import' : 'check';
 		runs[teamId] = { busy: true, mode };
+		const sourcesOf = () => data.rows.find((r) => r.team.id === teamId)?.sources ?? [];
+		const checkedBefore = new Map(sourcesOf().map((s) => [s.id, s.last_checked]));
 		const start = await api<Task>('POST', `/teams/${teamId}/fixture-sources/run`, { body: { apply } });
 		if (!start.ok || !start.data) {
 			runs[teamId] = { error: start.status === 0 ? t('fixtures.network') : start.message || t('fixtures.failed') };
@@ -31,10 +34,14 @@
 			const res = await api<Task>('GET', `/fixture-imports/tasks/${task.id}`);
 			if (res.ok && res.data) task = res.data;
 		}
-		if (task.ok && task.result) runs[teamId] = { mode, result: task.result };
-		else runs[teamId] = { error: task.done ? t('calimport.run_failed') : t('calimport.run_slow') };
 		await invalidateAll();
+		if (task.ok && task.result) {
+			// The sources this check found differences in: their review link runs that source's preview straight away.
+			const changed = apply ? [] : sourcesOf().filter((s) => s.last_checked !== checkedBefore.get(s.id) && hasChanges(s));
+			runs[teamId] = { mode, result: task.result, changed };
+		} else runs[teamId] = { error: task.done ? t('calimport.run_failed') : t('calimport.run_slow') };
 	}
+	const hasChanges = ({ last_check: c }: FixtureSource) => !!c && !!(c.new_games || c.rescheduled || c.opponent_changes || c.venue_changes || c.removed_games);
 	/** Fetches score and game sheet of every played game of one team (background task). */
 	async function updatePast(teamId: string) {
 		runs[teamId] = { busy: true, mode: 'past' };
@@ -126,11 +133,13 @@
 								<div class="rounded-lg bg-ok-bg p-2 text-xs text-ok-text" role="status">
 									<p class="flex items-center gap-1.5 font-semibold"><CircleCheck size={13} aria-hidden="true" /> {summary(state.result)}</p>
 									{#if state.result.errors}<p class="mt-1 text-danger">{state.result.lines.filter((l) => !l.endsWith(': ok')).join(' · ')}</p>{/if}
-									{#if state.result.mode === 'check' && (state.result.new || state.result.rescheduled || state.result.opponent || state.result.venue || state.result.removed)}<a class="mt-1 inline-block font-semibold underline" href="/teams/{team.id}/import">{t('calimport.review')}</a>{/if}
+									{#each state.changed ?? [] as src (src.id)}
+										<a class="mt-1 block font-semibold underline" href={rerunHref(team.id, src)}>{t('calimport.review')}{#if (state.changed?.length ?? 0) > 1}: {[src.source, src.competition_label].filter(Boolean).join(' · ')}{/if}</a>
+									{/each}
 								</div>
 							{/if}
 							<div class="grid gap-2">
-								<a class="btn btn-primary btn-sm w-full gap-1.5" href="/teams/{team.id}/import"><Download size={14} /> {t('calimport.review_import')}</a>
+								<a class="btn btn-primary btn-sm w-full gap-1.5" href={state?.changed?.length ? rerunHref(team.id, state.changed[0]) : `/teams/${team.id}/import`}><Download size={14} /> {t('calimport.review_import')}</a>
 								<div class="grid grid-cols-2 gap-2">
 									<button class="btn btn-outline btn-sm gap-1.5 px-2" type="button" disabled={state?.busy} onclick={() => run(team.id, false)}>
 										{#if state?.busy && state.mode === 'check'}<LoaderCircle size={14} class="animate-spin" />{:else}<RefreshCw size={14} />{/if}
