@@ -286,6 +286,7 @@ def plan_out(plan, entry: dict, token: str) -> dict:
 def check_out(result: import_sources.CheckResult) -> dict:
     return {
         "rescheduled": [{"game_id": game_id, "old_start": old, "new_start": new} for game_id, old, new in result.rescheduled],
+        **{key: [{"game_id": game_id, "start": start, "old": old, "new": new} for game_id, start, old, new in getattr(result, key)] for key in ("opponent_changes", "venue_changes")},
         "new_games": [{"game_id": game_id, "start": start, "opponent_name": name} for game_id, start, name in result.new_games],
         "removed_games": [{"game_id": game_id, "start": start, "title": title} for game_id, start, title in result.removed_games],
         "error": result.error,

@@ -10,7 +10,7 @@
 
 	let { data } = $props();
 
-	type RunResult = { mode: 'check' | 'import'; sources: number; errors: number; created: number; updated: number; deleted: number; new: number; rescheduled: number; removed: number; lines: string[] };
+	type RunResult = { mode: 'check' | 'import'; sources: number; errors: number; created: number; updated: number; deleted: number; new: number; rescheduled: number; opponent: number; venue: number; removed: number; lines: string[] };
 	type Task = { id: string; state: string; done: boolean; ok: boolean; result: RunResult | null };
 	type PastResult = { games: number; updated: number; failed: number; skipped: number; with_score: number };
 	let runs = $state<Record<string, { busy?: boolean; mode?: 'check' | 'import' | 'past'; result?: RunResult; past?: PastResult; error?: string }>>({});
@@ -64,8 +64,8 @@
 	const summary = (r: RunResult) =>
 		r.mode === 'import'
 			? t('calimport.done_import', { created: r.created, updated: r.updated, deleted: r.deleted })
-			: r.new || r.rescheduled || r.removed
-				? t('calimport.done_check', { new: r.new, moved: r.rescheduled, removed: r.removed })
+			: r.new || r.rescheduled || r.opponent || r.venue || r.removed
+				? t('calimport.done_check', { new: r.new, moved: r.rescheduled, opponent: r.opponent, venue: r.venue, removed: r.removed })
 				: t('calimport.done_nothing');
 	const nothingAvailable = $derived(data.rows.length > 0 && data.rows.every((r) => !r.anyEnabled));
 	usePageHeader(() => ({ title: t('calimport.title'), context: t('calimport.context'), actions }));
@@ -126,7 +126,7 @@
 								<div class="rounded-lg bg-ok-bg p-2 text-xs text-ok-text" role="status">
 									<p class="flex items-center gap-1.5 font-semibold"><CircleCheck size={13} aria-hidden="true" /> {summary(state.result)}</p>
 									{#if state.result.errors}<p class="mt-1 text-danger">{state.result.lines.filter((l) => !l.endsWith(': ok')).join(' · ')}</p>{/if}
-									{#if state.result.mode === 'check' && (state.result.new || state.result.rescheduled || state.result.removed)}<a class="mt-1 inline-block font-semibold underline" href="/teams/{team.id}/import">{t('calimport.review')}</a>{/if}
+									{#if state.result.mode === 'check' && (state.result.new || state.result.rescheduled || state.result.opponent || state.result.venue || state.result.removed)}<a class="mt-1 inline-block font-semibold underline" href="/teams/{team.id}/import">{t('calimport.review')}</a>{/if}
 								</div>
 							{/if}
 							<div class="grid gap-2">

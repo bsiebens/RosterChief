@@ -9,7 +9,7 @@ export type Ref = { id: string; name: string };
 export type LocationRef = Ref & { city: string };
 export type Change = { old: string | null; new: string | null };
 
-export type LastCheck = { rescheduled: number; new_games: number; removed_games: number; error: string };
+export type LastCheck = { rescheduled: number; opponent_changes: number; venue_changes: number; new_games: number; removed_games: number; error: string };
 export type FixtureSource = {
 	id: string;
 	source: SourceCode;
@@ -73,6 +73,8 @@ export type FixtureGamesDeleted = { deleted: number; kept_played: number; kept_w
 
 export type Check = {
 	rescheduled: { game_id: string; old_start: string; new_start: string }[];
+	opponent_changes: { game_id: string; start: string; old: string; new: string }[];
+	venue_changes: { game_id: string; start: string; old: string; new: string }[];
 	new_games: { game_id: string; start: string; opponent_name: string }[];
 	removed_games: { game_id: string; start: string; title: string }[];
 	error: string;
@@ -99,7 +101,7 @@ export type PlayDayPreview = { token: string; source: string; competition: strin
 export type PlayDayResult = { created: number; updated: number };
 
 /** "0 rescheduled, 1 new, 0 removed", or the error of the last check. */
-export const checkSummary = (c: LastCheck | null | undefined) => (!c ? '' : c.error ? c.error : t('fixtures.summary', { rescheduled: c.rescheduled, new: c.new_games, removed: c.removed_games }));
+export const checkSummary = (c: LastCheck | null | undefined) => (!c ? '' : c.error ? c.error : t('fixtures.summary', { rescheduled: c.rescheduled, opponent: c.opponent_changes ?? 0, venue: c.venue_changes ?? 0, new: c.new_games, removed: c.removed_games }));
 
 /** The wizard URL that runs the preview of a stored source again (used by "Review changes" on the team page). */
 export const rerunHref = (teamId: string, s: { source: string; url: string; season_id: string | null; competition_label: string; include_past?: boolean }) => {

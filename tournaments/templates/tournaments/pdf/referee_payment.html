@@ -1,0 +1,88 @@
+{% comment %}
+    Rendered by WeasyPrint (A4 portrait): per referee of a tournament one page to pay and sign, with their fee for the tournament and, for reference,
+    their games. Travel costs the amount actually paid and who picked it up are filled in by hand.
+
+    Context: club, tournament, official_name, logo, address, accent_color, info_card_color, lang, L (labels), sheets (name, rows, fee).
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="UTF-8">
+<title>{{ tournament.name }} - {{ L.title }}</title>
+<style>
+  @page { size: A4; margin: 12mm 18mm 14mm; @bottom-center { font-family: sans-serif; content: "{{ club.name }} - {{ L.footer }} - " counter(page) " / " counter(pages); font-size: 8pt; color: #8a8a8a; } }
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; font-size: 9.5pt; color: #16181d; line-height: 1.4; margin: 0; }
+  .sheet { page-break-after: always; }
+  .sheet:last-child { page-break-after: auto; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 5mm; border-bottom: 2.5pt solid {{ accent_color }}; margin-bottom: 4mm; }
+  .brand { display: flex; align-items: center; gap: 4mm; }
+  .brand img { height: 16mm; width: auto; }
+  .club-name { font-size: 16pt; font-weight: 700; color: {{ accent_color }}; }
+  .muted { color: #6b7280; font-size: 9pt; }
+  .doc-title { text-align: right; }
+  .kicker { font-size: 8pt; letter-spacing: 1pt; text-transform: uppercase; color: #6b7280; }
+  .title { font-size: 13pt; font-weight: 700; margin-top: 1mm; }
+  .info { background: {{ info_card_color }}; border-radius: 3mm; padding: 2.5mm 5mm; margin-bottom: 3mm; }
+  .label { font-size: 7.5pt; letter-spacing: .5pt; text-transform: uppercase; color: #6b7280; }
+  .name { font-size: 15pt; font-weight: 700; }
+  .note { font-size: 9.5pt; color: #6b7280; margin: 0 0 4mm; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 5mm; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; }
+  th { text-align: left; font-size: 7.5pt; letter-spacing: .5pt; text-transform: uppercase; color: #6b7280; border-bottom: 1pt solid #d8dae0; padding: 1.5mm 2mm 1.5mm 0; }
+  td { padding: 1.1mm 2mm 1.1mm 0; border-bottom: .75pt solid #d8dae0; vertical-align: top; }
+  .when { white-space: nowrap; width: 42mm; }
+  .amount { text-align: right; white-space: nowrap; width: 32mm; padding-right: 0; }
+  tr.sum td { font-weight: 700; }
+  tr.write td { height: 9mm; vertical-align: bottom; }
+  tr.paid td { font-weight: 700; border-bottom: 1.5pt solid {{ accent_color }}; height: 11mm; vertical-align: bottom; }
+  .closing { page-break-inside: avoid; }
+  .method { margin-bottom: 3mm; }
+  .method.line { margin-bottom: 6mm; }
+  .check { display: inline-block; width: 4.5mm; height: 4.5mm; border: .9pt solid #16181d; border-radius: .8mm; margin-right: 2.5mm; vertical-align: middle; }
+  .fill { display: inline-block; border-bottom: .75pt solid #9ca3af; width: 85mm; }
+  .sign { width: 82mm; }
+  .collected { margin-top: 8mm; }
+  .box { border: .75pt solid #d8dae0; border-radius: 2mm; height: 22mm; margin-top: 1.5mm; }
+</style>
+</head>
+<body>
+{% for sheet in sheets %}
+<section class="sheet">
+  <div class="header">
+    <div class="brand">
+      {% if logo %}<img src="{{ logo }}" alt="">{% endif %}
+      <div>
+        <div class="club-name">{{ official_name }}</div>
+        {% if address %}<div class="muted">{{ address.address }}<br>{{ address.zip_code }} {{ address.city }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="doc-title"><div class="kicker">{{ L.title }}</div><div class="title">{{ tournament.name }}</div></div>
+  </div>
+  <div class="info"><div class="label">{{ L.referee }}</div><div class="name">{{ sheet.name }}</div></div>
+  <p class="note">{{ L.pays }}</p>
+  <table>
+    <thead><tr><th class="when">{{ L.date }}</th><th>{{ L.game }} ({{ sheet.rows|length }})</th></tr></thead>
+    <tbody>
+      {% for r in sheet.rows %}<tr><td class="when">{{ r.start|date:"D j M, H:i" }}</td><td>{{ r.game }}</td></tr>
+      {% empty %}<tr><td colspan="2" class="muted">{{ L.none }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <table>
+    <tbody>
+      <tr class="sum"><td>{{ L.fee }}</td><td class="amount">&euro; {{ sheet.fee|floatformat:2 }}</td></tr>
+      <tr class="write"><td>{{ L.travel }}</td><td class="amount">&euro; ............</td></tr>
+      <tr class="paid"><td>{{ L.total }}</td><td class="amount">&euro; ............</td></tr>
+    </tbody>
+  </table>
+  <div class="closing">
+    <div class="method"><span class="check"></span>{{ L.cash }}</div>
+    <div class="method line"><span class="check"></span>{{ L.transfer }}, {{ L.account }}: <span class="fill">&nbsp;</span></div>
+    <div class="sign"><div class="label">{{ L.sign_referee }}</div><div class="box"></div></div>
+    <div class="collected">{{ L.collected }}: <span class="fill">&nbsp;</span></div>
+  </div>
+</section>
+{% empty %}<p>{{ L.none }}</p>{% endfor %}
+</body>
+</html>

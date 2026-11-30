@@ -15706,7 +15706,7 @@
       },
       "delete": {
         "operationId": "tournaments_delete",
-        "summary": "Delete a draft tournament (and the calendar event it created)",
+        "summary": "Delete a draft tournament (and the calendar event it created) and mail the affected teams",
         "parameters": [
           {
             "in": "path",
@@ -15720,8 +15720,42 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/delete-preview": {
+      "get": {
+        "operationId": "tournaments_delete_preview",
+        "summary": "The teams that deleting a draft tournament would affect and mail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         },
         "tags": [
@@ -20146,6 +20180,701 @@
         "tags": [
           "tournaments"
         ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees": {
+      "get": {
+        "operationId": "tournaments_referees",
+        "summary": "Referee pool, settings and the planning with its warnings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "tournaments_referee_create",
+        "summary": "Add a referee to the pool: a member, or an outside referee by name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolRefereeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/settings": {
+      "put": {
+        "operationId": "tournaments_referee_settings",
+        "summary": "Set referees per game and the breaks (replans nothing)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/fee": {
+      "put": {
+        "operationId": "tournaments_referee_fee",
+        "summary": "Set what each referee is paid for the tournament",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolFeeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/pdf/payment": {
+      "get": {
+        "operationId": "tournaments_referee_payment_pdf",
+        "summary": "The payment form per referee (the whole pool, or one)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "referee_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Referee Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "nl",
+                "fr"
+              ],
+              "title": "Lang",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/{referee_id}": {
+      "patch": {
+        "operationId": "tournaments_referee_update",
+        "summary": "Change a referee's time off, limit, note or (outside referees) name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "referee_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Referee Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolRefereePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "tournaments_referee_delete",
+        "summary": "Take a referee out of the pool, and off every game",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "referee_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Referee Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/generate": {
+      "post": {
+        "operationId": "tournaments_referees_generate",
+        "summary": "Plan the referees of every game not yet started (hand-made choices stay)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/clear": {
+      "post": {
+        "operationId": "tournaments_referees_clear",
+        "summary": "Remove every referee from the games not yet started",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/matches/{match_id}/referees": {
+      "put": {
+        "operationId": "tournaments_match_referees",
+        "summary": "Choose a game's referees by hand",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "match_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Match Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolMatchRefereesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/pdf": {
+      "get": {
+        "operationId": "tournaments_referees_pdf",
+        "summary": "The referee planning of the whole tournament as a PDF",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/referees/pdf/personal": {
+      "get": {
+        "operationId": "tournaments_referees_personal_pdf",
+        "summary": "Each referee's own planning, a page per referee (or one referee)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "referee_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Referee Id"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/schedule/pdf/bench": {
+      "get": {
+        "operationId": "tournaments_bench_pdf",
+        "summary": "Every game as a quick reference for the officials' bench (all fields, or one)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "field_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Id"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/schedule/pdf/poster": {
+      "get": {
+        "operationId": "tournaments_poster_pdf",
+        "summary": "The programme as a large poster to hang around the venue (A4 or A3)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": "a4",
+              "enum": [
+                "a4",
+                "a3"
+              ],
+              "title": "Size",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/matches/{match_id}/referees/required": {
+      "put": {
+        "operationId": "tournaments_match_referees_required",
+        "summary": "Give a game its own number of referees (null follows the tournament)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Tournament Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "match_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Match Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tournaments"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolMatchRequiredIn"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "TokenAuth": []
@@ -30128,6 +30857,74 @@
         "tags": [
           "team settings"
         ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team-lineup-slots": {
+      "get": {
+        "operationId": "list_team_lineup_slots",
+        "summary": "The slot types of the sport's line-up lines and the position the club mapped to each",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineupSlotsOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "team settings"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "set_team_lineup_slots",
+        "summary": "Map line-up slot types to player positions (settings permission)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineupSlotsOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "team settings"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineupSlotPositionsIn"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "TokenAuth": []
@@ -50014,6 +50811,271 @@
         "title": "LunchGenerateIn",
         "type": "object"
       },
+      "PoolRefereeIn": {
+        "properties": {
+          "member_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "external_name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "External Name",
+            "type": "string"
+          },
+          "unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/PoolTimeOffIn"
+            },
+            "maxItems": 100,
+            "title": "Unavailable",
+            "type": "array"
+          },
+          "max_games_per_day": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Games Per Day"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "PoolRefereeIn",
+        "type": "object"
+      },
+      "PoolTimeOffIn": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "start": {
+            "format": "time",
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "format": "time",
+            "title": "End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "start",
+          "end"
+        ],
+        "title": "PoolTimeOffIn",
+        "type": "object"
+      },
+      "PoolSettingsIn": {
+        "properties": {
+          "per_match": {
+            "maximum": 10,
+            "minimum": 1,
+            "title": "Per Match",
+            "type": "integer"
+          },
+          "max_consecutive": {
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Max Consecutive",
+            "type": "integer"
+          },
+          "break_minutes": {
+            "maximum": 720,
+            "minimum": 0,
+            "title": "Break Minutes",
+            "type": "integer"
+          },
+          "turnaround_minutes": {
+            "maximum": 240,
+            "minimum": 0,
+            "title": "Turnaround Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "per_match",
+          "max_consecutive",
+          "break_minutes",
+          "turnaround_minutes"
+        ],
+        "title": "PoolSettingsIn",
+        "type": "object"
+      },
+      "PoolFeeIn": {
+        "properties": {
+          "fee": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fee"
+          }
+        },
+        "required": [
+          "fee"
+        ],
+        "title": "PoolFeeIn",
+        "type": "object"
+      },
+      "PoolRefereePatch": {
+        "properties": {
+          "external_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Name"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PoolTimeOffIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          },
+          "max_games_per_day": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Games Per Day"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "PoolRefereePatch",
+        "type": "object"
+      },
+      "PoolMatchRefereesIn": {
+        "properties": {
+          "referee_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Referee Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "referee_ids"
+        ],
+        "title": "PoolMatchRefereesIn",
+        "type": "object"
+      },
+      "PoolMatchRequiredIn": {
+        "properties": {
+          "required": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          }
+        },
+        "required": [
+          "required"
+        ],
+        "title": "PoolMatchRequiredIn",
+        "type": "object"
+      },
       "DressingRoomIn": {
         "properties": {
           "name": {
@@ -53366,6 +54428,16 @@
             "title": "Rescheduled",
             "type": "integer"
           },
+          "opponent_changes": {
+            "default": 0,
+            "title": "Opponent Changes",
+            "type": "integer"
+          },
+          "venue_changes": {
+            "default": 0,
+            "title": "Venue Changes",
+            "type": "integer"
+          },
           "new_games": {
             "default": 0,
             "title": "New Games",
@@ -54055,6 +55127,20 @@
             "title": "Rescheduled",
             "type": "array"
           },
+          "opponent_changes": {
+            "items": {
+              "$ref": "#/components/schemas/GameChangeOut"
+            },
+            "title": "Opponent Changes",
+            "type": "array"
+          },
+          "venue_changes": {
+            "items": {
+              "$ref": "#/components/schemas/GameChangeOut"
+            },
+            "title": "Venue Changes",
+            "type": "array"
+          },
           "new_games": {
             "items": {
               "$ref": "#/components/schemas/NewGameOut"
@@ -54080,12 +55166,43 @@
         },
         "required": [
           "rescheduled",
+          "opponent_changes",
+          "venue_changes",
           "new_games",
           "removed_games",
           "error",
           "has_changes"
         ],
         "title": "CheckOut",
+        "type": "object"
+      },
+      "GameChangeOut": {
+        "properties": {
+          "game_id": {
+            "title": "Game Id",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "old": {
+            "title": "Old",
+            "type": "string"
+          },
+          "new": {
+            "title": "New",
+            "type": "string"
+          }
+        },
+        "required": [
+          "game_id",
+          "start",
+          "old",
+          "new"
+        ],
+        "title": "GameChangeOut",
         "type": "object"
       },
       "NewGameOut": {
@@ -55857,9 +56974,9 @@
             "type": "string"
           },
           "is_home": {
-            "type": "boolean",
+            "default": true,
             "title": "Is Home",
-            "default": true
+            "type": "boolean"
           },
           "score": {
             "default": "",
@@ -56604,6 +57721,18 @@
             "title": "Position",
             "type": "string"
           },
+          "position_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
           "jersey_number": {
             "anyOf": [
               {
@@ -56753,6 +57882,15 @@
             },
             "title": "Template",
             "type": "array"
+          },
+          "slot_positions": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "default": {},
+            "title": "Slot Positions",
+            "type": "object"
           }
         },
         "required": [
@@ -62416,6 +63554,89 @@
           }
         },
         "title": "PositionPatch",
+        "type": "object"
+      },
+      "LineupSlotTypeOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "groups"
+        ],
+        "title": "LineupSlotTypeOut",
+        "type": "object"
+      },
+      "LineupSlotsOut": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/LineupSlotTypeOut"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "slots"
+        ],
+        "title": "LineupSlotsOut",
+        "type": "object"
+      },
+      "LineupSlotPositionsIn": {
+        "properties": {
+          "positions": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Positions",
+            "type": "object"
+          }
+        },
+        "required": [
+          "positions"
+        ],
+        "title": "LineupSlotPositionsIn",
         "type": "object"
       },
       "TeamRef": {

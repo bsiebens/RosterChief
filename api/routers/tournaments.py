@@ -1,6 +1,6 @@
 """``/tournaments``: tournaments, their registration queue and teams. Reading needs either tournament permission; settings, the queue
 and payments need ``tournaments.manage_tournaments``; entering a team by hand needs ``tournaments.operate_tournaments`` (the manage
-tier includes it). Permission (403) is checked before the ``tournaments`` feature (404). Rules live in ``tournaments.services``."""
+tier includes it). Operators may change a tournament's basics and status (``OPERATE_SETTINGS``), short of cancelling it. Permission (403) is checked before the ``tournaments`` feature (404). Rules live in ``tournaments.services``."""
 
 import logging
 import uuid
@@ -17,10 +17,10 @@ from api.schemas_tournaments import DayIn, ManualTeamIn, PaymentIn, RejectIn, To
 from events.models import Season
 from formbuilder.services.management import Conflict
 from members.services import access
-from members.services.errors import Invalid
+from members.services.errors import Invalid, NotAllowed
 from teams.models import Team
 from tournaments.models import Tournament, TournamentDay, TournamentRegistration, TournamentTeam
-from tournaments.services import billing, notifications, team_access
+from tournaments.services import billing, deletion, notifications, team_access
 from tournaments.services import registration as svc
 from tournaments.sports import is_ice_hockey
 
@@ -30,6 +30,8 @@ SETTINGS = (
     "name", "status", "registration_open", "max_teams", "earliest_birth_year", "latest_birth_year", "contact_email", "description", "deposit_amount", "entry_fee_amount",
     "lunch_mode", "lunch_price_per_day", "lunch_billed_with_fee", "default_match_duration_minutes", "default_gap_minutes", "clock_direction",
 )  # fmt: skip
+#: What someone who only operates tournaments may change: how it is presented and played, and its status short of cancelling.
+OPERATE_SETTINGS = {"name", "status", "contact_email", "description", "default_match_duration_minutes", "default_gap_minutes", "clock_direction"}
 
 
 def _money(value):
@@ -142,12 +144,23 @@ def get_tournament(request, tournament_id: uuid.UUID):
     return tournament_detail(c.get_tournament(tournament_id), request.user)
 
 
+def _check_operator_change(t: Tournament, data: dict):
+    """Without the manage permission only ``OPERATE_SETTINGS`` can change, and a tournament is neither cancelled nor brought back."""
+    if set(data) - OPERATE_SETTINGS:
+        raise NotAllowed("You are not allowed to change these tournament settings.")
+    status = data.get("status", t.status)
+    if status != t.status and Tournament.Status.CANCELLED in (status, t.status):
+        raise NotAllowed("Only a tournament manager can cancel a tournament or bring a cancelled one back.")
+
+
 @router.patch("/{tournament_id}", summary="Change a tournament's settings", operation_id="tournaments_update")
 def update_tournament(request, tournament_id: uuid.UUID, payload: TournamentPatch):
-    c.gate_manage(request)
+    c.gate_operate(request)
     t = c.get_tournament(tournament_id)
     was_published = t.status == Tournament.Status.PUBLISHED
     data = payload.dict(exclude_unset=True)
+    if not access.can_manage_tournaments(request.user):
+        _check_operator_change(t, data)
     if "home_team_id" in data:
         t.home_team = _home_team(data.pop("home_team_id"))
     c.apply(t, {k: v for k, v in data.items() if k in SETTINGS})
@@ -164,18 +177,23 @@ def update_tournament(request, tournament_id: uuid.UUID, payload: TournamentPatc
     return tournament_detail(c.get_tournament(t.pk), request.user)
 
 
-@router.delete("/{tournament_id}", summary="Delete a draft tournament (and the calendar event it created)", operation_id="tournaments_delete", response={204: None})
-def delete_tournament(request, tournament_id: uuid.UUID):
-    c.gate_manage(request)
+def _draft(tournament_id) -> Tournament:
     t = c.get_tournament(tournament_id)
     if t.status != Tournament.Status.DRAFT:
         raise Conflict("Only a draft tournament can be deleted.", "not_draft")
-    with transaction.atomic():
-        event = t.event  # always the one ensure_home_team created: the API never links an event by hand
-        t.delete()
-        if event is not None:
-            event.delete()
-    return 204, None
+    return t
+
+
+@router.get("/{tournament_id}/delete-preview", summary="The teams that deleting a draft tournament would affect and mail", operation_id="tournaments_delete_preview")
+def delete_preview(request, tournament_id: uuid.UUID):
+    c.gate_manage(request)
+    return {"teams": [{"name": a.name, "email": a.email or None, "invoiced": a.invoiced} for a in deletion.affected_teams(_draft(tournament_id))]}
+
+
+@router.delete("/{tournament_id}", summary="Delete a draft tournament (and the calendar event it created) and mail the affected teams", operation_id="tournaments_delete")
+def delete_tournament(request, tournament_id: uuid.UUID):
+    c.gate_manage(request)
+    return deletion.delete_tournament(_draft(tournament_id))
 
 
 # --- registration queue -----------------------------------------------------------------------------------------------------

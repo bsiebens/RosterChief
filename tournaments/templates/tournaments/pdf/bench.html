@@ -1,0 +1,96 @@
+{% load i18n %}
+
+{% comment %}
+    Rendered by WeasyPrint (A4 landscape): the officials' bench reference -- every day on its own page(s), every game in time order with
+    teams, dressing rooms, referees and boxes to note the score; under a game, where it applies, overtime, penalty shots and the tournament's
+    match statistics (home - away). The schedule's blocks in between.
+
+    Context: club, tournament, field (or None), days (date, rows: games and blocks), generated_at.
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>{% blocktrans with name=tournament.name %}{{ name }} bench sheet{% endblocktrans %}</title>
+        <style>
+            @page {
+                size: A4 landscape;
+                margin: 10mm 10mm 13mm;
+                @bottom-left { font-family: sans-serif; content: "{{ club.name }} — {{ tournament.name }} — {% blocktrans with generated=generated_at|date:'j F Y, H:i' %}Generated {{ generated }}{% endblocktrans %}"; font-size: 7.5pt; color: #666; }
+                @bottom-right { font-family: sans-serif; content: counter(page) " / " counter(pages); font-size: 7.5pt; color: #666; }
+            }
+            body { font-family: sans-serif; font-size: 9.5pt; color: #111; }
+            .day { page-break-after: always; }
+            .day:last-child { page-break-after: auto; }
+            h1 { font-size: 14pt; margin: 0 0 2mm; }
+            table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            th { font-size: 7pt; text-transform: uppercase; letter-spacing: 0.4pt; text-align: left; border-bottom: 0.5mm solid #111; padding: 1mm 1.5mm; }
+            td { padding: 1.4mm 1.5mm; border-bottom: 0.25mm solid #999; vertical-align: middle; }
+            .time { width: 16mm; font-weight: bold; font-size: 11pt; }
+            .field { width: 24mm; }
+            .stage { width: 30mm; font-size: 8pt; color: #444; }
+            .team { font-weight: bold; }
+            .room { display: block; font-weight: normal; font-size: 7.5pt; color: #555; }
+            .score { width: 13mm; text-align: center; }
+            .box { display: inline-block; width: 10mm; height: 7.5mm; line-height: 7.5mm; border: 0.35mm solid #111; font-size: 11pt; font-weight: bold; }
+            .refs { width: 46mm; font-size: 8pt; }
+            tr.block td { background: #e5e7eb; font-weight: bold; }
+            tbody { page-break-inside: avoid; }
+            tr.main.with-extras td { border-bottom: none; }
+            tr.main.with-extras td { padding-bottom: 0.4mm; }
+            tr.extras td { padding-top: 0; padding-bottom: 1.4mm; font-size: 8pt; }
+            .entry { display: inline-block; margin: 0 7mm 0 0; white-space: nowrap; }
+            .entry .label { margin-right: 1.5mm; font-weight: bold; }
+            .entry .box { width: 9mm; height: 5mm; line-height: 5mm; font-size: 9pt; text-align: center; vertical-align: middle; }
+            .entry .tick { width: 4.5mm; height: 4.5mm; line-height: 4.5mm; }
+            .entry .dash { margin: 0 0.8mm; }
+        </style>
+    </head>
+    <body>
+        {% for day in days %}
+            <section class="day">
+                <h1>{{ day.date|date:"l j F Y" }}{% if field %} · {{ field.name }}{% endif %}</h1>
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="time">{% trans "Time" %}</th><th class="field">{% trans "Field" %}</th><th class="stage">{% trans "Round" %}</th><th>{% trans "Home" %}</th>
+                            <th class="score"></th><th class="score"></th><th>{% trans "Away" %}</th><th class="refs">{% trans "Referees" %}</th>
+                        </tr>
+                    </thead>
+                    {% for r in day.rows %}
+                        <tbody>
+                            {% if r.block %}
+                                <tr class="block"><td class="time">{{ r.start|date:"H:i" }}</td><td class="field">{{ r.field|default:"" }}</td><td colspan="6">{{ r.title }} ({% trans "until" %} {{ r.end|date:"H:i" }}){% if r.location %} · {{ r.location }}{% endif %}{% if r.teams %} · {{ r.teams|join:", " }}{% endif %}</td></tr>
+                            {% else %}
+                                <tr class="main{% if r.overtime or r.shootout or r.stats %} with-extras{% endif %}">
+                                    <td class="time">{{ r.start|date:"H:i" }}</td>
+                                    <td class="field">{{ r.field|default:"—" }}</td>
+                                    <td class="stage">{{ r.stage }}{% if r.leg %} · {% blocktrans with n=r.leg %}period {{ n }}{% endblocktrans %}{% endif %}</td>
+                                    <td class="team">{{ r.home }}{% if r.home_rooms %}<span class="room">{{ r.home_rooms|join:", " }}</span>{% endif %}</td>
+                                    <td class="score"><span class="box">{{ r.score_home }}</span></td>
+                                    <td class="score"><span class="box">{{ r.score_away }}</span></td>
+                                    <td class="team">{{ r.away }}{% if r.away_rooms %}<span class="room">{{ r.away_rooms|join:", " }}</span>{% endif %}</td>
+                                    <td class="refs">{{ r.referees|join:", " }}</td>
+                                </tr>
+                                {% if r.overtime or r.shootout or r.stats %}
+                                    <tr class="extras">
+                                        <td></td>
+                                        <td colspan="7">
+                                            {% if r.overtime %}<span class="entry"><span class="label">{% trans "Overtime" %}</span><span class="box tick">{% if r.went_to_overtime %}✓{% endif %}</span></span>{% endif %}
+                                            {% if r.shootout %}<span class="entry"><span class="label">{% trans "Penalty shots" %}</span><span class="box">{{ r.penalty_home }}</span><span class="dash">–</span><span class="box">{{ r.penalty_away }}</span></span>{% endif %}
+                                            {% for s in r.stats %}<span class="entry"><span class="label">{{ s.name }}</span><span class="box">{{ s.home }}</span><span class="dash">–</span><span class="box">{{ s.away }}</span></span> {% endfor %}
+                                        </td>
+                                    </tr>
+                                {% endif %}
+                            {% endif %}
+                        </tbody>
+                    {% endfor %}
+                </table>
+            </section>
+        {% empty %}
+            <p>{% trans "No games are scheduled yet." %}</p>
+        {% endfor %}
+    </body>
+</html>

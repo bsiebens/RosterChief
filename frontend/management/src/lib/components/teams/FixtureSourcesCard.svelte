@@ -173,8 +173,10 @@
 									{:else if row.check?.has_changes}
 										<div class="flex flex-wrap items-start justify-between gap-3">
 											<div class="grid gap-1 text-sm">
-												<span class="font-semibold text-ink">{t('fixtures.summary', { rescheduled: row.check.rescheduled.length, new: row.check.new_games.length, removed: row.check.removed_games.length })}</span>
+												<span class="font-semibold text-ink">{t('fixtures.summary', { rescheduled: row.check.rescheduled.length, opponent: row.check.opponent_changes.length, venue: row.check.venue_changes.length, new: row.check.new_games.length, removed: row.check.removed_games.length })}</span>
 												{#each row.check.rescheduled as g (g.game_id)}<span class="text-xs text-muted">{t('fixtures.check.rescheduled', { old: formatDateTime(g.old_start), new: formatDateTime(g.new_start) })}</span>{/each}
+												{#each row.check.opponent_changes as g (g.game_id)}<span class="text-xs text-muted">{t('fixtures.check.opponent', { start: formatDateTime(g.start), old: g.old || '—', new: g.new })}</span>{/each}
+												{#each row.check.venue_changes as g (g.game_id)}<span class="text-xs text-muted">{t('fixtures.check.venue', { start: formatDateTime(g.start), old: g.old || '—', new: g.new })}</span>{/each}
 												{#each row.check.new_games as g (g.game_id)}<span class="text-xs text-muted">{t('fixtures.check.new', { start: formatDateTime(g.start), opponent: g.opponent_name })}</span>{/each}
 												{#each row.check.removed_games as g (g.game_id)}<span class="text-xs text-muted">{t('fixtures.check.removed', { start: formatDateTime(g.start), title: g.title })}</span>{/each}
 											</div>

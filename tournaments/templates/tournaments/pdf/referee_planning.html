@@ -1,0 +1,79 @@
+{% load i18n %}
+
+{% comment %}
+    Rendered by WeasyPrint (A4 landscape): the referee planning of a whole tournament -- per day every game with its referees (open places
+    marked), then the number of games per referee.
+
+    Context: club, tournament, days (date, rows), workload (name, games, minutes), open_places, per_match, per_match_varies, generated_at.
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>{% blocktrans with name=tournament.name %}{{ name }} referee planning{% endblocktrans %}</title>
+        <style>
+            @page {
+                size: A4 landscape;
+                margin: 14mm 14mm 16mm;
+                @bottom-left { font-family: sans-serif; content: "{{ club.name }} — {{ tournament.name }}"; font-size: 8pt; color: #666; }
+                @bottom-right { font-family: sans-serif; content: counter(page) " / " counter(pages); font-size: 8pt; color: #666; }
+            }
+            body { font-family: sans-serif; font-size: 9.5pt; color: #111; }
+            h1 { font-size: 20pt; margin: 0; }
+            h2 { font-size: 13pt; margin: 6mm 0 2mm; page-break-after: avoid; }
+            .muted { color: #666; }
+            .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 3mm; }
+            table { width: 100%; border-collapse: collapse; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            th { font-size: 7.5pt; color: #666; text-transform: uppercase; letter-spacing: 0.4pt; text-align: left; border-bottom: 0.4mm solid #999; padding: 1mm 2mm; }
+            td { padding: 1.6mm 2mm; border-bottom: 0.2mm solid #ddd; vertical-align: top; }
+            td.time { white-space: nowrap; font-weight: bold; width: 26mm; }
+            td.refs { width: 80mm; font-weight: bold; }
+            .open { color: #b45309; font-style: italic; font-weight: normal; }
+            .workload { width: 120mm; }
+            .num { text-align: right; width: 24mm; }
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <div>
+                <h1>{{ tournament.name }}</h1>
+                <div class="muted">{% trans "Referee planning" %} · {% blocktrans with n=per_match %}{{ n }} per game{% endblocktrans %}{% if per_match_varies %} {% trans "unless a game needs otherwise" %}{% endif %}</div>
+            </div>
+            <div class="muted" style="text-align: right;">
+                {% if open_places %}<span class="open">{% blocktrans count n=open_places %}{{ n }} place open{% plural %}{{ n }} places open{% endblocktrans %}</span><br>{% endif %}
+                {% blocktrans with generated=generated_at|date:"j F Y, H:i" %}Generated {{ generated }}{% endblocktrans %}
+            </div>
+        </div>
+
+        {% for day in days %}
+            <h2>{{ day.date|date:"l j F Y" }}</h2>
+            <table>
+                <thead><tr><th>{% trans "Time" %}</th><th>{% trans "Field" %}</th><th>{% trans "Game" %}</th><th>{% trans "Referees" %}</th></tr></thead>
+                <tbody>
+                    {% for r in day.rows %}
+                        <tr>
+                            <td class="time">{{ r.start|date:"H:i" }}–{{ r.end|date:"H:i" }}</td>
+                            <td>{{ r.field|default:"—" }}</td>
+                            <td>{{ r.home }} – {{ r.away }}<br><span class="muted">{{ r.stage }}{% if r.leg %} · {% blocktrans with n=r.leg %}period {{ n }}{% endblocktrans %}{% endif %}</span></td>
+                            <td class="refs">{% for name in r.referees %}{{ name }}<br>{% endfor %}{% for _ in r.open %}<span class="open">{% trans "Open" %}</span><br>{% endfor %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% empty %}
+            <p class="muted">{% trans "No games are scheduled yet." %}</p>
+        {% endfor %}
+
+        {% if workload %}
+            <h2>{% trans "Games per referee" %}</h2>
+            <table class="workload">
+                <thead><tr><th>{% trans "Referee" %}</th><th class="num">{% trans "Games" %}</th><th class="num">{% trans "Minutes" %}</th></tr></thead>
+                <tbody>
+                    {% for w in workload %}<tr><td>{{ w.name }}</td><td class="num">{{ w.games }}</td><td class="num">{{ w.minutes }}</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </body>
+</html>

@@ -224,7 +224,7 @@ class FixtureImportsApiTests(FixtureApiTestBase):
         body = response.json()
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual([row["game_id"] for row in body["check"]["rescheduled"]], ["5002"])
-        self.assertEqual(body["source"]["last_check"], {"rescheduled": 1, "new_games": 0, "removed_games": 0, "error": ""})
+        self.assertEqual(body["source"]["last_check"], {"rescheduled": 1, "opponent_changes": 0, "venue_changes": 0, "new_games": 0, "removed_games": 0, "error": ""})
         self.assertIsNotNone(body["source"]["last_checked"])
         [game] = body["preview"]["games"]
         self.assertEqual((game["action"], list(game["changes"])), ("update", ["start"]))

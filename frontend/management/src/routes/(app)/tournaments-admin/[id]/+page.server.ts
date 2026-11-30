@@ -1,12 +1,10 @@
-import { redirect } from '@sveltejs/kit';
 import { api } from '#lib/management-api.ts';
-import { TBASE_PATH } from '#lib/tournaments-server.ts';
 import type { PageServerLoad } from './$types';
 
-/** The settings page is for managers; operators land on the teams. */
-export const load: PageServerLoad = async ({ fetch, parent, params }) => {
+/** Operators change the basics and the status here; the home team (and so the list of teams) is the managers'. */
+export const load: PageServerLoad = async ({ fetch, parent }) => {
 	const { me } = await parent();
-	if (!me.can_manage_tournaments) redirect(303, `${TBASE_PATH}/${params.id}/teams`);
+	if (!me.can_manage_tournaments) return { teams: [] };
 	const teams = await api<{ id: string; name: string }[]>('GET', '/members/teams', { f: fetch });
 	return { teams: teams.data ?? [] };
 };

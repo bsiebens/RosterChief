@@ -13,6 +13,8 @@ from api.schemas_calendar import LocationIn
 
 class LastCheckOut(Schema):
     rescheduled: int = 0
+    opponent_changes: int = 0
+    venue_changes: int = 0
     new_games: int = 0
     removed_games: int = 0
     error: str = ""
@@ -200,8 +202,17 @@ class RemovedGameOut(Schema):
     title: str
 
 
+class GameChangeOut(Schema):
+    game_id: str
+    start: datetime
+    old: str
+    new: str
+
+
 class CheckOut(Schema):
     rescheduled: list[RescheduledOut]
+    opponent_changes: list[GameChangeOut]
+    venue_changes: list[GameChangeOut]
     new_games: list[NewGameOut]
     removed_games: list[RemovedGameOut]
     error: str

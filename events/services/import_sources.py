@@ -372,22 +372,28 @@ def import_fixtures(actor, team, entry: dict, raw: str, *, locations_by_game_id:
 
 @dataclass
 class CheckResult:
-    """What the weekly check cares about in one entry's plan: only a moved date/hour, a new game, a removed game, or a
-    fetch/parse problem is worth a human's attention. Opponent spelling or label drift waits for the next import."""
+    """What the weekly check cares about in one entry's plan: a moved date/hour, another opponent or venue, a new game, a
+    removed game, or a fetch/parse problem is worth a human's attention. A known spelling of the opponent is no change, and
+    label drift waits for the next import."""
 
     entry: dict
     rescheduled: list = field(default_factory=list)  # [(external_game_id, old_start, new_start)]
     new_games: list = field(default_factory=list)  # [(external_game_id, start, opponent_name)]
     removed_games: list = field(default_factory=list)  # [(external_game_id, start, title)]
     error: str = ""
+    opponent_changes: list = field(default_factory=list)  # [(external_game_id, start, old name, new name)]
+    venue_changes: list = field(default_factory=list)  # [(external_game_id, start, old location, new venue)]
 
     @property
     def has_changes(self) -> bool:
-        return bool(self.rescheduled or self.new_games or self.removed_games or self.error)
+        return bool(self.rescheduled or self.opponent_changes or self.venue_changes or self.new_games or self.removed_games or self.error)
 
     def as_dict(self) -> dict:
         """JSON-safe summary stored on the entry as ``last_check``."""
-        return {"rescheduled": len(self.rescheduled), "new_games": len(self.new_games), "removed_games": len(self.removed_games), "error": self.error}
+        return {
+            "rescheduled": len(self.rescheduled), "opponent_changes": len(self.opponent_changes), "venue_changes": len(self.venue_changes),
+            "new_games": len(self.new_games), "removed_games": len(self.removed_games), "error": self.error,
+        }  # fmt: skip
 
 
 def check_entry(team, entry: dict) -> CheckResult:
@@ -406,6 +412,9 @@ def result_from_plan(entry: dict, plan) -> CheckResult:
         if "start" in planned.changes:
             old, new = planned.changes["start"]
             result.rescheduled.append((planned.fixture.external_game_id, old, new))
+        for key, found in (("opponent", result.opponent_changes), ("location", result.venue_changes)):
+            if key in planned.changes:
+                found.append((planned.fixture.external_game_id, planned.fixture.start, *planned.changes[key]))
     result.new_games = [(planned.fixture.external_game_id, planned.fixture.start, planned.fixture.opponent_name) for planned in plan.to_create]
     result.removed_games = [(event.external_game_id, event.start, event.title) for event in plan.to_delete]
     return result
@@ -427,6 +436,12 @@ def describe_result(team, result: CheckResult) -> str:
     if result.rescheduled:
         count = len(result.rescheduled)
         parts.append(ngettext("%(count)d game moved to another date or time", "%(count)d games moved to another date or time", count) % {"count": count})
+    if result.opponent_changes:
+        count = len(result.opponent_changes)
+        parts.append(ngettext("%(count)d game against another opponent", "%(count)d games against another opponent", count) % {"count": count})
+    if result.venue_changes:
+        count = len(result.venue_changes)
+        parts.append(ngettext("%(count)d game at another location", "%(count)d games at another location", count) % {"count": count})
     if result.new_games:
         count = len(result.new_games)
         parts.append(ngettext("%(count)d new game", "%(count)d new games", count) % {"count": count})
@@ -505,7 +520,7 @@ def run_team(club, team, *, apply: bool, today=None) -> dict:
     from events.models import Season
 
     today = today or timezone.localdate()
-    out = {"mode": "import" if apply else "check", "sources": 0, "errors": 0, "created": 0, "updated": 0, "deleted": 0, "new": 0, "rescheduled": 0, "removed": 0, "lines": []}
+    out = {"mode": "import" if apply else "check", "sources": 0, "errors": 0, "created": 0, "updated": 0, "deleted": 0, "new": 0, "rescheduled": 0, "opponent": 0, "venue": 0, "removed": 0, "lines": []}
     season = Season.covering(club, today)
     if season is None:
         out["lines"].append(str(_("There is no current season.")))
@@ -522,13 +537,15 @@ def run_team(club, team, *, apply: bool, today=None) -> dict:
                 counts = apply_entry(team, entry, raw, use_suggestions=True)
                 for key in ("created", "updated", "deleted"):
                     out[key] += counts.get(key, 0)
-                update_entry(team, entry, last_checked_at=timezone.now().isoformat(), last_check={"rescheduled": 0, "new_games": 0, "removed_games": 0, "error": ""})
+                update_entry(team, entry, last_checked_at=timezone.now().isoformat(), last_check=CheckResult(entry=entry).as_dict())
                 out["lines"].append(f"{label}: {counts.get('created', 0)} / {counts.get('updated', 0)} / {counts.get('deleted', 0)}")
             else:
                 result = result_from_plan(entry, build_plan_for(team, entry, raw))
                 update_entry(team, entry, last_checked_at=timezone.now().isoformat(), last_check=result.as_dict())
                 out["new"] += len(result.new_games)
                 out["rescheduled"] += len(result.rescheduled)
+                out["opponent"] += len(result.opponent_changes)
+                out["venue"] += len(result.venue_changes)
                 out["removed"] += len(result.removed_games)
                 out["lines"].append(f"{label}: {describe_result(team, result)}" if result.has_changes else f"{label}: ok")
         except ImportSourceError as error:

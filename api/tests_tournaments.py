@@ -6,6 +6,7 @@ import json
 import uuid
 from unittest import mock
 
+from django.core import mail
 from django.core.cache import cache
 from django.db import connection
 from django.test import Client, TestCase
@@ -20,7 +21,7 @@ from events.models import Attendance, Event, Season
 from features.entitlements import Entitlement, Entitlements
 from members.models import Member
 from teams.models import Position, StaffAssignment, Team, TeamMembership
-from tournaments.models import Match, MatchAttribute, MatchAttributeValue, MatchEvent, ScheduleBlock, Tournament, TournamentField, TournamentGroup, TournamentRosterEntry, TournamentStage, TournamentTask, TournamentTeam
+from tournaments.models import Match, MatchAttribute, MatchAttributeValue, MatchEvent, ScheduleBlock, Tournament, TournamentField, TournamentGroup, TournamentRegistration, TournamentRosterEntry, TournamentStage, TournamentTask, TournamentTeam
 
 BASE = "/api/v1"
 WITH = Entitlements({"tournaments": Entitlement(True)})
@@ -28,7 +29,9 @@ LUNCH_SETTINGS = {"duration_minutes": 30, "gap_before_minutes": 15, "gap_after_m
 PERMS = {"manage": "tournaments.manage_tournaments", "operate": "tournaments.operate_tournaments"}
 
 
-class TournamentApiTests(TestCase):
+class TournamentApiCase(TestCase):
+    """A club with the tournaments feature, a manager, an operator and a member without either, plus request helpers."""
+
     @classmethod
     def setUpClass(cls):
         cls._mfa = mock.patch("authorization.middleware.is_local_development", return_value=True)
@@ -117,6 +120,8 @@ class TournamentApiTests(TestCase):
     def foreign(self, tournament, name):
         return TournamentTeam.objects.create(tournament=tournament, foreign_name=name, foreign_contact_name="C", foreign_contact_email="c@x.test")
 
+
+class TournamentApiTests(TournamentApiCase):
     # -- permission matrix --
 
     def test_permission_matrix(self):
@@ -129,7 +134,8 @@ class TournamentApiTests(TestCase):
             ("get", f"/{t.pk}/setup", None, {"manage", "operate"}),
             ("get", f"/{t.pk}/tasks", None, {"manage", "operate"}),
             ("post", "", {"name": "X", "days": [{"date": "2026-09-19", "starts_at": "09:00", "ends_at": "17:00"}]}, {"manage"}),
-            ("patch", f"/{t.pk}", {"name": "Y"}, {"manage"}),
+            ("patch", f"/{t.pk}", {"name": "Y"}, {"manage", "operate"}),
+            ("patch", f"/{t.pk}", {"max_teams": 4}, {"manage"}),
             ("post", f"/registrations/{i}/approve", None, {"manage"}),
             ("post", f"/teams/{i}/withdraw", {}, {"manage"}),
             ("patch", f"/teams/{i}/payment", {"payment_status": "unpaid"}, {"manage"}),
@@ -651,6 +657,22 @@ class TournamentApiTests(TestCase):
         self.assertEqual(self.as_("operate", "post", f"/matches/{m1.pk}/start", {}).status_code, 409)  # already live
         self.assertEqual(self.as_("operate", "post", f"/matches/{m1.pk}/result", {"score_home": 1, "score_away": 0}).json()["match"]["status"], "complete")
 
+    def test_operators_change_the_basics_and_the_status_but_do_not_cancel_or_delete(self):
+        t = self.make(status="draft")
+        url = f"/{t.pk}"
+        basics = {"name": "Renamed", "contact_email": "desk@x.test", "description": "Bring skates", "default_match_duration_minutes": 25, "default_gap_minutes": 3, "clock_direction": "down"}
+        r = self.as_("operate", "patch", url, basics)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual({key: r.json()[key] for key in basics}, basics)
+        for status in ("published", "in_progress", "completed", "published", "draft"):
+            self.assertEqual(self.as_("operate", "patch", url, {"status": status}).json()["status"], status)
+        for body in ({"status": "cancelled"}, {"entry_fee_amount": "10"}, {"registration_open": True}, {"name": "No", "max_teams": 4}):
+            self.assertEqual(self.as_("operate", "patch", url, body).status_code, 403, body)
+        self.assertEqual(self.as_("operate", "delete", url).status_code, 403)
+        self.assertEqual(Tournament.objects.get(pk=t.pk).name, "Renamed")
+        self.assertEqual(self.as_("manage", "patch", url, {"status": "cancelled"}).status_code, 200)
+        self.assertEqual(self.as_("operate", "patch", url, {"status": "draft"}).status_code, 403)
+
     def test_delete_only_a_draft_tournament(self):
         body = {"name": "Spring Cup", "days": [{"date": "2026-10-03", "starts_at": "09:00", "ends_at": "17:00"}, {"date": "2026-10-04", "starts_at": "09:00", "ends_at": "17:00"}], "status": "draft", "home_team_id": str(self.club_team.pk)}
         tid = self.as_("manage", "post", "", body).json()["id"]
@@ -663,10 +685,26 @@ class TournamentApiTests(TestCase):
         self.assertTrue(Tournament.objects.filter(pk=tid).exists())
         self.as_("manage", "patch", f"/{tid}", {"status": "draft"})
         r = self.as_("manage", "delete", f"/{tid}")
-        self.assertEqual(r.status_code, 204, r.content)
+        self.assertEqual((r.status_code, r.json()["notified"]), (200, []), r.content)
         self.assertFalse(Tournament.objects.filter(pk=tid).exists())
         self.assertFalse(Event.objects.filter(pk=event_id).exists())  # the calendar event it created goes too
         self.assertEqual(self.as_("manage", "delete", f"/{tid}").status_code, 404)
+
+    def test_deleting_a_draft_warns_the_affected_teams(self):
+        t = self.make(contact_email="orga@x.test")
+        TournamentTeam.objects.create(tournament=t, foreign_name="Ants", foreign_contact_email="ants@x.test", foreign_contact_name="Ann")
+        TournamentTeam.objects.create(tournament=t, foreign_name="Silent")  # no address
+        TournamentTeam.objects.create(tournament=t, foreign_name="Gone", foreign_contact_email="gone@x.test", withdrawn_at=timezone.now())
+        for name, status in (("Bees", "pending"), ("Refused", "rejected")):
+            TournamentRegistration.objects.create(tournament=t, foreign_name=name, foreign_contact_email=f"{name.lower()}@x.test", status=status)
+        self.assertEqual(self.as_("operate", "get", f"/{t.pk}/delete-preview").status_code, 403)
+        preview = self.as_("manage", "get", f"/{t.pk}/delete-preview").json()["teams"]
+        self.assertEqual([(a["name"], a["email"]) for a in preview], [("Ants", "ants@x.test"), ("Bees", "bees@x.test"), ("Silent", None)])
+        self.assertEqual(len(mail.outbox), 0)
+        r = self.as_("manage", "delete", f"/{t.pk}")
+        self.assertEqual(r.json(), {"notified": ["Ants", "Bees"], "not_notified": ["Silent"]}, r.content)
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["ants@x.test", "bees@x.test"])
+        self.assertIn("orga@x.test", mail.outbox[0].body)
 
     def test_public_registration_approve_and_status(self):
         t = self.make(status="published", lunch_mode="optional", entry_fee_amount="50")
