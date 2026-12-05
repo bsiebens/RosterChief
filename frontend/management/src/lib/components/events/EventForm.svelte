@@ -48,6 +48,7 @@
 		scopeBlocked,
 		SHOWN_FIELDS,
 		mondayBefore,
+		GAME_SOURCE_FIELDS,
 		NOTES_MAX,
 		shiftLocal,
 		titleOptional,
@@ -161,7 +162,7 @@
 	const scopeLimits = $derived.by(() => ({
 		recurrence: !!patch?.recurrence,
 		dateMoved: !!v.start && !!base.start && diffDays(base.start, v.start) !== 0,
-		friendly: !!patch && 'is_friendly' in patch.body
+		friendly: !!patch && ('is_friendly' in patch.body || GAME_SOURCE_FIELDS.some((k) => k in patch.body))
 	}));
 	const unchanged = $derived(!!patch && !Object.keys(patch.body).length);
 
@@ -386,6 +387,11 @@
 							</label>
 							{#if fe('is_friendly')}<span class="mt-1 block text-xs text-error">{fe('is_friendly')}</span>{/if}
 						</div>
+						<div class="grid gap-3 sm:grid-cols-2">
+							<Field label={t('eventform.competition')} name="competition" bind:value={v.competition} error={fe('competition')} help={t('eventform.competition_help')} />
+							<Field label={t('eventform.competition_label')} name="competition_label" bind:value={v.competition_label} error={fe('competition_label')} help={t('eventform.competition_label_help')} />
+						</div>
+						<Field label={t('eventform.game_id')} name="external_game_id" bind:value={v.external_game_id} error={fe('external_game_id')} help={t('eventform.game_id_help')} />
 					{/if}
 					<div class="form-control w-full">
 						<label class="label" for="{uid}-notes"><span class="label-text">{t('eventform.notes')}</span></label>

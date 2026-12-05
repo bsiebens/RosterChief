@@ -32,6 +32,10 @@ export type FormState = {
 	/** Notes for the players (plain text, at most NOTES_MAX characters). */
 	notes: string;
 	is_friendly: boolean;
+	/** A game's competition (a club competition name such as "RBIHF"), its label, and its id at that competition's data source. */
+	competition: string;
+	competition_label: string;
+	external_game_id: string;
 	team_ids: string[];
 	group_ids: string[];
 	club_wide: boolean;
@@ -138,6 +142,9 @@ export function blankState(init: Partial<FormState> = {}): FormState {
 		opponent_id: '',
 		notes: '',
 		is_friendly: false,
+		competition: '',
+		competition_label: '',
+		external_game_id: '',
 		team_ids: [],
 		group_ids: [],
 		club_wide: false,
@@ -185,6 +192,9 @@ export function valuesToState(v: EventValues, names: { invited: Ref[]; excluded:
 		opponent_id: v.opponent_id ?? '',
 		notes: v.notes ?? '',
 		is_friendly: v.is_friendly,
+		competition: v.competition ?? '',
+		competition_label: v.competition_label ?? '',
+		external_game_id: v.external_game_id ?? '',
 		team_ids: [...v.team_ids],
 		group_ids: [...v.group_ids],
 		club_wide: v.club_wide,
@@ -235,11 +245,18 @@ export function createPayload(s: FormState): EventIn {
 		...rec
 	};
 	// Friendly games are one-off only (the API refuses the flag on a series).
-	if (isGame(s.kind) && !repeating) body.is_friendly = s.is_friendly;
+	if (isGame(s.kind) && !repeating) {
+		body.is_friendly = s.is_friendly;
+		body.competition = s.competition.trim();
+		body.competition_label = s.competition_label.trim();
+		body.external_game_id = s.external_game_id.trim();
+	}
 	return body;
 }
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+/** Fields of a game that only exist on a single event (not on a series). */
+export const GAME_SOURCE_FIELDS = ['competition', 'competition_label', 'external_game_id'] as const;
 const TIME_KEYS = ['start', 'end', 'gathering', 'deadline'] as const;
 
 /**
@@ -263,6 +280,10 @@ export function patchPayload(s: FormState, initial: FormState, opts: { seriesShi
 	if (s.notes.trim() !== initial.notes.trim()) body.notes = s.notes.trim();
 	const friendly = isGame(s.kind) && s.is_friendly;
 	if (friendly !== initial.is_friendly) body.is_friendly = friendly;
+	for (const key of GAME_SOURCE_FIELDS) {
+		const value = isGame(s.kind) ? s[key].trim() : '';
+		if (value !== initial[key].trim()) body[key] = value;
+	}
 	const a = audience(s);
 	const ia = audience(initial);
 	if (!sameSet(a.team_ids, ia.team_ids)) body.team_ids = a.team_ids;
@@ -400,7 +421,7 @@ export function describeRecurrence(s: FormState): string {
 
 /** The API's field names the form shows next to an input; other field errors go into the summary at the top. */
 export const SHOWN_FIELDS = [
-	'kind', 'subtype_id', 'title', 'start', 'end', 'gathering', 'deadline', 'location_id', 'opponent_id', 'notes', 'is_friendly', 'team_ids', 'group_ids', 'club_wide',
+	'kind', 'subtype_id', 'title', 'start', 'end', 'gathering', 'deadline', 'location_id', 'opponent_id', 'notes', 'is_friendly', 'competition', 'competition_label', 'external_game_id', 'team_ids', 'group_ids', 'club_wide',
 	'invited_member_ids', 'excluded_member_ids', 'frequency', 'interval', 'weekdays', 'until', 'count', 'rrule', 'recurrence', 'scope'
 ]; // prettier-ignore
 

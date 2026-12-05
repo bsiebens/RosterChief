@@ -136,7 +136,9 @@ export async function proxy(event: RequestEvent): Promise<Response> {
 	for (const name of [
 		'content-type', 'content-length', 'cache-control', 'etag', 'last-modified', 'www-authenticate', 'retry-after',
 		'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers',
-		'content-security-policy', 'x-content-type-options', 'vary'
+		'content-security-policy', 'x-content-type-options', 'vary',
+		// Member pictures: Django asks Caddy to send the file from disk (DJANGO_PRIVATE_MEDIA_ACCEL); Caddy removes the header before the browser sees it.
+		'x-accel-redirect'
 	]) {
 		const value = upstream.headers.get(name);
 		if (value) out.set(name, value);

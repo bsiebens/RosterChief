@@ -1,6 +1,7 @@
 import mimetypes
 
-from django.http import FileResponse, Http404
+from django.conf import settings
+from django.http import FileResponse, Http404, HttpResponse
 from django.utils.cache import patch_vary_headers
 from django.views import View
 
@@ -49,15 +50,21 @@ class MemberPhotoView(View):
         copy = sized_name(photo_file.storage, name, request.GET.get("size", "")) if photo_file.storage.exists(name) else None
         if copy:
             name, content_type = copy, CONTENT_TYPE
-        try:
-            photo = photo_file.storage.open(name, "rb")
-        except FileNotFoundError as error:
-            raise Http404("No such photo.") from error
-
         content_type = content_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
         if not content_type.startswith("image/") or content_type == "image/svg+xml":
             content_type = "application/octet-stream"
-        response = FileResponse(photo, content_type=content_type)
+        if settings.PRIVATE_MEDIA_ACCEL and name.startswith("members/") and content_type != "application/octet-stream":
+            # Caddy sends the file from disk (it only accepts /private_media/members/... for this header); this worker is free at once.
+            if not photo_file.storage.exists(name):
+                raise Http404("No such photo.")
+            response = HttpResponse(content_type=content_type)
+            response["X-Accel-Redirect"] = f"/private_media/{name}"
+        else:
+            try:
+                photo = photo_file.storage.open(name, "rb")
+            except FileNotFoundError as error:
+                raise Http404("No such photo.") from error
+            response = FileResponse(photo, content_type=content_type)
         response["Cache-Control"] = "private, max-age=3600"
         response["X-Content-Type-Options"] = "nosniff"
         response["Content-Security-Policy"] = MEDIA_CSP

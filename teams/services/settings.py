@@ -2,14 +2,14 @@
 Everyone reads; changing positions and pools needs the settings permission; audit is club-level (no member), like the officiating levels."""
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from club.lineup_template import slot_types
 from events.models import Season
 from members.services import audit
 from members.services.access import can_manage_any_team, require_settings
 from members.services.errors import Invalid, NotAllowed
-from teams.models import LineupSlotPosition, NumberPool, NumberReservation, OfficialProfile, Position, RefereeProfile, Team, TeamMembership
+from teams.models import LineupSlotPosition, NumberPool, NumberReservation, OfficialLevel, OfficialProfile, Position, RefereeLevel, RefereeProfile, Team, TeamMembership
 
 
 def _invalid(errors: dict, message="Please correct the highlighted fields."):
@@ -34,12 +34,16 @@ def position_usage(position) -> tuple[int, int]:
 
 
 def position_out(position) -> dict:
-    roster, staff = position_usage(position)
+    # list_positions annotates the counts; single-position callers fall back to two count queries.
+    if hasattr(position, "roster_count"):
+        roster, staff = position.roster_count, position.staff_count
+    else:
+        roster, staff = position_usage(position)
     return {**{f: getattr(position, f) for f in POSITION_FIELDS}, "id": position.pk, "in_use_count": roster + staff}
 
 
 def list_positions(actor) -> list[dict]:
-    return [position_out(p) for p in Position.objects.all()]
+    return [position_out(p) for p in Position.objects.annotate(roster_count=Count("team_memberships", distinct=True), staff_count=Count("staff_assignments", distinct=True)).order_by("ordering", "name")]
 
 
 def get_position(position_id):
@@ -314,19 +318,28 @@ def delete_reservation(actor, reservation):
 
 def officiating_people(actor, *, kind="all", q="", level=None, valid="all") -> list[dict]:
     team_names = dict(Team.objects.values_list("pk", "name"))
+    level_info = {}  # level pk -> (own team ids, parent pk), loaded once per level model
+    for model in (RefereeLevel, OfficialLevel):
+        own: dict = {}
+        for level_id, team_id in model.teams.through.objects.values_list(f"{model._meta.model_name}_id", "team_id"):
+            own.setdefault(level_id, set()).add(team_id)
+        for pk, parent_id in model.objects.values_list("pk", "inherits_from_id"):
+            level_info[pk] = (own.get(pk, set()), parent_id)
     cache: dict = {}
 
     def level_teams(lv):
+        """Own teams plus those of every level it inherits from (cycle-guarded), resolved in memory."""
         if lv.pk not in cache:
-            cache[lv.pk] = lv.eligible_team_ids()
+            ids, seen, current = set(), set(), lv.pk
+            while current is not None and current not in seen and current in level_info:
+                seen.add(current)
+                own_ids, current = level_info[current]
+                ids |= own_ids
+            cache[lv.pk] = ids
         return cache[lv.pk]
 
-    own_cache: dict = {}
-
     def own_teams(lv):
-        if lv.pk not in own_cache:
-            own_cache[lv.pk] = set(lv.teams.values_list("id", flat=True))
-        return own_cache[lv.pk]
+        return level_info.get(lv.pk, (set(), None))[0]
 
     rows = []
     sources = []

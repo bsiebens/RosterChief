@@ -434,8 +434,9 @@ def team_detail(actor, team, season) -> dict:
         blocked = onboarding.blocking_reasons({(None, season.pk): {r["member_id"] for r in roster}})[(None, season.pk)]
         for r in roster:
             r["open_requirements"] = blocked.get(r["member_id"], [])
+    own_member_id = Member.objects.filter(user=actor).values_list("pk", flat=True).first() if staff and actor is not None and getattr(actor, "is_authenticated", False) else None
     for entry in staff:
-        entry["is_self"] = _is_self(actor, entry["member_id"])
+        entry["is_self"] = own_member_id is not None and entry["member_id"] == own_member_id
     return {**team_out(team), "season_id": season.pk if season else None, **photo_out(team, season), "can_manage": access.can_manage_team(actor, team), "roster": roster, "staff": staff}
 
 

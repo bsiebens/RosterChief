@@ -8,7 +8,7 @@
 
 <span class="inline-flex shrink-0 no-underline">
 	{#if photoUrl}
-		<img {src} alt="" loading="lazy" decoding="async" class="{size} rounded-full object-cover" />
+		<img {src} alt="" loading="lazy" decoding="async" class="{size} rounded-full object-cover object-top" />
 	{:else}
 		<span class="{size} {text} flex items-center justify-center rounded-full bg-club font-display font-extrabold text-club-content">{initials}</span>
 	{/if}

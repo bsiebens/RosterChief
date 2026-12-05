@@ -9,6 +9,7 @@ from django.db.models import Q
 from django_tenants.utils import get_public_schema_name, schema_context
 from tenant_users.permissions.models import UserTenantPermissions
 
+from authorization.permissions import clear_public_perms_cache
 from club.services import AccountError, UnverifiedEmailError, resolve_account
 
 
@@ -49,6 +50,7 @@ def set_platform_access(actor, target, *, is_staff: bool, is_superuser: bool) ->
         perms = UserTenantPermissions.objects.get(profile=target)
         perms.is_staff, perms.is_superuser = is_staff, is_superuser
         perms.save(update_fields=["is_staff", "is_superuser"])
+    clear_public_perms_cache(target)
     return perms
 
 

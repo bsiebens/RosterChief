@@ -179,6 +179,9 @@ def _row(event, rights: Rights, counts: dict) -> dict:
         "series_id": event.series_id,
         "detached": event.detached,
         "is_friendly": event.is_friendly,
+        "competition": event.competition,
+        "competition_label": event.competition_label,
+        "external_game_id": event.external_game_id,
         "score_for": event.score_for,
         "score_against": event.score_against,
         "is_home_game": event.is_home_game,
@@ -318,7 +321,7 @@ def event_options(request):
     }
 
 
-ONE_OFF_ONLY = ("season_id", "is_friendly", "cancelled")
+ONE_OFF_ONLY = ("season_id", "is_friendly", "cancelled", "competition", "competition_label", "external_game_id")
 
 
 def _refuse_one_off_fields(values: dict) -> None:

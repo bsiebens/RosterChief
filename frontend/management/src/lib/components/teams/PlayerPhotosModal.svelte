@@ -161,7 +161,7 @@
 							onclick={(e) => showPreview(r.url, e.currentTarget)}
 							onfocus={(e) => e.currentTarget.matches(':focus-visible') && showPreview(r.url, e.currentTarget)}
 							onblur={hidePreview}>
-							<img src={r.url} alt="" class="h-14 w-14 rounded-full object-cover" />
+							<img src={r.url} alt="" class="h-14 w-14 rounded-full object-cover object-top" />
 						</button>
 						<span class="min-w-0 flex-1 truncate text-sm" title={r.file.name}>{r.file.name}</span>
 						{#if phase === 'pick'}

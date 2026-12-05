@@ -102,6 +102,18 @@ class EventServiceTests(TestCase):
         h = self.training(self.head, title="Goalies")
         self.assertEqual((h.title, h.created_by), ("Goalies", self.head_m))
 
+    def test_game_competition_and_id_are_editable(self):
+        g = svc.create_event(self.admin, kind="game", start=at(5), team_ids=[self.team_a.pk], competition="RBIHF", external_game_id="42")
+        svc.update_event(self.admin, g, competition="DFEL", competition_label=" Cup ", external_game_id="77")
+        g.refresh_from_db()
+        self.assertEqual((g.competition, g.competition_label, g.external_game_id), ("DFEL", "Cup", "77"))
+        svc.update_event(self.admin, g, notes="x")  # untouched when not sent
+        g.refresh_from_db()
+        self.assertEqual((g.competition, g.external_game_id), ("DFEL", "77"))
+        svc.update_event(self.admin, g, kind="training")  # only a game has them
+        g.refresh_from_db()
+        self.assertEqual((g.competition, g.competition_label, g.external_game_id), ("", "", ""))
+
     def test_game_titles(self):
         g = svc.create_event(self.admin, kind="game", start=at(5), team_ids=[self.team_a.pk], opponent_id=self.rivals.pk, location_id=self.home.pk, title="ignored")
         self.assertEqual(g.title, "U12 vs Rivals")

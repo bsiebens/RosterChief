@@ -4,7 +4,7 @@
 </script>
 
 {#if photoUrl}
-	<img src={photoUrl} alt="" class="{size} shrink-0 rounded-full object-cover" />
+	<img src={photoUrl} alt="" class="{size} shrink-0 rounded-full object-cover object-top" />
 {:else}
 	<span class="{size} flex shrink-0 items-center justify-center rounded-full bg-ink font-display text-[10px] font-extrabold text-white" aria-hidden="true">{initials || '?'}</span>
 {/if}

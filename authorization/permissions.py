@@ -4,16 +4,30 @@ from django_tenants.utils import get_public_schema_name, schema_context
 
 from .catalog import ADMIN_CODES
 
+_UNSET = object()
+
 
 def _public_perms(user):
-    """The user's permissions row in the public schema (platform level), or None if they have none."""
+    """The user's permissions row in the public schema (platform level), or None if they have none.
+
+    Cached on the user instance (one request's worth): ``/me`` alone asks this ~25 times, and each ask used to reload the user
+    and the permissions row. Call ``clear_public_perms_cache`` after changing a user's platform flags in the same process."""
+    cached = getattr(user, "_public_perms_cache", _UNSET)
+    if cached is not _UNSET:
+        return cached
     if not user.is_authenticated or not user.is_active:
         return None
     with schema_context(get_public_schema_name()):
         try:
-            return user.__class__.objects.get(pk=user.pk).tenant_perms
+            perms = user.__class__.objects.get(pk=user.pk).tenant_perms
         except ObjectDoesNotExist:
-            return None
+            perms = None
+    user._public_perms_cache = perms
+    return perms
+
+
+def clear_public_perms_cache(user) -> None:
+    user.__dict__.pop("_public_perms_cache", None)
 
 
 def is_platform_owner(user) -> bool:

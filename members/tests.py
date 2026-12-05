@@ -111,11 +111,33 @@ class PrivatePhotoTests(TestCase):
             r = self.get("profile_photo", user=self.member_user, query="?size=sm")
             self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/webp"))
             body = b"".join(r.streaming_content)
-            self.assertEqual(Image.open(io.BytesIO(body)).size, (96, 64))
+            self.assertEqual(Image.open(io.BytesIO(body)).size, (160, 107))
         self.assertTrue(private_storage.exists(copy))
         full = self.get("profile_photo", user=self.member_user)
         self.assertEqual(full["Content-Type"], "image/jpeg")  # no size: the original
         self.assertEqual(self.get("profile_photo", user=self.member_user, query="?size=huge")["Content-Type"], "image/jpeg")
+
+    def test_with_accel_on_django_hands_the_file_to_caddy_after_the_permission_check(self):
+        from django.test import override_settings
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (900, 600), "red").save(buffer, "JPEG")
+        with schema_context(self.club.schema_name):
+            self.member.profile_photo.save("big.jpg", ContentFile(buffer.getvalue()))
+        with override_settings(PRIVATE_MEDIA_ACCEL=True):
+            r = self.get("profile_photo", user=self.member_user, query="?size=sm")
+            self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/webp"))
+            self.assertEqual(r["X-Accel-Redirect"], "/private_media/" + _copy_name(self.member.profile_photo.name, "sm"))
+            self.assertEqual(r.content, b"")
+            self.assertEqual(r["Cache-Control"], "private, max-age=3600")
+            self.assertTrue(r["X-Accel-Redirect"].startswith("/private_media/members/"))
+            full = self.get("profile_photo", user=self.member_user)
+            self.assertEqual(full["X-Accel-Redirect"], "/private_media/" + self.member.profile_photo.name)
+            # No permission: still a plain 404, never the header.
+            denied = self.get("player_photo", user=self.teammate, query="?size=sm")
+            self.assertEqual(denied.status_code, 404)
+            self.assertNotIn("X-Accel-Redirect", denied)
 
     def test_a_size_keeps_the_permission_check(self):
         self.assertEqual(self.get("player_photo", user=self.teammate, query="?size=sm").status_code, 404)

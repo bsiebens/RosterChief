@@ -195,6 +195,7 @@
 		busy = true;
 		return async ({ result: r }) => {
 			busy = false;
+			autostart = false;
 			if (r.type === 'success' || r.type === 'failure') handle(r.data, r.type === 'success');
 			else await applyAction(r);
 		};
@@ -207,14 +208,18 @@
 		failure = null;
 	}
 
+	// True while the wizard is about to jump past step 1 on its own (handed preview, or "run" in the URL): the source form
+	// stays hidden meanwhile so it does not flash up before the review.
+	let autostart = $state(!!page.state.fixturePreview?.team || (data.prefill.run && !!url && kind !== JSON_KIND && !!chosen?.enabled));
 	let previewForm: HTMLFormElement | undefined = $state();
 	let rerunForm: HTMLFormElement | undefined = $state();
 	onMount(() => {
 		// "Review changes" on the team page hands over the re-check's preview; without it (a new tab, a reload) the
 		// preview is simply run again from the prefilled fields.
 		const handed = page.state.fixturePreview;
-		if (handed && handed.team.id === data.team.id) showPreview(handed);
-		else if (data.prefill.run && url && kind !== JSON_KIND && chosen?.enabled) previewForm?.requestSubmit();
+		if (handed && handed.team.id === data.team.id) (showPreview(handed), (autostart = false));
+		else if (data.prefill.run && url && kind !== JSON_KIND && chosen?.enabled && previewForm) previewForm.requestSubmit();
+		else autostart = false;
 	});
 
 	const STEPS = ['source', 'review', 'done'] as const;
@@ -290,7 +295,7 @@
 {/if}
 
 {#if step === 'source'}
-	<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+	<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]" style:display={autostart ? 'none' : undefined}>
 		<div class="card card-body gap-4">
 			<h2 class="card-title"><Download size={18} /> {t('fixtures.source.title')}</h2>
 			<p class="text-sm text-muted">{t('fixtures.source.intro')}</p>

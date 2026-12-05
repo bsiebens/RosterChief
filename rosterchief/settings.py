@@ -231,6 +231,9 @@ STATIC_ROOT = Path(config("DJANGO_STATIC_ROOT", default=str(BASE_DIR / "staticfi
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(config("DJANGO_MEDIA_ROOT", default=str(BASE_DIR / "media")))
 PRIVATE_MEDIA_ROOT = Path(config("DJANGO_PRIVATE_MEDIA_ROOT", default=str(BASE_DIR / "private_media")))
+# When on, member pictures are not streamed by Django: after the permission check it answers with an ``X-Accel-Redirect`` header and
+# Caddy (deploy/host/Caddyfile.*) sends the file from disk. Only turn it on behind a Caddy that handles the header.
+PRIVATE_MEDIA_ACCEL = config("DJANGO_PRIVATE_MEDIA_ACCEL", cast=bool, default=False)
 
 
 # Email
