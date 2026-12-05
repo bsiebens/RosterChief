@@ -189,9 +189,9 @@ def _auto_title(kind, title, teams, groups, opponent, location, *, creating, sub
             match_up = f"{home} vs {away}"
         elif opponent:
             match_up = opponent.name  # (a game always has a team, so this is only reached while one is being fixed)
-        return subtypes.render_title(subtypes.template_for(subtype, kind), kind, teams=match_up)
+        return subtypes.render_title(subtypes.template_for(subtype, kind), kind, teams=match_up, subtype=subtype)
     if not title and kind == Event.EventKind.TRAINING:
-        return subtypes.render_title(subtypes.template_for(subtype, kind), kind, teams=us)
+        return subtypes.render_title(subtypes.template_for(subtype, kind), kind, teams=us, subtype=subtype)
     if not title and creating and kind == Event.EventKind.TOURNAMENT:
         return str(Event.EventKind(kind).label)
     return title

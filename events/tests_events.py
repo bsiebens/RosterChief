@@ -126,6 +126,11 @@ class EventServiceTests(TestCase):
         e = svc.create_event(self.admin, kind="training", start=at(3), team_ids=[self.team_a.pk], group_ids=[self.group_1.pk])
         self.assertEqual(e.title, "Training U12, Committee")
 
+    def test_subtype_placeholder_renders_the_subtype_name(self):
+        dev = subtypes.create_subtype(self.admin, kind="game", name="Development game", title_template="{subtype} {teams}")
+        self.assertEqual(svc.create_event(self.admin, kind="game", subtype_id=dev.pk, start=at(5), team_ids=[self.team_a.pk]).title, "Development game U12")
+        self.assertEqual(subtypes.render_title("{subtype} {teams}", "game", teams="U12"), "U12")  # no subtype: blank, tidied
+
     def test_training_title_comes_from_the_subtype_template(self):
         plain = svc.create_event(self.admin, kind="training", start=at(3), team_ids=[self.team_a.pk, self.team_b.pk])
         self.assertEqual(plain.title, "Training U12, U14")

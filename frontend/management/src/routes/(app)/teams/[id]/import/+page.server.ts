@@ -65,7 +65,9 @@ export const actions: Actions = {
 	},
 	jsonPreview: async ({ request, fetch }) => {
 		const form = await request.formData();
-		const file = form.get('file');
+		// Either an uploaded file, or the same document built by the "enter manually" screen (`raw`): both take the same route.
+		const raw = form.get('raw');
+		const file = typeof raw === 'string' && raw.trim() ? new File([raw], 'play-days.json', { type: 'application/json' }) : form.get('file');
 		if (!(file instanceof File) || file.size === 0) return fail(422, { step: 'source', status: 422, code: 'invalid', error: '', fields: { file: 'required' } });
 		const up = new FormData();
 		up.set('file', file);
