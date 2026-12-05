@@ -221,10 +221,9 @@
 			.filter((next): next is NonNullable<typeof next> => !!next)
 			.sort((a, b) => a.due_date.localeCompare(b.due_date))[0] ?? null
 	);
-	// From tablet width the Me tab is the profile page with the notification settings beside it; on a phone it stays the short list of links.
+	// The Me tab is the same overview on every width: details first, with a link on to the profile and the other pages.
 	$effect(() => {
 		if (tab === 'forms') void goto('/member/forms', { replaceState: true });
-		if (tab === 'me' && typeof matchMedia === 'function' && matchMedia('(min-width: 48rem)').matches) void goto('/member/profile', { replaceState: true });
 	});
 	const openTasks = $derived<OpenTask[]>(data.home?.tasks ?? []);
 	const hasAttention = $derived(!!(needsReply.length || filteredForms.length || officiatingInvites.length || openTasks.length));
@@ -647,7 +646,9 @@
 {:else if tab === 'news'}
 	<News articles={data.home.news} />
 {:else if tab === 'me'}
+	<div class="mx-auto w-full max-w-2xl">
 	<MeHub viewer={viewer} {people} email={data.auth.status === 'authenticated' ? data.auth.user.email : ''} counts={homeCounts} shop={data.home.shop_enabled} coach={!!data.me?.has_member_portal_role} />
+	</div>
 {:else if tab === 'documents'}
 	{@render peoplePicker()}
 	{#if data.overview}<RequirementsCard memberships={data.overview.memberships.filter((row) => phone || !selected || row.member_id === selected)} {people} />{/if}
