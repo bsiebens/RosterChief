@@ -393,6 +393,7 @@ class FixtureImportsApiTests(FixtureApiTestBase):
         self.assertEqual(self.call("delete", f"/events/{event.pk}/follow").json()["directly"], False)
         body = self.call("put", f"/events/follow-teams/{self.team.pk}").json()
         self.assertEqual(body["team_ids"], [str(self.team.pk)])
+        self.assertEqual(self.call("get", "/events/follow-teams").json()["team_ids"], [str(self.team.pk)])  # not read as an event id (was a 422)
         self.assertTrue(self.call("get", f"/events/{event.pk}/follow").json()["via_team"])
         self.assertEqual(self.call("delete", f"/events/follow-teams/{self.team.pk}").json()["team_ids"], [])
 
