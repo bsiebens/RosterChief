@@ -391,3 +391,4 @@ deploy/environments/*.secrets
 
 # Output of deploy/cutover/cutover.sh (a full copy of the old repository)
 /repo-cutover-*/
+logs/
