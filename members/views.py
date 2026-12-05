@@ -7,6 +7,7 @@ from django.views import View
 from api.auth import MFARequired, TokenAuth
 
 from .models import Member
+from .services.photo_sizes import CONTENT_TYPE, sized_name
 from .services.photos import can_view_member_photo, picture_for
 
 # Pictures are user uploads: never let a browser run or embed anything but the image itself.
@@ -43,12 +44,17 @@ class MemberPhotoView(View):
         photo_file = picture_for(member, self.field)
         if not photo_file or not can_view_member_photo(user, member, getattr(request, "tenant", None), field=self.field):
             raise Http404("No such photo.")
+        # ``?size=sm|md|lg`` serves a smaller copy, made on first use; anything else (or a copy that cannot be made) is the original.
+        name, content_type = photo_file.name, None
+        copy = sized_name(photo_file.storage, name, request.GET.get("size", "")) if photo_file.storage.exists(name) else None
+        if copy:
+            name, content_type = copy, CONTENT_TYPE
         try:
-            photo = photo_file.open("rb")
+            photo = photo_file.storage.open(name, "rb")
         except FileNotFoundError as error:
             raise Http404("No such photo.") from error
 
-        content_type = mimetypes.guess_type(photo_file.name)[0] or "application/octet-stream"
+        content_type = content_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
         if not content_type.startswith("image/") or content_type == "image/svg+xml":
             content_type = "application/octet-stream"
         response = FileResponse(photo, content_type=content_type)

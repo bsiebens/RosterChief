@@ -12,7 +12,7 @@ from club import services as club_services
 from club.models import Club
 from members.models import FeePayment, Member
 
-from . import audit
+from . import audit, photo_sizes
 from .access import require_admin
 from .errors import Invalid
 
@@ -178,7 +178,7 @@ def set_photo(actor, member: Member, image: UploadedFile, field: str = "profile_
     current.save(f"{field.split('_')[0]}-{uuid.uuid4().hex[:12]}.{PHOTO_FORMATS[fmt]}", image, save=False)
     member.save(update_fields=[field, "modified"])
     if old:
-        current.storage.delete(old)
+        photo_sizes.delete_picture(current.storage, old)
     audit.record(actor, f"member.{prefix}_changed", member=member, target=member, changes={field: {"from": bool(old), "to": True}})
     return member
 
@@ -195,7 +195,7 @@ def remove_photo(actor, member: Member, field: str = "profile_photo", *, authori
     old = current.name
     setattr(member, field, "")
     member.save(update_fields=[field, "modified"])
-    current.storage.delete(old)
+    photo_sizes.delete_picture(current.storage, old)
     audit.record(actor, f"member.{prefix}_removed", member=member, target=member, changes={field: {"from": True, "to": False}})
     return member
 
