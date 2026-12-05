@@ -54,6 +54,9 @@ export type EventRow = {
 	series_id: string | null;
 	detached: boolean;
 	is_friendly: boolean;
+	competition: string;
+	competition_label: string;
+	external_game_id: string;
 	score_for: number | null;
 	score_against: number | null;
 	is_home_game: boolean;
@@ -150,6 +153,9 @@ export type EventIn = {
 	excluded_member_ids?: string[];
 	season_id?: string | null;
 	is_friendly?: boolean;
+	competition?: string;
+	competition_label?: string;
+	external_game_id?: string;
 	recurrence?: RecurrenceIn | null;
 	rrule?: string | null;
 	notify?: boolean;
@@ -177,6 +183,9 @@ export type EventValues = {
 	excluded_member_ids: string[];
 	is_friendly: boolean;
 	cancelled: boolean;
+	competition: string;
+	competition_label: string;
+	external_game_id: string;
 	recurrence: RecurrenceValues | null;
 };
 

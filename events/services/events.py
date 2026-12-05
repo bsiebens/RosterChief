@@ -22,6 +22,9 @@ Values (keyword arguments; every key optional on update = PATCH semantics, missi
     # events only
     season_id: UUID | str | None    derived from the start date when omitted / None
     is_friendly: bool
+    competition, competition_label, external_game_id: str
+                                    a game's competition (a club Competition name, e.g. "RBIHF"), the label that tells
+                                    several of a team's competitions apart, and its id in that competition's data source
     cancelled: bool                 keeps the row but marks it cancelled
     # series only
     recurrence: {"frequency": "daily" | "weekly" | "monthly", "interval": int >= 1, "weekdays": ["MO", ...] (weekly,
@@ -76,13 +79,15 @@ COMMON_KEYS = (
     "title", "kind", "subtype_id", "start", "end", "gathering", "deadline", "location_id", "opponent_id", "notes",
     "team_ids", "group_ids", "club_wide", "invited_member_ids", "excluded_member_ids",
 )  # fmt: skip
-EVENT_KEYS = (*COMMON_KEYS, "season_id", "is_friendly", "cancelled")
+GAME_SOURCE_KEYS = ("competition", "competition_label", "external_game_id")
+EVENT_KEYS = (*COMMON_KEYS, "season_id", "is_friendly", "cancelled", *GAME_SOURCE_KEYS)
 SERIES_KEYS = (*COMMON_KEYS, "recurrence", "rrule")
 M2M = {"team_ids": "teams", "group_ids": "groups", "invited_member_ids": "invited_members", "excluded_member_ids": "excluded_members"}
 DEFAULTS = {
     "title": "", "kind": Event.EventKind.OTHER, "subtype_id": None, "start": None, "end": None, "gathering": None, "deadline": None,
     "location_id": None, "opponent_id": None, "notes": "", "team_ids": [], "group_ids": [], "club_wide": False,
     "invited_member_ids": [], "excluded_member_ids": [], "season_id": None, "is_friendly": False, "cancelled": False,
+    "competition": "", "competition_label": "", "external_game_id": "",
 }  # fmt: skip
 
 
@@ -255,6 +260,16 @@ def _clean(values: dict, errors: dict, *, creating: bool) -> dict:
     out["season"] = season
     out["is_friendly"] = bool(values.get("is_friendly"))
     out["cancelled"] = bool(values.get("cancelled"))
+    for key in GAME_SOURCE_KEYS:
+        raw = values.get(key) or ""
+        if not isinstance(raw, str):
+            errors[key] = ["Enter text."]
+            raw = ""
+        limit = Event._meta.get_field(key).max_length
+        if len(raw.strip()) > limit:
+            errors[key] = [f"At most {limit} characters."]
+        # only a game has them; any other kind drops whatever was there
+        out[key] = raw.strip()[:limit] if kind == Event.EventKind.GAME else ""
     return out
 
 
@@ -336,6 +351,7 @@ def event_values(event: Event) -> dict:
         "team_ids": _ids(event.teams.all()), "group_ids": _ids(event.groups.all()), "club_wide": event.club_wide,
         "invited_member_ids": _ids(event.invited_members.all()), "excluded_member_ids": _ids(event.excluded_members.all()),
         "is_friendly": event.is_friendly, "cancelled": event.cancelled,
+        "competition": event.competition, "competition_label": event.competition_label, "external_game_id": event.external_game_id,
     }  # fmt: skip
 
 
@@ -358,7 +374,7 @@ def series_values(series: EventSeries) -> dict:
 def _state(obj) -> dict:
     fields = ["title", "kind", "subtype_id", "location_id", "opponent_id", "notes", "club_wide"]
     if isinstance(obj, Event):
-        fields += ["start", "end", "gathering", "deadline", "season_id", "is_friendly", "cancelled", "detached", "series_id"]
+        fields += ["start", "end", "gathering", "deadline", "season_id", "is_friendly", "cancelled", "detached", "series_id", *GAME_SOURCE_KEYS]
     else:
         fields += ["rrule", "dtstart", "until", "duration", "gathering_offset", "deadline_offset"]
     out = {f: getattr(obj, f) for f in fields}
@@ -402,7 +418,7 @@ def _member_of(actor):
 
 
 def _assign_event(event: Event, c: dict) -> None:
-    for f in ("title", "kind", "subtype", "start", "end", "gathering", "deadline", "location", "opponent", "notes", "season", "club_wide", "is_friendly", "cancelled"):
+    for f in ("title", "kind", "subtype", "start", "end", "gathering", "deadline", "location", "opponent", "notes", "season", "club_wide", "is_friendly", "cancelled", *GAME_SOURCE_KEYS):
         setattr(event, f, c[f])
     event.save()
     for rel in M2M.values():
@@ -450,7 +466,7 @@ def update_event(actor, event: Event, scope: str = "this", **values) -> Event:
     c = _clean(merged, errors, creating=False)
     series = event.series if event.series_id else None
     if series is not None and scope != "this":
-        for key in ("is_friendly", "cancelled"):
+        for key in ("is_friendly", "cancelled", *GAME_SOURCE_KEYS):
             if key in values and bool(values[key]) != current[key]:
                 errors[key] = ["This can only be changed for a single occurrence."]
         if c["start"] is not None and timezone.localtime(c["start"]).date() != timezone.localtime(event.start).date():

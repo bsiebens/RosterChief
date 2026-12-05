@@ -84,6 +84,9 @@ class EventRowOut(Schema):
     series_id: uuid.UUID | None = None
     detached: bool
     is_friendly: bool
+    competition: str = ""
+    competition_label: str = ""
+    external_game_id: str = ""
     score_for: int | None = None
     score_against: int | None = None
     is_home_game: bool = False
@@ -209,6 +212,9 @@ class EventIn(Schema):
     excluded_member_ids: list[uuid.UUID] = []
     season_id: uuid.UUID | None = None
     is_friendly: bool = False
+    competition: str = ""
+    competition_label: str = ""
+    external_game_id: str = ""
     recurrence: RecurrenceIn | None = None
     rrule: str | None = None
     notify: bool = True
@@ -234,6 +240,9 @@ class EventPatch(Schema):
     excluded_member_ids: list[uuid.UUID] | None = None
     season_id: uuid.UUID | None = None
     is_friendly: bool | None = None
+    competition: str | None = None
+    competition_label: str | None = None
+    external_game_id: str | None = None
     cancelled: bool | None = None
     recurrence: RecurrenceIn | None = None
     rrule: str | None = None
@@ -258,6 +267,9 @@ class EventValues(Schema):
     excluded_member_ids: list[uuid.UUID]
     is_friendly: bool = False
     cancelled: bool = False
+    competition: str = ""
+    competition_label: str = ""
+    external_game_id: str = ""
     recurrence: RecurrenceValues | None = None
 
 
