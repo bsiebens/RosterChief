@@ -150,6 +150,7 @@ class ListTests(UserApiBase):
         self.assertFalse({i["id"] for i in first["items"]} & {i["id"] for i in second["items"]})
 
     def test_query_count_does_not_grow_with_users(self):
+        self.get("/users?limit=100")  # warm-up: the test client reuses one user instance, whose per-request caches fill on first use
         with CaptureQueriesContext(connection) as few:
             self.get("/users?limit=100")
         for i in range(10):

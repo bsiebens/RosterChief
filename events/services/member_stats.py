@@ -75,7 +75,7 @@ def _per_game(rows) -> list[dict]:
 
 
 def game_sections(member) -> tuple[dict | None, dict | None]:
-    rows = list(GameStat.objects.filter(member=member, is_ours=True).select_related("event", "event__opponent", "season"))
+    rows = list(GameStat.objects.filter(member=member, is_ours=True).select_related("event", "event__opponent", "event__location", "season"))
     if not rows:
         return None, None
     games = _per_game(rows)

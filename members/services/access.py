@@ -22,6 +22,7 @@ everyone else gets 403 ``no_access`` from every endpoint. Behind the door there 
 
 import datetime
 
+from django.db import connection
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
@@ -205,16 +206,22 @@ def can_manage_referees(user) -> bool:
 
 
 def _is_club_owner(user) -> bool:
+    """Whether the user holds the club's Owner role. Cached on the user instance (one request): ``/me`` asks it once per ``can_*``."""
     from django.core.exceptions import ObjectDoesNotExist
 
     from authorization.catalog import OWNER_SLUG
     from authorization.models import Role
 
+    cached = getattr(user, "_club_owner_cache", None)
+    if cached is not None and cached[0] == connection.schema_name:
+        return cached[1]
     try:
         groups = user.tenant_perms.groups.all()
+        result = Role.objects.filter(slug=OWNER_SLUG, group__in=groups).exists()
     except ObjectDoesNotExist:
-        return False
-    return Role.objects.filter(slug=OWNER_SLUG, group__in=groups).exists()
+        result = False
+    user._club_owner_cache = (connection.schema_name, result)
+    return result
 
 
 def managed_team_ids(user, *, on: datetime.date | None = None) -> set:

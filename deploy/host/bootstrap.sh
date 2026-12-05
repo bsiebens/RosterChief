@@ -128,7 +128,7 @@ install -d -m 0700 "$RC_DATA/build/downloads"
 if rc_has_backend "$role"; then
     install -d -m 0755 -o rosterchief-build -g rosterchief-build "$RC_APP/python"
     install -d -m 0755 -o rosterchief -g rosterchief "$RC_DATA/media"
-    install -d -m 0700 -o rosterchief -g rosterchief "$RC_DATA/private_media"
+    install -d -m 0710 -o rosterchief -g caddy "$RC_DATA/private_media"  # group caddy may only pass through: it serves member pictures (X-Accel-Redirect)
     install -d -m 0700 "$RC_DATA/checkpoints"
 fi
 if rc_has_frontend "$role"; then

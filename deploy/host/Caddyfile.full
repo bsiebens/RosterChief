@@ -51,6 +51,19 @@
 	handle {
 		reverse_proxy 127.0.0.1:5174 {
 			header_up X-Forwarded-For {client_ip}
+			# Member pictures: Django checks the permission, then answers with "X-Accel-Redirect: /private_media/members/...". Caddy
+			# sends that file from disk instead of a Django worker streaming it. Only that path prefix is ever served this way.
+			@accel header X-Accel-Redirect /private_media/members/*
+			handle_response @accel {
+				root * /var/lib/rosterchief
+				rewrite * {http.reverse_proxy.header.X-Accel-Redirect}
+				header Content-Type {http.reverse_proxy.header.Content-Type}
+				header Cache-Control {http.reverse_proxy.header.Cache-Control}
+				header Content-Security-Policy {http.reverse_proxy.header.Content-Security-Policy}
+				header X-Content-Type-Options {http.reverse_proxy.header.X-Content-Type-Options}
+				header Vary {http.reverse_proxy.header.Vary}
+				file_server
+			}
 		}
 	}
 }

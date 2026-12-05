@@ -97,6 +97,32 @@ On production (any environment whose name contains `prod`), `rc deploy` first pu
 
 Directly on a host (for recovery): `sudo rosterchief-deploy release vX.Y.Z [--from-dir DIR]`, `sudo rosterchief-deploy rollback [DIR]`, `sudo rosterchief-deploy status`.
 
+## Serving member pictures from Caddy (`X-Accel-Redirect`)
+
+Member pictures live in private media and are permission-checked by Django. With `DJANGO_PRIVATE_MEDIA_ACCEL=True` Django still does the
+check but answers with `X-Accel-Redirect: /private_media/members/...` instead of streaming the file, and Caddy sends it from disk, so a
+gunicorn worker is free straight away. Caddy accepts that header only for the `/private_media/members/` prefix. It is **off by default**
+and must be switched on only after the new Caddyfile and the directory permission are in place on that host (otherwise pictures come back empty).
+
+Per host that runs Django (single host, or the backend host of a split environment), in this order:
+
+1. Deploy a release that contains this change (`rc deploy ENV vX.Y.Z`). It installs the new Caddyfile; the Caddy unit validates it before
+   it reloads. A new server gets the right permissions from `bootstrap.sh`; an existing host needs step 2.
+2. Let Caddy pass through the private media directory (and nothing else of it):
+   `sudo chgrp caddy /var/lib/rosterchief/private_media && sudo chmod 0710 /var/lib/rosterchief/private_media`
+   Check: `sudo -u caddy test -r /var/lib/rosterchief/private_media/members && echo ok`. Also check that `/var/lib/rosterchief` itself is
+   traversable by others (`ls -ld /var/lib/rosterchief`, mode `drwxr-xr-x`).
+3. Add `DJANGO_PRIVATE_MEDIA_ACCEL=True` to `/etc/rosterchief/app.env`, then `sudo systemctl restart rosterchief-web`.
+4. Verify: sign in, open a team and the members list; pictures load and the browser's network tab shows no `X-Accel-Redirect` header.
+   On the host: `journalctl -u rosterchief-caddy -n 50` shows no errors. A picture URL fetched when signed out is still a 404.
+
+In a split environment only the backend host needs steps 2 and 3 (its Caddy on :8001 handles the header); the frontend host needs nothing.
+
+Rollback: remove the line from `app.env` and restart `rosterchief-web`; Django goes back to streaming and nothing else has to be undone.
+
+Note: Caddy's group access is to the directory only. The files under `private_media/` follow Django's umask, so keep the services' default `UMask=0022`;
+other private uploads (`onboarding/`, `chat/`, invoice cache) are not reachable through the header, but are readable by the `caddy` account at the OS level.
+
 ## Rollback and recovery
 
 ```bash

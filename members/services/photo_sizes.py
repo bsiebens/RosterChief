@@ -13,12 +13,18 @@ import uuid
 from PIL import Image, ImageOps
 
 #: The longest side, in pixels, of each size: avatars and list rows, cards, and a profile page.
-SIZES = {"sm": 96, "md": 320, "lg": 800}
+SIZES = {"sm": 160, "md": 320, "lg": 800}
 QUALITY = 82
 CONTENT_TYPE = "image/webp"
 
 
 def _copy_name(name: str, size: str) -> str:
+    """The pixel size is part of the name, so changing ``SIZES`` makes fresh copies instead of serving stale ones."""
+    folder, base = posixpath.split(name)
+    return posixpath.join(folder, "sizes", f"{size}{SIZES[size]}-{posixpath.splitext(base)[0]}.webp")
+
+
+def _legacy_copy_name(name: str, size: str) -> str:
     folder, base = posixpath.split(name)
     return posixpath.join(folder, "sizes", f"{size}-{posixpath.splitext(base)[0]}.webp")
 
@@ -54,4 +60,5 @@ def delete_picture(storage, name: str) -> None:
     """Delete the original and every copy of it."""
     for size in SIZES:
         storage.delete(_copy_name(name, size))
+        storage.delete(_legacy_copy_name(name, size))  # copies made before the pixel size was in the name
     storage.delete(name)
