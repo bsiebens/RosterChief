@@ -187,6 +187,7 @@ class TeamAnalyticsOut(Schema):
     timeline_games: int  # games with a game sheet (stat rows); player and period figures only cover these
     record: RecordOut
     points_table: int
+    points_rule: dict[str, int] | None = None  # win / draw / loss points of the competition(s) in view; None when they differ
     goals_for: int
     goals_against: int
     goal_difference: int
