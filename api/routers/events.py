@@ -370,6 +370,14 @@ def create_event(request, payload: EventIn):
     return 201, _detail(request, event)
 
 
+# Declared before ``/{event_id}``: otherwise "follow-teams" is read as an event id and answers 422.
+@router.get("/follow-teams", response=FollowedTeamsOut, summary="The teams whose games you follow", operation_id="followed_teams")
+def followed_teams(request):
+    from events.services import follows
+
+    return {"team_ids": sorted(follows.followed_team_ids(request.user))}
+
+
 @router.get("/{event_id}", response=EventDetailOut, summary="One event with its audience, series and line-up status", operation_id="get_event")
 def get_event(request, event_id: uuid.UUID):
     return _detail(request, _event(event_id))
@@ -507,13 +515,6 @@ def game_sheet(request, event_id: uuid.UUID):
 
 
 # -- following games for the live pushes (opt-in, per account) ------------------------------------------------------------
-
-
-@router.get("/follow-teams", response=FollowedTeamsOut, summary="The teams whose games you follow", operation_id="followed_teams")
-def followed_teams(request):
-    from events.services import follows
-
-    return {"team_ids": sorted(follows.followed_team_ids(request.user))}
 
 
 @router.put("/follow-teams/{team_id}", response=FollowedTeamsOut, summary="Follow a team's games (live pushes)", operation_id="follow_team")
