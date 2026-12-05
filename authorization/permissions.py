@@ -4,7 +4,6 @@ from django_tenants.utils import get_public_schema_name, schema_context
 
 from .catalog import ADMIN_CODES
 
-
 _UNSET = object()
 
 
