@@ -16,6 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from events.models import Event, GameStat, GameTimeline, Season
+from events.services import rbihf_standings
 from events.services.strength_check import STRENGTH_LABELS, strength_conflicts
 from teams.models import TeamMembership
 
@@ -378,6 +379,21 @@ def strength_warnings(stats, games) -> list[dict]:
     return sorted(warnings, key=lambda row: (row["event"].start, row["event"].pk, row["period"], row["time"]))
 
 
+DEFAULT_POINTS = {"win": 3, "draw": 1, "loss": 0}
+
+
+def points_rules(team, season) -> dict:
+    """What a game is worth in the table, from the standings stored with the team's league imports: ``{competition label: {"win", "draw", "loss"}}``
+    (a U16 league may give 2 for a win, an adult one 3). A competition with no stored standings is not in it."""
+    rules = {}
+    for standing in rbihf_standings.standings_for(team, season):
+        label, text = standing.get("competition_label") or standing.get("competition"), standing.get("points_rule")
+        if label and text and label not in rules:
+            rule = rbihf_standings.parse_points_rule(text)
+            rules[label] = {"win": rule.win, "draw": rule.draw, "loss": rule.loss}
+    return rules
+
+
 def team_analytics(team, season, scope="all", friendlies=True, competition="") -> dict:
     """Everything the team analytics page shows for ``team`` in ``season``, narrowed to ``scope`` (one of SCOPES),
     to one ``competition`` (a name from the returned ``competitions``) and, unless ``friendlies``, without friendly games."""
@@ -388,12 +404,20 @@ def team_analytics(team, season, scope="all", friendlies=True, competition="") -
     games = _in_scope(all_games, scope)
     stats = list(GameStat.objects.filter(team=team, event__in=[game.pk for game in games]).select_related("member"))
 
+    # Points in the table: each game by the rule of its own competition, else the team's only known rule, else 3 / 1 / 0.
+    rules = points_rules(team, season)
+    distinct = {tuple(rule.items()) for rule in rules.values()}
+    fallback_rule = dict(next(iter(distinct))) if len(distinct) == 1 else DEFAULT_POINTS
+    table_points, used_rules = 0, set()
     record = {"won": 0, "drawn": 0, "lost": 0}
     split = {side: {"games": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0} for side in ("home", "away")}
     form, game_bars, clean_sheets = [], [], 0
     for game in games:
         result = "won" if game.score_for > game.score_against else "lost" if game.score_for < game.score_against else "drawn"
         record[result] += 1
+        rule = rules.get(competition_name(game)) or fallback_rule
+        table_points += rule[{"won": "win", "drawn": "draw", "lost": "loss"}[result]]
+        used_rules.add(tuple(rule.items()))
         form.append({"result": result[0].upper(), "event": game})
         game_bars.append({"event": game, "result": result[0].upper(), "for": game.score_for, "against": game.score_against})
         clean_sheets += game.score_against == 0
@@ -441,6 +465,8 @@ def team_analytics(team, season, scope="all", friendlies=True, competition="") -
     busiest = max(minutes, key=lambda row: row["for"] + row["against"])
     busiest = busiest if busiest["for"] + busiest["against"] else None
 
+    # A game with a game sheet and no penalty row had no penalties: it counts as 0 minutes, not as "no data" (that is only a game without a sheet).
+    sheet_ids = {stat.event_id for stat in stats}
     per_game_pim = defaultdict(lambda: {"for": 0, "against": 0})
     for stat in stats:
         if stat.stat_type == PIM:
@@ -461,9 +487,9 @@ def team_analytics(team, season, scope="all", friendlies=True, competition="") -
             "result": bar["result"],
             "for": game.score_for,
             "against": game.score_against,
-            "pim_for": per_game_pim[game.pk]["for"] if game.pk in per_game_pim else None,
-            "pim_against": per_game_pim[game.pk]["against"] if game.pk in per_game_pim else None,
-            "pim_for_excl": per_game_pim[game.pk]["for"] - per_game[game.pk]["gm"] if game.pk in per_game_pim else None,
+            "pim_for": per_game_pim[game.pk]["for"] if game.pk in sheet_ids else None,
+            "pim_against": per_game_pim[game.pk]["against"] if game.pk in sheet_ids else None,
+            "pim_for_excl": per_game_pim[game.pk]["for"] - per_game[game.pk]["gm"] if game.pk in sheet_ids else None,
             "pp_goals": per_game[game.pk]["pp_goals"] if game.pk in per_game else None,
             "pp_opportunities": per_game[game.pk]["pp_opps"] if game.pk in per_game else None,
             "pk_goals_against": per_game[game.pk]["pk_goals_against"] if game.pk in per_game else None,
@@ -489,9 +515,10 @@ def team_analytics(team, season, scope="all", friendlies=True, competition="") -
     return {
         "competitions": competitions,
         "games": played,
-        "timeline_games": len({stat.event_id for stat in stats}),
+        "timeline_games": len(sheet_ids),
         "record": record,
-        "points_table": record["won"] * 3 + record["drawn"],
+        "points_table": table_points,
+        "points_rule": dict(next(iter(used_rules))) if len(used_rules) == 1 else (None if used_rules else fallback_rule),  # None: the games in view follow different rules
         "goals_for": goals_for,
         "goals_against": goals_against,
         "goal_difference": goals_for - goals_against,
@@ -502,10 +529,10 @@ def team_analytics(team, season, scope="all", friendlies=True, competition="") -
         "split": split,
         "pim_for": pim_for,
         "pim_against": pim_against,
-        "avg_pim": round(pim_for / played, 1) if played else None,
+        "avg_pim": round(pim_for / len(sheet_ids), 1) if sheet_ids else None,  # per game with a sheet: the minutes only cover those
         # Our game misconducts (20 min each) skew the per-game average, so it's also given without them -- None when there are none.
         "game_misconduct_minutes": game_misconduct_minutes,
-        "avg_pim_excl_game_misconducts": round((pim_for - game_misconduct_minutes) / played, 1) if played and game_misconduct_minutes else None,
+        "avg_pim_excl_game_misconducts": round((pim_for - game_misconduct_minutes) / len(sheet_ids), 1) if sheet_ids and game_misconduct_minutes else None,
         "pp_goals_for": pp_goals_for,
         "pp_goals_against": pp_goals_against,
         "strength_warnings": strength_warnings(stats, games),

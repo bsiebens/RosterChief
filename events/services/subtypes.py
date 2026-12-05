@@ -1,7 +1,7 @@
 """Event subtypes ("Fitness training", "Friendly game", ...): the club's own flavours of an event kind. Everyone reads
 (the event form offers them); changing them needs the settings permission. Audit is club-level (``event_subtype.*``).
 
-``title_template`` is the suggested title. Placeholders: ``{teams}`` and ``{kind}`` (the kind's label). ``{teams}`` is
+``title_template`` is the suggested title. Placeholders: ``{teams}``, ``{kind}`` (the kind's label) and ``{subtype}`` (the subtype's own name, blank without one). ``{teams}`` is
 the audience's team and group names, comma separated; for a game with an opponent it is the match-up, home side first
 ("U12 vs Rivals", or "Rivals vs U12" away). A game *always* follows its template (default ``{teams}``); a training
 without a title follows it too (default ``{kind} {teams}``); for the other kinds it is only a suggestion in the title box."""
@@ -18,12 +18,12 @@ from members.services.errors import Invalid
 
 FIELDS = ("kind", "name", "title_template", "ordering")
 DEFAULT_TEMPLATES = {Event.EventKind.TRAINING: "{kind} {teams}", Event.EventKind.GAME: "{teams}"}
-PLACEHOLDER = re.compile(r"\{(teams|kind)\}")
+PLACEHOLDER = re.compile(r"\{(teams|kind|subtype)\}")
 
 
-def render_title(template: str, kind: str, *, teams: str = "") -> str:
+def render_title(template: str, kind: str, *, teams: str = "", subtype=None) -> str:
     """The template with its placeholders filled in and blanks tidied up ("Training " -> "Training")."""
-    values = {"teams": teams, "kind": str(Event.EventKind(kind).label) if kind in Event.EventKind.values else kind}
+    values = {"teams": teams, "kind": str(Event.EventKind(kind).label) if kind in Event.EventKind.values else kind, "subtype": subtype.name if subtype is not None else ""}
     return " ".join(PLACEHOLDER.sub(lambda m: values[m.group(1)], template or "").split())
 
 

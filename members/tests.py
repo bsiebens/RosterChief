@@ -1,5 +1,6 @@
 """Private member photos: files live in private storage and are only streamed after a permission check."""
 
+import io
 import shutil
 import tempfile
 from unittest import mock
@@ -15,6 +16,7 @@ from club.models import Club, Domain
 from club.services import create_club, grant_login
 from controlpanel.tests import login_session, make_user
 from members.models import Member
+from members.services.photo_sizes import _copy_name, delete_picture
 from members.services.photos import can_view_member_photo, picture_for
 from rosterchief.storage import private_storage
 
@@ -65,8 +67,8 @@ class PrivatePhotoTests(TestCase):
             mate = Member.objects.create(first_name="Tom", last_name="Teammate", email="teammate@photo.test")
         grant_login(cls.club, mate)  # an ordinary club user: role "member", no permissions
 
-    def get(self, name, member=None, *, user=None, token=False, host=None):
-        url = reverse(f"members:{name}", args=[(member or self.member).pk])
+    def get(self, name, member=None, *, user=None, token=False, host=None, query=""):
+        url = reverse(f"members:{name}", args=[(member or self.member).pk]) + query
         client, headers = Client(), {"HTTP_HOST": host or self.host}
         if user is not None:
             if token:
@@ -95,6 +97,43 @@ class PrivatePhotoTests(TestCase):
         self.assertNotIn("private_media", self.member.photo_url)
         with schema_context(self.club.schema_name):
             self.assertIsNone(Member.objects.create(first_name="No", last_name="Photo").photo_url)
+
+    def test_a_size_serves_a_small_webp_copy_made_on_first_use_and_kept(self):
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (900, 600), "red").save(buffer, "JPEG")
+        with schema_context(self.club.schema_name):
+            self.member.profile_photo.save("big.jpg", ContentFile(buffer.getvalue()))
+        copy = _copy_name(self.member.profile_photo.name, "sm")
+        self.assertFalse(private_storage.exists(copy))  # nothing is made up front: the first request does it
+        for _ in range(2):
+            r = self.get("profile_photo", user=self.member_user, query="?size=sm")
+            self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/webp"))
+            body = b"".join(r.streaming_content)
+            self.assertEqual(Image.open(io.BytesIO(body)).size, (96, 64))
+        self.assertTrue(private_storage.exists(copy))
+        full = self.get("profile_photo", user=self.member_user)
+        self.assertEqual(full["Content-Type"], "image/jpeg")  # no size: the original
+        self.assertEqual(self.get("profile_photo", user=self.member_user, query="?size=huge")["Content-Type"], "image/jpeg")
+
+    def test_a_size_keeps_the_permission_check(self):
+        self.assertEqual(self.get("player_photo", user=self.teammate, query="?size=sm").status_code, 404)
+
+    def test_replacing_or_removing_a_picture_deletes_its_copies(self):
+        self.member.refresh_from_db()  # an earlier test replaced the picture on this shared instance; the database was rolled back
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (200, 200), "blue").save(buffer, "PNG")
+        with schema_context(self.club.schema_name):
+            self.member.profile_photo.save("real.png", ContentFile(buffer.getvalue()))
+        self.get("profile_photo", user=self.member_user, query="?size=sm")
+        name = self.member.profile_photo.name
+        copy = _copy_name(name, "sm")
+        self.assertTrue(private_storage.exists(copy))
+        delete_picture(private_storage, name)
+        self.assertFalse(private_storage.exists(copy) or private_storage.exists(name))
 
     # --- who may see what -----------------------------------------------------------------------------------------
 

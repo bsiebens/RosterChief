@@ -4,7 +4,7 @@
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { CircleHelp, ClipboardCheck, ArrowLeft, CalendarDays, Check, CircleCheck, Download, FileUp, MapPin, RefreshCw, Shield } from '@lucide/svelte';
+	import { Plus, Trash2, CircleHelp, ClipboardCheck, ArrowLeft, CalendarDays, Check, CircleCheck, Download, FileUp, MapPin, RefreshCw, Shield } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import LocationMapping, { type LocationChoice } from '#lib/components/fixtures/LocationMapping.svelte';
@@ -138,6 +138,38 @@
 	}
 	const jsonWarnings = $derived((jsonPreview?.games ?? []).filter((d) => homeWarning(d)).length);
 	const jsonPayload = $derived(JSON.stringify(Object.fromEntries(Object.entries(jsonPicks).map(([id, v]) => [id, v || null]))));
+
+	// -- the same play days typed in instead of uploaded: this builds the very document the file format describes --
+	type DayRow = { date: string; start: string; end: string; city: string; teams: string; hosted: boolean; participants: string; ice: string };
+	const blankRow = (): DayRow => ({ date: '', start: '', end: '', city: '', teams: '', hosted: false, participants: '', ice: '' });
+	const JSON_EXAMPLE = {
+		source: 'Kalender Promo 2026-2027',
+		competition: 'Development',
+		title: 'Development game',
+		our_code: 'COP',
+		games: [{ id: '2026-10-18-mechelen-u10', date: '2026-10-18', start: '11:45', end: '13:45', city: 'Mechelen', teams: ['U10'], hosted_by_us: true, participants: ['COP', 'IHC'], ice: 'cross-ice' }]
+	};
+	const EXAMPLE_TEXT = JSON.stringify(JSON_EXAMPLE, null, 2);
+	const EXAMPLE_HREF = `data:application/json;charset=utf-8,${encodeURIComponent(EXAMPLE_TEXT)}`;
+	let jsonMode = $state<'file' | 'form'>('file');
+	let meta = $state({ source: '', competition: '', title: '', our_code: '' });
+	let rows = $state<DayRow[]>([blankRow()]);
+	const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
+	const slug = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+	const isBlank = (r: DayRow) => !(r.date || r.start || r.end || r.city.trim() || r.teams.trim() || r.participants.trim() || r.ice.trim());
+	/** Ids are generated from the day itself, so typing the same day again later updates it instead of duplicating it. */
+	const rawDocument = $derived.by(() => {
+		const seen = new Set<string>();
+		const games = rows.filter((r) => !isBlank(r)).map((r) => {
+			const base = [r.date, slug(r.city), slug(r.teams)].filter(Boolean).join('-') || 'day';
+			let id = base;
+			for (let n = 2; seen.has(id); n++) id = `${base}-${n}`;
+			seen.add(id);
+			return { id, date: r.date, start: r.start, ...(r.end ? { end: r.end } : {}), city: r.city.trim(), teams: list(r.teams), hosted_by_us: r.hosted, ...(list(r.participants).length ? { participants: list(r.participants) } : {}), ...(r.ice.trim() ? { ice: r.ice.trim() } : {}) };
+		});
+		const doc: Record<string, unknown> = { source: meta.source.trim(), ...(meta.competition.trim() ? { competition: meta.competition.trim() } : {}), ...(meta.title.trim() ? { title: meta.title.trim() } : {}), ...(meta.our_code.trim() ? { our_code: meta.our_code.trim() } : {}), games };
+		return JSON.stringify(doc);
+	});
 
 	// -- form handling: every action answers into the page state, nothing else is kept --
 	function handle(d: Record<string, any> | undefined, ok: boolean) {
@@ -289,14 +321,66 @@
 			</fieldset>
 
 			{#if kind === JSON_KIND}
-				<form method="POST" action="?/jsonPreview" enctype="multipart/form-data" class="grid gap-3" use:enhance={submit}>
-					<div class="form-control w-full">
-						<label class="label" for="fx-file"><span class="label-text">{t('fixtures.json.file')}</span></label>
-						<input id="fx-file" name="file" type="file" accept=".json,application/json" class="file-input w-full {fields.file ? 'file-input-error' : ''}" required onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? '')} />
-						{#if fields.file}<span class="mt-1 block text-xs text-error">{fields.file === 'required' ? t('fixtures.json.file_required') : fields.file}</span>{:else}<span class="mt-1 block text-xs text-muted">{t('fixtures.json.file_help')}</span>{/if}
+				<div class="join">
+					<button type="button" class="btn btn-sm join-item {jsonMode === 'file' ? 'btn-primary' : 'btn-outline'}" onclick={() => (jsonMode = 'file')}><FileUp size={14} /> {t('fixtures.json.mode_file')}</button>
+					<button type="button" class="btn btn-sm join-item {jsonMode === 'form' ? 'btn-primary' : 'btn-outline'}" onclick={() => (jsonMode = 'form')}><CalendarDays size={14} /> {t('fixtures.json.mode_form')}</button>
+				</div>
+
+				<details class="rounded-lg border border-line bg-surface p-3 text-sm">
+					<summary class="cursor-pointer font-semibold text-ink">{t('fixtures.json.format')}</summary>
+					<div class="mt-3 grid gap-3">
+						<p class="text-muted">{t('fixtures.json.format_intro')}</p>
+						<ul class="grid gap-1 text-muted">
+							{#each ['source', 'games', 'id', 'date', 'city', 'teams', 'optional'] as k (k)}<li>{t(`fixtures.json.fmt.${k}`)}</li>{/each}
+						</ul>
+						<pre class="overflow-x-auto rounded border border-line bg-white p-3 text-xs">{EXAMPLE_TEXT}</pre>
+						<div><a class="btn btn-outline btn-sm gap-2" href={EXAMPLE_HREF} download="play-days-example.json"><Download size={14} /> {t('fixtures.json.download_example')}</a></div>
 					</div>
+				</details>
+
+				<form method="POST" action="?/jsonPreview" enctype="multipart/form-data" class="grid gap-3" use:enhance={submit}>
+					{#if jsonMode === 'file'}
+						<div class="form-control w-full">
+							<label class="label" for="fx-file"><span class="label-text">{t('fixtures.json.file')}</span></label>
+							<input id="fx-file" name="file" type="file" accept=".json,application/json" class="file-input w-full {fields.file ? 'file-input-error' : ''}" required onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? '')} />
+							{#if fields.file}<span class="mt-1 block text-xs text-error">{fields.file === 'required' ? t('fixtures.json.file_required') : fields.file}</span>{:else}<span class="mt-1 block text-xs text-muted">{t('fixtures.json.file_help')}</span>{/if}
+						</div>
+					{:else}
+						<input type="hidden" name="raw" value={rawDocument} />
+						<p class="text-xs text-muted">{t('fixtures.json.form_help')}</p>
+						<div class="grid gap-3 sm:grid-cols-2">
+							<Field label={t('fixtures.json.m.source')} name="m_source" required bind:value={meta.source} help={t('fixtures.json.m.source_help')} />
+							<Field label={t('fixtures.json.m.our_code')} name="m_our_code" bind:value={meta.our_code} help={t('fixtures.json.m.our_code_help')} />
+							<Field label={t('fixtures.json.m.competition')} name="m_competition" bind:value={meta.competition} placeholder="Development" />
+							<Field label={t('fixtures.json.m.title')} name="m_title" bind:value={meta.title} placeholder="Development game" />
+						</div>
+						<div class="overflow-x-auto">
+							<table class="table table-sm">
+								<thead>
+									<tr><th>{t('fixtures.json.r.date')}</th><th>{t('fixtures.json.r.start')}</th><th>{t('fixtures.json.r.end')}</th><th>{t('fixtures.json.r.city')}</th><th>{t('fixtures.json.r.teams')}</th><th>{t('fixtures.json.r.hosted')}</th><th>{t('fixtures.json.r.participants')}</th><th>{t('fixtures.json.r.ice')}</th><th></th></tr>
+								</thead>
+								<tbody>
+									{#each rows as r, i (i)}
+										<tr>
+											<td><input type="date" class="input input-bordered input-sm" aria-label={t('fixtures.json.r.date')} bind:value={r.date} /></td>
+											<td><input type="time" class="input input-bordered input-sm" aria-label={t('fixtures.json.r.start')} bind:value={r.start} /></td>
+											<td><input type="time" class="input input-bordered input-sm" aria-label={t('fixtures.json.r.end')} bind:value={r.end} /></td>
+											<td><input class="input input-bordered input-sm w-32" aria-label={t('fixtures.json.r.city')} bind:value={r.city} /></td>
+											<td><input class="input input-bordered input-sm w-32" placeholder="U10, U12" aria-label={t('fixtures.json.r.teams')} bind:value={r.teams} /></td>
+											<td><input type="checkbox" class="checkbox checkbox-sm" aria-label={t('fixtures.json.r.hosted')} bind:checked={r.hosted} /></td>
+											<td><input class="input input-bordered input-sm w-36" placeholder="COP, IHC" aria-label={t('fixtures.json.r.participants')} bind:value={r.participants} /></td>
+											<td><input class="input input-bordered input-sm w-28" placeholder="cross-ice" aria-label={t('fixtures.json.r.ice')} bind:value={r.ice} /></td>
+											<td><button type="button" class="btn btn-ghost btn-sm btn-square" aria-label={t('fixtures.json.remove_row')} disabled={rows.length === 1} onclick={() => rows.splice(i, 1)}><Trash2 size={14} /></button></td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+						<div><button type="button" class="btn btn-outline btn-sm gap-2" onclick={() => rows.push({ ...blankRow(), date: rows.at(-1)?.date ?? '', city: rows.at(-1)?.city ?? '' })}><Plus size={14} /> {t('fixtures.json.add_row')}</button></div>
+						{#if fields.file}<span class="block text-xs text-error">{fields.file}</span>{/if}
+					{/if}
 					<div class="flex justify-end">
-						<button class="btn btn-primary gap-2" type="submit" disabled={busy}><FileUp size={16} /> {t('fixtures.json.check')}</button>
+						<button class="btn btn-primary gap-2" type="submit" disabled={busy}><FileUp size={16} /> {t(jsonMode === 'file' ? 'fixtures.json.check' : 'fixtures.json.check_form')}</button>
 					</div>
 				</form>
 			{:else if chosen}

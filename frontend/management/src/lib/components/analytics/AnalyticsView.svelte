@@ -152,7 +152,7 @@
 					<div>
 						<p class="font-mono text-[11px] tracking-[.14em] text-on-dark uppercase">{a.games === 1 ? t('analytics.record_one') : t('analytics.record', { n: a.games })}</p>
 						<p class="mt-2 flex items-baseline gap-3 font-display text-7xl leading-none font-extrabold tracking-tight"><span>{a.record.won}</span><span class="text-4xl font-medium text-on-dark-faint">–</span><span>{a.record.drawn}</span><span class="text-4xl font-medium text-on-dark-faint">–</span><span>{a.record.lost}</span></p>
-						<p class="mt-2 text-sm text-on-dark">{t('analytics.points', { n: a.points_table })}</p>
+						<p class="mt-2 text-sm text-on-dark">{a.points_rule ? t('analytics.points', { n: a.points_table, win: a.points_rule.win, draw: a.points_rule.draw }) : t('analytics.points_mixed', { n: a.points_table })}</p>
 					</div>
 					<div>
 						<p class="font-mono text-[11px] tracking-[.14em] text-on-dark uppercase">{t('analytics.form')}</p>

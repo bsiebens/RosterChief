@@ -59,6 +59,7 @@ export type TeamAnalytics = {
 	timeline_games: number;
 	record: { won: number; drawn: number; lost: number };
 	points_table: number;
+	points_rule: { win: number; draw: number; loss: number } | null;
 	goals_for: number;
 	goals_against: number;
 	goal_difference: number;

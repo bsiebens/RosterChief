@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import importlib.util
 import tomllib
 from pathlib import Path
 
@@ -108,6 +109,36 @@ MIDDLEWARE = [
     "authorization.middleware.RequireMFAMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Django Debug Toolbar (query counts, duplicate and slow queries, per-request timing) in development only. It is a dev dependency, so it is
+# skipped when it is not installed; the club hosts are *.localhost, which the toolbar reaches through INTERNAL_IPS.
+DEBUG_TOOLBAR = DEBUG and importlib.util.find_spec("debug_toolbar") is not None
+if DEBUG_TOOLBAR:
+    INSTALLED_APPS += ["debug_toolbar"]
+    MIDDLEWARE.insert(MIDDLEWARE.index("django_tenants.middleware.main.TenantMainMiddleware") + 1, "debug_toolbar.middleware.DebugToolbarMiddleware")
+    INTERNAL_IPS = ["127.0.0.1", "::1"]
+
+# The JSON API (what the member and coach apps call) never shows in the toolbar, so every request can log its query count, database time and
+# repeated queries (rosterchief/profiling.py). Always on in development; in production only while ROSTERCHIEF_QUERY_LOG=True (switch it on for a
+# brief period, then off again and restart). It writes to a rotating file (5 MB x 5) so the numbers are kept; development also prints it to the terminal.
+#   ROSTERCHIEF_QUERY_LOG       True to log in production (default False)
+#   ROSTERCHIEF_PERF_LOG_FILE   where it goes (default logs/perf.log in the project; the folder is created)
+#   ROSTERCHIEF_PERF_LOG_LEVEL  INFO = every request (default), WARNING = only the slow or chatty ones
+QUERY_PROFILER = DEBUG or config("ROSTERCHIEF_QUERY_LOG", cast=bool, default=False)
+if QUERY_PROFILER:
+    PERF_LOG_FILE = Path(config("ROSTERCHIEF_PERF_LOG_FILE", default=str(BASE_DIR / "logs" / "perf.log")))
+    PERF_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    MIDDLEWARE.insert(MIDDLEWARE.index("django_tenants.middleware.main.TenantMainMiddleware") + 1, "rosterchief.profiling.QueryProfilerMiddleware")
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"perf": {"format": "%(asctime)s %(message)s", "datefmt": "%Y-%m-%d %H:%M:%S"}},
+        "handlers": {
+            "perf_file": {"class": "logging.handlers.RotatingFileHandler", "filename": str(PERF_LOG_FILE), "maxBytes": 5 * 1024 * 1024, "backupCount": 5, "encoding": "utf-8", "formatter": "perf"},
+            **({"perf_console": {"class": "logging.StreamHandler", "formatter": "perf"}} if DEBUG else {}),
+        },
+        "loggers": {"rosterchief.perf": {"handlers": ["perf_file", *(["perf_console"] if DEBUG else [])], "level": config("ROSTERCHIEF_PERF_LOG_LEVEL", default="INFO"), "propagate": False}},
+    }
 
 ROOT_URLCONF = "rosterchief.urls"
 

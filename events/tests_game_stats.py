@@ -121,6 +121,24 @@ class GameStatsTests(GameTestBase):
         self.assertEqual(GameStat.objects.get(stat_type=GameStat.StatType.GOAL, is_ours=True).member, newcomer)
         self.assertIsNotNone(membership.pk)
 
+    def test_table_points_follow_the_competitions_own_rule(self):
+        sync_game_stats(self.game, DOCUMENT)
+        self.game.competition_label = "U16"
+        self.game.save(update_fields=["competition_label"])
+        self.team.import_sources = [
+            {"source": "RBIHF", "season_id": str(self.season.pk), "competition_label": "U16", "standings": {"competitions": [{"name": "U16", "points_rule": "Won: 2 points | Draw: 1 point | Lost: 0 points", "rows": []}]}}
+        ]
+        self.team.save(update_fields=["import_sources"])
+
+        analytics = team_analytics(self.team, self.season)
+
+        self.assertEqual((analytics["points_table"], analytics["points_rule"]), (2, {"win": 2, "draw": 1, "loss": 0}))  # a win is worth 2 here, not 3
+
+    def test_table_points_default_to_three_one_nil_without_standings(self):
+        sync_game_stats(self.game, DOCUMENT)
+        analytics = team_analytics(self.team, self.season)
+        self.assertEqual((analytics["points_table"], analytics["points_rule"]), (3, {"win": 3, "draw": 1, "loss": 0}))
+
     def test_lineups_count_as_games_played_and_parse_from_the_game_page(self):
         from events.services.timeline_parsers import rbihf_extract_lineups
 

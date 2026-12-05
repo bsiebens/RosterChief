@@ -30,7 +30,7 @@
 	let busy = $state(false);
 
 	// A game's {teams} is the match-up; elsewhere it is the team and group names.
-	const example = (tpl: string, k: string) => renderTemplate(tpl, { teams: k === 'game' ? 'U12 vs Rivals' : 'U12', kind: kindLabel(k) });
+	const example = (tpl: string, k: string, subtype = '') => renderTemplate(tpl, { teams: k === 'game' ? 'U12 vs Rivals' : 'U12', kind: kindLabel(k), subtype });
 
 	// Sections open by default; the order is changed within a kind (drag the rows or use the arrows), then saved.
 	let closed = $state<Record<string, boolean>>({});
@@ -181,7 +181,7 @@
 										<td class="px-4">
 											{#if s.title_template}
 												<code class="text-xs">{s.title_template}</code>
-												<div class="text-xs text-muted">{t('eventtypes.example', { title: example(s.title_template, s.kind) })}</div>
+												<div class="text-xs text-muted">{t('eventtypes.example', { title: example(s.title_template, s.kind, s.name) })}</div>
 											{:else}<span class="text-muted">{t('eventtypes.template_default')}</span>{/if}
 										</td>
 										<td class="px-4 text-right font-mono text-xs">{s.in_use_count}</td>
@@ -217,8 +217,8 @@
 			{#if err('kind')}<span class="mt-1 block text-xs text-error">{err('kind')}</span>{/if}
 		</div>
 		<Field label={t('eventtypes.name')} name="name" required bind:value={name} error={err('name')} autocomplete="off" maxlength={100} />
-		<Field label={t('eventtypes.template')} name="title_template" bind:value={template} error={err('title_template')} autocomplete="off" maxlength={255} placeholder={GENERATED.includes(kind) ? '{kind} {teams}' : ''} help={GENERATED.includes(kind) ? t('eventtypes.template_help_generated') : t('eventtypes.template_help_suggested')} />
-		<p class="text-xs text-muted">{t('eventtypes.placeholders')}{#if template.trim()} · {t('eventtypes.example', { title: example(template, kind) })}{/if}</p>
+		<Field label={t('eventtypes.template')} name="title_template" bind:value={template} error={err('title_template')} autocomplete="off" maxlength={255} placeholder={kind === 'game' ? '{teams}' : kind === 'training' ? '{kind} {teams}' : ''} help={kind === 'game' ? t('eventtypes.template_help_game') : kind === 'training' ? t('eventtypes.template_help_generated') : t('eventtypes.template_help_suggested')} />
+		<p class="text-xs text-muted">{t('eventtypes.placeholders')}{#if template.trim()} · {t('eventtypes.example', { title: example(template, kind, name) })}{/if}</p>
 		<div class="modal-action mt-2 flex justify-end gap-2">
 			<button class="btn btn-outline" type="button" onclick={() => (formOpen = false)}>{t('common.cancel')}</button>
 			<button class="btn btn-primary" type="submit" disabled={busy}>{t('common.save')}</button>

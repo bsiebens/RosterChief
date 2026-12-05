@@ -312,9 +312,9 @@ export function audienceNames(s: FormState, o: EventOptions): string {
 /** The chosen subtype, when it belongs to the chosen kind. */
 export const chosenSubtype = (s: FormState, o: EventOptions) => (o.subtypes ?? []).find((x) => x.id === s.subtype_id && x.kind === s.kind) ?? null;
 
-/** Port of `render_title` in events/services/subtypes.py: fills {teams} and {kind}, tidies the blanks. */
-export function renderTemplate(template: string, vars: { teams: string; kind: string }): string {
-	return template.replace(/\{(teams|kind)\}/g, (_, k: 'teams' | 'kind') => vars[k]).replace(/\s+/g, ' ').trim();
+/** Port of `render_title` in events/services/subtypes.py: fills {teams}, {kind} and {subtype}, tidies the blanks. */
+export function renderTemplate(template: string, vars: { teams: string; kind: string; subtype?: string }): string {
+	return template.replace(/\{(teams|kind|subtype)\}/g, (_, k: 'teams' | 'kind' | 'subtype') => vars[k] ?? '').replace(/\s+/g, ' ').trim();
 }
 
 /** Port of `template_for`: the subtype's template, else the kind's default. */
@@ -329,7 +329,7 @@ export function gameTitle(s: FormState, o: EventOptions, fallback: string): stri
 	const us = audienceNames(s, o);
 	const them = o.opponents.find((x) => x.id === s.opponent_id)?.name ?? '';
 	const matchUp = us && them ? (isAwayGame(s, o) ? `${them} vs ${us}` : `${us} vs ${them}`) : us || them;
-	return renderTemplate(templateFor(s, o), { teams: matchUp, kind: fallback }) || fallback;
+	return renderTemplate(templateFor(s, o), { teams: matchUp, kind: fallback, subtype: chosenSubtype(s, o)?.name }) || fallback;
 }
 
 /**
@@ -337,7 +337,7 @@ export function gameTitle(s: FormState, o: EventOptions, fallback: string): stri
  * subtype's template with {teams} and {kind} filled in; empty when there is nothing to suggest.
  */
 export function titleSuggestion(s: FormState, o: EventOptions, kindLabel: string): string {
-	return renderTemplate(templateFor(s, o), { teams: audienceNames(s, o), kind: kindLabel });
+	return renderTemplate(templateFor(s, o), { teams: audienceNames(s, o), kind: kindLabel, subtype: chosenSubtype(s, o)?.name });
 }
 
 // -- labels -----------------------------------------------------------------------------------------------------------

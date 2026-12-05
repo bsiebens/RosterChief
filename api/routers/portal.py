@@ -224,8 +224,7 @@ def portal_home(request):
     viewer = _viewer(request)
     people = _people(viewer)
     now = timezone.now()
-    team_ids = TeamMembership.objects.filter(member_id__in=people, season__end_date__gte=timezone.localdate()).values("team_id")
-    news = member_news().filter(Q(teams__isnull=True) | Q(teams__in=team_ids)).distinct().prefetch_related("teams", "photos")[:12]
+    news =member_news().prefetch_related("teams", "photos")[:12]
     # The agenda shows the whole season: the window is at least 90 days either side of today, and wider when the current season is.
     window_start, window_end = now - timedelta(days=90), now + timedelta(days=90)
     season = Season.objects.filter(start_date__lte=timezone.localdate(now), end_date__gte=timezone.localdate(now)).order_by("start_date").first()
@@ -680,7 +679,7 @@ def coach_home(request):
         .order_by("start")
         .distinct()
     )
-    news = member_news().filter(Q(teams__isnull=True) | Q(teams__in=teams)).distinct().prefetch_related("teams", "photos")[:12]
+    news = member_news().prefetch_related("teams", "photos")[:12]
     return {
         **_home_branding(request, now.date()),
         "teams": [{"id": team.pk, "name": team.name} for team in teams],
