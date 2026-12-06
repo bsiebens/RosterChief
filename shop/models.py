@@ -129,6 +129,8 @@ class Product(UUIDModel):
 
     is_active = models.BooleanField(_("is active?"), default=True)
     is_public = models.BooleanField(_("is public?"), default=True, help_text=_("Non-public products are only visible to staff for adding to an order."))
+    #: Also offered on the public (anonymous) web store; only meaningful for active, public merchandise.
+    show_in_public_store = models.BooleanField(_("show in public store?"), default=False)
     personalization_enabled = models.BooleanField(_("personalization enabled?"), default=False)
     #: Membership products only (public registration): the season the fee is for, a discount that only applies when the fee is paid on
     #: or before a deadline, and how a discount for registering several people at once (the tiers) is applied.
@@ -292,6 +294,8 @@ class Order(UUIDModel):
     pickup_instructions = models.TextField(_("pickup instructions"), blank=True)
     notes = models.TextField(_("notes"), blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="+", verbose_name=_("created by"), blank=True, null=True)
+    #: Only orders placed through the public web store: the unguessable secret that lets the (anonymous) buyer look the order up and pay.
+    public_token = models.CharField(_("public token"), max_length=64, unique=True, null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = _("order")

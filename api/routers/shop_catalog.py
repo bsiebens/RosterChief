@@ -56,7 +56,7 @@ def _item(p, levels) -> dict:
     return {
         "id": p.pk, "name": p.name, "slug": p.slug, "category": {"id": p.category.pk, "name": p.category.name, "system_key": p.category.system_key} if p.category else None,
         "description": p.description, "image_url": p.main_image.image.url if p.main_image else None, "price": p.price, "vat_rate": p.vat_rate, "product_type": p.product_type,
-        "is_active": p.is_active, "is_public": p.is_public, "personalization_enabled": p.personalization_enabled,
+        "is_active": p.is_active, "is_public": p.is_public, "show_in_public_store": p.show_in_public_store, "personalization_enabled": p.personalization_enabled,
         "inventory_managed": p.inventory_managed, "variant_count": len(variants), "in_stock": in_stock and not ordering_closed, "created": p.created,
         "ordering_closed": ordering_closed, "next_ordering_window": window,
     }  # fmt: skip

@@ -91,6 +91,8 @@ def _settings_out(user) -> dict:
     return {
         "shop_open": s.shop_open,
         "closed_message": s.closed_message,
+        "public_shop_open": s.public_shop_open,
+        "public_closed_message": s.public_closed_message,
         "pickup_instructions": s.pickup_instructions,
         "club_payment_instructions": defaults.payment_instructions(),
         "numbering": [numbering.status(kind) for kind in numbering.KINDS],
@@ -177,6 +179,10 @@ def put_settings(request, payload: SettingsIn):
         s.shop_open = data["shop_open"]
     if data.get("closed_message") is not None:
         s.closed_message = data["closed_message"].strip()
+    if data.get("public_shop_open") is not None:
+        s.public_shop_open = data["public_shop_open"]
+    if data.get("public_closed_message") is not None:
+        s.public_closed_message = data["public_closed_message"].strip()
     if "invoice_due_days" in data and data["invoice_due_days"] is not None:
         s.invoice_due_days = data["invoice_due_days"]
     if data.get("vat_mode") is not None and data["vat_mode"] != s.vat_mode:

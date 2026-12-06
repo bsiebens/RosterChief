@@ -43,6 +43,7 @@ from .routers import public_forms as public_forms_router
 from .routers import public_news as public_news_router
 from .routers import public_registration as public_registration_router
 from .routers import public_stats as public_stats_router
+from .routers import public_store as public_store_router
 from .routers import public_tournaments as public_tournaments_router
 from .routers import referees as referees_router
 from .routers import registrations as registrations_router
@@ -149,6 +150,7 @@ api.add_router("/public/calendar", portal_calendar_router.public_router, tags=["
 api.add_router("/public/news", public_news_router.router, tags=["public"])
 api.add_router("/public/forms", public_forms_router.router, tags=["public"])
 api.add_router("/public/registration", public_registration_router.router, tags=["public"])
+api.add_router("/public/store", public_store_router.router, tags=["public"])
 api.add_router("/registrations", registrations_router.router, tags=["registrations"])
 api.add_router("/finance", finance_router.router, tags=["finance"])
 api.add_router("/finance/charges", finance_charges_router.router, tags=["finance"])

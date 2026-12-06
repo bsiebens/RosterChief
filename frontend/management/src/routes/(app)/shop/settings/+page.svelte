@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { beforeNavigate } from '$app/navigation';
-	import { CreditCard, FileText, PackageCheck, ReceiptText, Settings2, Store, Webhook, KeyRound, Save } from '@lucide/svelte';
+	import { Check, Copy, CreditCard, Globe, FileText, PackageCheck, ReceiptText, Settings2, Store, Webhook, KeyRound, Save } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import ShopNumbering from '#lib/components/shop/ShopNumbering.svelte';
@@ -21,6 +21,10 @@
 	// svelte-ignore state_referenced_locally
 	let closedMessage = $state(data.settings.closed_message);
 	// svelte-ignore state_referenced_locally
+	let publicOpen = $state(data.settings.public_shop_open);
+	// svelte-ignore state_referenced_locally
+	let publicClosed = $state(data.settings.public_closed_message);
+	// svelte-ignore state_referenced_locally
 	let provider = $state(data.settings.payment_provider);
 	// svelte-ignore state_referenced_locally
 	let dueDays = $state(String(data.settings.invoice_due_days));
@@ -37,6 +41,8 @@
 		untrack(() => {
 			shopOpen = stored.shop_open;
 			closedMessage = stored.closed_message;
+			publicOpen = stored.public_shop_open;
+			publicClosed = stored.public_closed_message;
 			provider = stored.payment_provider;
 			dueDays = String(stored.invoice_due_days);
 			vatMode = stored.vat_mode;
@@ -48,11 +54,13 @@
 
 	const info = $derived(s.providers.find((p) => p.key === provider) ?? null);
 	const entered = $derived(Object.fromEntries(Object.entries(creds).filter(([, v]) => v.trim())));
-	const dirty = $derived(Object.keys(numberingChanges).length > 0 || shopOpen !== s.shop_open || closedMessage.trim() !== s.closed_message || provider !== s.payment_provider || Number(dueDays) !== s.invoice_due_days || vatMode !== s.vat_mode || pickupText.trim() !== s.pickup_instructions || Object.keys(entered).length > 0 || clear);
+	const dirty = $derived(Object.keys(numberingChanges).length > 0 || shopOpen !== s.shop_open || closedMessage.trim() !== s.closed_message || publicOpen !== s.public_shop_open || publicClosed.trim() !== s.public_closed_message || provider !== s.payment_provider || Number(dueDays) !== s.invoice_due_days || vatMode !== s.vat_mode || pickupText.trim() !== s.pickup_instructions || Object.keys(entered).length > 0 || clear);
 	const payload = $derived(
 		JSON.stringify({
 			shop_open: shopOpen,
 			closed_message: closedMessage.trim(),
+			public_shop_open: publicOpen,
+			public_closed_message: publicClosed.trim(),
 			payment_provider: provider,
 			invoice_due_days: Number(dueDays) || 0,
 			vat_mode: vatMode,
@@ -76,6 +84,18 @@
 	const done = $derived(form && 'done' in form);
 	const errorText = $derived(form && 'status' in form && form.status ? String(form.message || t('shop.err.failed')) : '');
 	const webhook = (key: string) => `${page.url.origin}/api/v1/public/shop/payments/webhook/${key}`;
+
+	const storeUrl = $derived(`${page.url.origin}/store`);
+	let copied = $state(false);
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(storeUrl);
+			copied = true;
+			setTimeout(() => (copied = false), 2000);
+		} catch {
+			copied = false;
+		}
+	}
 
 	usePageHeader(() => ({ title: t('shop.set.title'), context: t('shop.set.context') }));
 </script>
@@ -119,6 +139,32 @@
 					<label class="label" for="{formId}-closed"><span class="label-text">{t('shop.set.closed_message')}</span></label>
 					<textarea id="{formId}-closed" class="textarea textarea-bordered min-h-20 w-full" maxlength="2000" bind:value={closedMessage} aria-describedby="{formId}-closed-help"></textarea>
 					<span id="{formId}-closed-help" class="label-text-alt mt-1 block {errs.closed_message ? 'text-error' : ''}">{errs.closed_message || t('shop.set.closed_message_help')}</span>
+				</div>
+			</section>
+			<section class="card card-body card-hl gap-3">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><Globe size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.public')}</h2>
+					<span class="badge {s.public_shop_open ? 'badge-success' : 'badge-warning'}">{s.public_shop_open ? t('shop.set.status_open') : t('shop.set.status_closed')}</span>
+				</div>
+				<p class="text-xs text-muted">{t('shop.set.public_help')}</p>
+				<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">
+					<input type="checkbox" class="checkbox mt-0.5" bind:checked={publicOpen} />
+					<span class="grid gap-0.5">
+						<span class="text-sm font-semibold text-ink">{t('shop.set.public_open_label')}</span>
+						<span class="text-xs text-muted">{t('shop.set.public_open_help')}</span>
+					</span>
+				</label>
+				<div class="form-control w-full">
+					<label class="label" for="{formId}-pclosed"><span class="label-text">{t('shop.set.public_closed_message')}</span></label>
+					<textarea id="{formId}-pclosed" class="textarea textarea-bordered min-h-20 w-full" maxlength="2000" bind:value={publicClosed} aria-describedby="{formId}-pclosed-help"></textarea>
+					<span id="{formId}-pclosed-help" class="label-text-alt mt-1 block {errs.public_closed_message ? 'text-error' : ''}">{errs.public_closed_message || t('shop.set.public_closed_message_help')}</span>
+				</div>
+				<div class="grid gap-1">
+					<label class="label" for="{formId}-plink"><span class="label-text">{t('shop.set.public_link')}</span></label>
+					<div class="flex items-center gap-2">
+						<input id="{formId}-plink" class="input input-bordered input-sm min-w-0 flex-1 font-mono text-xs" readonly value={storeUrl} onfocus={(e) => e.currentTarget.select()} />
+						<button class="btn btn-outline btn-sm gap-1" type="button" onclick={copyLink}>{#if copied}<Check size={14} /> {t('shop.set.copied')}{:else}<Copy size={14} /> {t('shop.set.copy')}{/if}</button>
+					</div>
 				</div>
 			</section>
 			<section class="card card-body card-hl gap-3">

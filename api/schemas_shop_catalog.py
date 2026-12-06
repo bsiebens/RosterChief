@@ -89,6 +89,7 @@ class ProductItem(Schema):
     product_type: str
     is_active: bool
     is_public: bool
+    show_in_public_store: bool = False
     personalization_enabled: bool
     inventory_managed: bool
     variant_count: int
@@ -170,6 +171,8 @@ class ProductIn(Schema):
     product_type: str = "merchandise"
     is_active: bool = True
     is_public: bool = True
+    #: Also offer it on the public web store (merchandise only; 422 otherwise).
+    show_in_public_store: bool = False
     personalization_enabled: bool = False
     inventory_managed: bool = False
     ordering_windows: list[OrderingWindow] = Field(default_factory=list, max_length=100)
@@ -193,6 +196,7 @@ class ProductPatch(Schema):
     is_active: bool | None = None
     ordering_windows: list[OrderingWindow] | None = Field(None, max_length=100)
     is_public: bool | None = None
+    show_in_public_store: bool | None = None
     personalization_enabled: bool | None = None
     inventory_managed: bool | None = None
     season_id: uuid.UUID | None = None

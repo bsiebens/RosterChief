@@ -16,7 +16,7 @@ from shop.models import Discount, DiscountType, InventoryMovement, Product, Prod
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 PRODUCT_FIELDS = (
-    "name", "category", "description", "price", "vat_rate", "product_type", "is_active", "is_public", "personalization_enabled", "inventory_managed",
+    "name", "category", "description", "price", "vat_rate", "product_type", "is_active", "is_public", "show_in_public_store", "personalization_enabled", "inventory_managed",
     "season", "early_bird_discount_type", "early_bird_discount_amount", "early_bird_deadline", "registrant_discount_scope", "team",
 )  # fmt: skip
 
@@ -116,6 +116,8 @@ def _validate_product(product):
         raise Invalid("Invalid VAT rate.", {"vat_rate": ["Enter a percentage between 0 and 100."]})
     if product.team_id and not team_allowed(product):
         raise Invalid(TEAM_ERROR, {"team_id": [TEAM_ERROR]})
+    if product.show_in_public_store and product.product_type != Product.ProductType.MERCHANDISE:
+        raise Invalid("Only merchandise can be offered in the public store.", {"show_in_public_store": ["Only merchandise can be offered in the public store."]})
     _check_price(product.price, allow_negative=membership)
     if not membership and product.pk and product.variants.filter(price__lt=0).exists():
         raise Invalid("Remove the negative variant prices first.", {"product_type": ["A variant of this product has a negative price, which only membership products can have."]})
@@ -186,6 +188,8 @@ def update_product(actor, product, **fields) -> Product:
     for k, v in fields.items():
         if k in PRODUCT_FIELDS:
             setattr(product, k, v)
+    if "show_in_public_store" not in fields and product.product_type != Product.ProductType.MERCHANDISE:
+        product.show_in_public_store = False  # switching to a type the store does not sell drops the flag quietly
     if not team_allowed(product):
         # Switching the product to a type / category the team does not apply to drops the links quietly; asking for one explicitly is refused below.
         if "team" not in fields:

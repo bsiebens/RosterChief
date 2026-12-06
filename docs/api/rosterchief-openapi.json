@@ -5659,6 +5659,73 @@
         ]
       }
     },
+    "/api/v1/release-notes": {
+      "get": {
+        "operationId": "list_release_notes",
+        "summary": "Release notes I have not closed yet, newest first",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseNoteOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "release notes"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/release-notes/dismiss": {
+      "post": {
+        "operationId": "dismiss_release_notes",
+        "summary": "Close release notes: they do not pop up again",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "release notes"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/officiating/referee-levels": {
       "get": {
         "operationId": "list_referee_levels",
@@ -25772,6 +25839,36 @@
         ]
       }
     },
+    "/api/v1/events/follow-teams": {
+      "get": {
+        "operationId": "followed_teams",
+        "summary": "The teams whose games you follow",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowedTeamsOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "events"
+        ],
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/events/{event_id}": {
       "get": {
         "operationId": "get_event",
@@ -25993,36 +26090,6 @@
           }
         },
         "description": "Everyone in the management app may read it. 404 when the game has no game sheet (yet).",
-        "tags": [
-          "events"
-        ],
-        "security": [
-          {
-            "TokenAuth": []
-          },
-          {
-            "CookieAuth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/events/follow-teams": {
-      "get": {
-        "operationId": "followed_teams",
-        "summary": "The teams whose games you follow",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FollowedTeamsOut"
-                }
-              }
-            }
-          }
-        },
         "tags": [
           "events"
         ],
@@ -28455,6 +28522,137 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/public/store": {
+      "get": {
+        "operationId": "public_store_catalog",
+        "summary": "The public web store",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "``open`` follows ``public_shop_open`` only; while closed ``products`` is empty and ``closed_message`` explains. Only active, public\nmerchandise flagged for the store is listed, in the same shape as the member catalogue (no viewer, people or recipients).",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/api/v1/public/store/orders": {
+      "post": {
+        "operationId": "public_store_checkout",
+        "summary": "Place an order without an account",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Idempotent on ``checkout_id``. ``payment_url`` is set when the club has an online payment provider and something is due.",
+        "tags": [
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCheckout"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/public/store/orders/{token}": {
+      "get": {
+        "operationId": "public_store_order",
+        "summary": "Look up an order by its token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceiptOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/api/v1/public/store/orders/{token}/pay": {
+      "post": {
+        "operationId": "public_store_order_pay",
+        "summary": "Start an online payment for an order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "409 ``no_provider`` (the club takes no online payments), ``already_paid`` (nothing is due), ``order_cancelled``.",
+        "tags": [
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayIn"
               }
             }
           },
@@ -37697,6 +37895,58 @@
         "title": "PreviewOut",
         "type": "object"
       },
+      "ReleaseNoteOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "body_html": {
+            "title": "Body Html",
+            "type": "string"
+          },
+          "published_at": {
+            "title": "Published At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "title",
+          "body_html",
+          "published_at"
+        ],
+        "title": "ReleaseNoteOut",
+        "type": "object"
+      },
+      "DismissIn": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "DismissIn",
+        "type": "object"
+      },
       "LevelOut": {
         "properties": {
           "id": {
@@ -43008,6 +43258,11 @@
             "title": "Is Public",
             "type": "boolean"
           },
+          "show_in_public_store": {
+            "default": false,
+            "title": "Show In Public Store",
+            "type": "boolean"
+          },
           "personalization_enabled": {
             "title": "Personalization Enabled",
             "type": "boolean"
@@ -43191,6 +43446,11 @@
           },
           "is_public": {
             "title": "Is Public",
+            "type": "boolean"
+          },
+          "show_in_public_store": {
+            "default": false,
+            "title": "Show In Public Store",
             "type": "boolean"
           },
           "personalization_enabled": {
@@ -43583,6 +43843,11 @@
             "title": "Is Public",
             "type": "boolean"
           },
+          "show_in_public_store": {
+            "default": false,
+            "title": "Show In Public Store",
+            "type": "boolean"
+          },
           "personalization_enabled": {
             "default": false,
             "title": "Personalization Enabled",
@@ -43837,6 +44102,17 @@
               }
             ],
             "title": "Is Public"
+          },
+          "show_in_public_store": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show In Public Store"
           },
           "personalization_enabled": {
             "anyOf": [
@@ -46516,6 +46792,16 @@
           },
           "closed_message": {
             "title": "Closed Message",
+            "type": "string"
+          },
+          "public_shop_open": {
+            "default": false,
+            "title": "Public Shop Open",
+            "type": "boolean"
+          },
+          "public_closed_message": {
+            "default": "",
+            "title": "Public Closed Message",
             "type": "string"
           },
           "pickup_instructions": {
@@ -50173,6 +50459,21 @@
             "title": "Is Friendly",
             "type": "boolean"
           },
+          "competition": {
+            "default": "",
+            "title": "Competition",
+            "type": "string"
+          },
+          "competition_label": {
+            "default": "",
+            "title": "Competition Label",
+            "type": "string"
+          },
+          "external_game_id": {
+            "default": "",
+            "title": "External Game Id",
+            "type": "string"
+          },
           "recurrence": {
             "anyOf": [
               {
@@ -50419,6 +50720,39 @@
               }
             ],
             "title": "Is Friendly"
+          },
+          "competition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competition"
+          },
+          "competition_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competition Label"
+          },
+          "external_game_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Game Id"
           },
           "cancelled": {
             "anyOf": [
@@ -55810,6 +56144,21 @@
             "title": "Is Friendly",
             "type": "boolean"
           },
+          "competition": {
+            "default": "",
+            "title": "Competition",
+            "type": "string"
+          },
+          "competition_label": {
+            "default": "",
+            "title": "Competition Label",
+            "type": "string"
+          },
+          "external_game_id": {
+            "default": "",
+            "title": "External Game Id",
+            "type": "string"
+          },
           "score_for": {
             "anyOf": [
               {
@@ -56098,6 +56447,21 @@
             "title": "Is Friendly",
             "type": "boolean"
           },
+          "competition": {
+            "default": "",
+            "title": "Competition",
+            "type": "string"
+          },
+          "competition_label": {
+            "default": "",
+            "title": "Competition Label",
+            "type": "string"
+          },
+          "external_game_id": {
+            "default": "",
+            "title": "External Game Id",
+            "type": "string"
+          },
           "score_for": {
             "anyOf": [
               {
@@ -56193,16 +56557,6 @@
           },
           "lineup": {
             "$ref": "#/components/schemas/LineupInfo"
-          },
-          "competition": {
-            "default": "",
-            "title": "Competition",
-            "type": "string"
-          },
-          "competition_label": {
-            "default": "",
-            "title": "Competition Label",
-            "type": "string"
           },
           "notes": {
             "default": "",
@@ -56702,6 +57056,23 @@
         "title": "WeekdayChoice",
         "type": "object"
       },
+      "FollowedTeamsOut": {
+        "properties": {
+          "team_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Team Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "team_ids"
+        ],
+        "title": "FollowedTeamsOut",
+        "type": "object"
+      },
       "EventFormOut": {
         "description": "The edit form's starting values: ``event`` for \"this occurrence\" / a one-off, ``series`` for the whole series.",
         "properties": {
@@ -56879,6 +57250,21 @@
             "default": false,
             "title": "Cancelled",
             "type": "boolean"
+          },
+          "competition": {
+            "default": "",
+            "title": "Competition",
+            "type": "string"
+          },
+          "competition_label": {
+            "default": "",
+            "title": "Competition Label",
+            "type": "string"
+          },
+          "external_game_id": {
+            "default": "",
+            "title": "External Game Id",
+            "type": "string"
           },
           "recurrence": {
             "anyOf": [
@@ -57208,23 +57594,6 @@
           "score"
         ],
         "title": "PeriodScore",
-        "type": "object"
-      },
-      "FollowedTeamsOut": {
-        "properties": {
-          "team_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Team Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "team_ids"
-        ],
-        "title": "FollowedTeamsOut",
         "type": "object"
       },
       "FollowStateOut": {
@@ -58919,6 +59288,20 @@
           "points_table": {
             "title": "Points Table",
             "type": "integer"
+          },
+          "points_rule": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points Rule"
           },
           "goals_for": {
             "title": "Goals For",
@@ -60779,6 +61162,321 @@
           "club"
         ],
         "title": "StatusOut",
+        "type": "object"
+      },
+      "StoreOut": {
+        "properties": {
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "closed_message": {
+            "title": "Closed Message",
+            "type": "string"
+          },
+          "payment_instructions": {
+            "title": "Payment Instructions",
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ShopProduct"
+            },
+            "title": "Products",
+            "type": "array"
+          }
+        },
+        "required": [
+          "open",
+          "closed_message",
+          "payment_instructions",
+          "products"
+        ],
+        "title": "StoreOut",
+        "type": "object"
+      },
+      "StoreOrderOut": {
+        "properties": {
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "payment_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Url"
+          }
+        },
+        "required": [
+          "order_id",
+          "number",
+          "total",
+          "token",
+          "payment_url"
+        ],
+        "title": "StoreOrderOut",
+        "type": "object"
+      },
+      "StoreCheckout": {
+        "properties": {
+          "checkout_id": {
+            "format": "uuid",
+            "title": "Checkout Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "title": "Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StoreLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "discount_code": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Discount Code",
+            "type": "string"
+          },
+          "return_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Return Url",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkout_id",
+          "name",
+          "email",
+          "lines"
+        ],
+        "title": "StoreCheckout",
+        "type": "object"
+      },
+      "StoreLine": {
+        "properties": {
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "quantity": {
+            "maximum": 999,
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "ordering_deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordering Deadline"
+          },
+          "estimated_delivery": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Delivery"
+          },
+          "personalization_name": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Personalization Name",
+            "type": "string"
+          },
+          "personalization_number": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Personalization Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "quantity",
+          "unit_price"
+        ],
+        "title": "StoreLine",
+        "type": "object"
+      },
+      "StoreLineOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "variant",
+          "quantity",
+          "amount"
+        ],
+        "title": "StoreLineOut",
+        "type": "object"
+      },
+      "StoreReceiptOut": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "payment_status": {
+            "title": "Payment Status",
+            "type": "string"
+          },
+          "fulfillment_status": {
+            "title": "Fulfillment Status",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StoreLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "payment_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Url"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "total",
+          "payment_status",
+          "fulfillment_status",
+          "lines",
+          "payment_url",
+          "created"
+        ],
+        "title": "StoreReceiptOut",
+        "type": "object"
+      },
+      "PayOut": {
+        "properties": {
+          "payment_url": {
+            "title": "Payment Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_url"
+        ],
+        "title": "PayOut",
+        "type": "object"
+      },
+      "PayIn": {
+        "properties": {
+          "return_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Return Url",
+            "type": "string"
+          }
+        },
+        "title": "PayIn",
         "type": "object"
       },
       "PersonRef": {
