@@ -166,6 +166,30 @@ if [[ ! -x /usr/local/bin/caddy ]] || ! rc_validate_caddyfile "$dl/host/Caddyfil
 fi
 rc_install_host_files "$dl/host" "$role"
 
+# ---------------------------------------------------------------- encryption key present and well-formed
+# Phone numbers are stored encrypted (rosterchief/encryption.py). A missing key stops Django from starting; a *wrong* key would leave
+# the data unreadable, which no check here can tell from a valid one, so this only refuses what is certainly broken, and before
+# anything is unpacked, checkpointed or migrated.
+if rc_has_backend "$role"; then
+    key_line=$(grep -E '^DJANGO_FIELD_ENCRYPTION_KEYS=' "$RC_CONFIG/app.env" 2> /dev/null | tail -n 1 || true)
+    key_value=${key_line#DJANGO_FIELD_ENCRYPTION_KEYS=}
+    key_value=${key_value//\"/}
+    key_value=${key_value//\'/}
+    if [[ -z $key_value ]]; then
+        echo "DJANGO_FIELD_ENCRYPTION_KEYS is not set in $RC_CONFIG/app.env. Nothing was changed." >&2
+        echo "Generate one with:  openssl rand -base64 32 | tr '+/' '-_'  and add it as DJANGO_FIELD_ENCRYPTION_KEYS=<key>." >&2
+        echo "Copy it to your password manager first: without it the encrypted phone numbers cannot be read (docs/deployment.md, 'Encryption of personal data')." >&2
+        exit 1
+    fi
+    IFS=, read -r -a field_keys <<< "$key_value"
+    for field_key in "${field_keys[@]}"; do
+        if [[ ! $field_key =~ ^[A-Za-z0-9_-]{43}=$ ]]; then
+            echo "DJANGO_FIELD_ENCRYPTION_KEYS in $RC_CONFIG/app.env holds a value that is not a Fernet key (44 characters of url-safe base64 ending in '='). Nothing was changed." >&2
+            exit 1
+        fi
+    done
+fi
+
 # ---------------------------------------------------------------- unpack and prepare
 revision_dir=$RC_APP/releases
 release=$(mktemp -d "$revision_dir/${tag}.XXXXXXXX")
