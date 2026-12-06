@@ -344,6 +344,8 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", cast=bool, default=False)
     SECURE_HSTS_SECONDS = config("DJANGO_HSTS_SECONDS", cast=int, default=31536000)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    # Both are deliberate (see above): the redirect is Caddy's job, and preload stays off.
+    SILENCED_SYSTEM_CHECKS = ["security.W008", "security.W021"]
 if not DEBUG:
     CSRF_TRUSTED_ORIGINS = [f"https://*.{ROSTERCHIEF_BASE_DOMAIN}"]
 
