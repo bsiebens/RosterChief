@@ -27,6 +27,8 @@ class ShopSettings(UUIDModel):
     credentials_encrypted = models.TextField(_("credentials"), blank=True)
     invoice_due_days = models.PositiveSmallIntegerField(_("invoice due days"), default=14)
     shop_open = models.BooleanField(_("shop open"), default=True, help_text=_("Closed: members cannot place orders (staff can still create orders for them; payments on existing orders keep working)."))
+    public_shop_open = models.BooleanField(_("public web store open"), default=False, help_text=_("Open: anyone can order from the public web store without an account. Independent of the members' shop switch."))
+    public_closed_message = models.TextField(_("public store closed message"), blank=True, help_text=_("Shown on the public web store while it is closed."))
     pickup_instructions = models.TextField(_("default pickup instructions"), blank=True, help_text=_("Used when an order is marked ready for pickup without instructions of its own."))
     order_number_pattern = models.CharField(_("order number pattern"), max_length=40, default="ORD-{YYYY}-{NNNNN}")
     invoice_number_pattern = models.CharField(_("invoice number pattern"), max_length=40, default="INV-{YYYY}-{NNNNN}")

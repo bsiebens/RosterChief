@@ -1,5 +1,8 @@
 export default {
 	en: {
+		"shop.product.f.public_store": "Show in public store",
+		"shop.product.f.public_store_help": "Also sold at /store to visitors without an account. Merchandise only.",
+		"shop.product.in_public_store": "Public store",
 		"shop.reg.team": "Team",
 		"shop.reg.no_team": "No team (registrants choose)",
 		"shop.reg.team_help": "Registrants for this option are placed in this team; staff can change it during review.",
@@ -348,6 +351,9 @@ export default {
 		"shop.vch.use_removed": "Use removed; the amount is back on the voucher."
 	},
 	nl: {
+		"shop.product.f.public_store": "Tonen in openbare winkel",
+		"shop.product.f.public_store_help": "Ook te koop op /store voor bezoekers zonder account. Alleen merchandise.",
+		"shop.product.in_public_store": "Openbare winkel",
 		"shop.reg.team": "Team",
 		"shop.reg.no_team": "Geen team (de inschrijver kiest)",
 		"shop.reg.team_help": "Wie zich voor deze optie inschrijft komt in dit team; beheerders kunnen het tijdens de controle aanpassen.",
@@ -696,6 +702,9 @@ export default {
 		"shop.vch.use_removed": "Gebruik verwijderd; het bedrag staat weer op de bon."
 	},
 	fr: {
+		"shop.product.f.public_store": "Afficher dans la boutique publique",
+		"shop.product.f.public_store_help": "Aussi en vente sur /store pour les visiteurs sans compte. Uniquement la marchandise.",
+		"shop.product.in_public_store": "Boutique publique",
 		"shop.reg.team": "Équipe",
 		"shop.reg.no_team": "Pas d’équipe (la personne choisit)",
 		"shop.reg.team_help": "Les inscrits à cette option sont placés dans cette équipe ; le staff peut la modifier pendant la vérification.",

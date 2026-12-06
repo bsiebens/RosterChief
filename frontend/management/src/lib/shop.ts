@@ -49,6 +49,8 @@ export type ProductItem = {
 	product_type: ProductType;
 	is_active: boolean;
 	is_public: boolean;
+	/** Merchandise only: also sold in the anonymous public store (/store). */
+	show_in_public_store?: boolean;
 	personalization_enabled: boolean;
 	inventory_managed: boolean;
 	variant_count: number;
@@ -73,6 +75,7 @@ export type ProductIn = {
 	product_type: ProductType;
 	is_active: boolean;
 	is_public: boolean;
+	show_in_public_store: boolean;
 	personalization_enabled: boolean;
 	inventory_managed: boolean;
 	ordering_windows: OrderingWindow[];
@@ -95,6 +98,7 @@ export const emptyProduct = (): ProductIn => ({
 	product_type: 'merchandise',
 	is_active: true,
 	is_public: true,
+	show_in_public_store: false,
 	personalization_enabled: false,
 	inventory_managed: false,
 	ordering_windows: [],
@@ -115,6 +119,7 @@ export const productInOf = (p: ProductDetail): ProductIn => ({
 	product_type: p.product_type,
 	is_active: p.is_active,
 	is_public: p.is_public,
+	show_in_public_store: p.show_in_public_store ?? false,
 	personalization_enabled: p.personalization_enabled,
 	inventory_managed: p.inventory_managed,
 	ordering_windows: (p.ordering_windows ?? []).map((window) => ({ ...window })),
@@ -129,7 +134,7 @@ export const productInOf = (p: ProductDetail): ProductIn => ({
 
 /** What goes to the API: the registration pricing only for membership products (anything else is sent cleared, so a type change drops it). */
 export const productPayload = (input: ProductIn) => {
-	const v = { ...input, vat_rate: input.vat_rate === '' ? '0' : input.vat_rate };
+	const v = { ...input, vat_rate: input.vat_rate === '' ? '0' : input.vat_rate, show_in_public_store: input.product_type === 'merchandise' && input.show_in_public_store };
 	if (v.product_type === 'membership') {
 		return {
 			...v,

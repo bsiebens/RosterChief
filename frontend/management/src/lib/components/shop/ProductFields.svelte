@@ -17,6 +17,7 @@
 	const flags = $derived([
 		{ k: 'is_active' as const, label: t('shop.product.f.is_active'), help: t('shop.product.f.is_active_help') },
 		{ k: 'is_public' as const, label: t('shop.product.f.is_public'), help: t('shop.product.f.is_public_help') },
+		...(v.product_type === 'merchandise' ? [{ k: 'show_in_public_store' as const, label: t('shop.product.f.public_store'), help: t('shop.product.f.public_store_help'), err: fields.show_in_public_store }] : []),
 		{ k: 'personalization_enabled' as const, label: t('shop.product.f.personalization'), help: t('shop.product.f.personalization_help') },
 		{ k: 'inventory_managed' as const, label: t('shop.product.f.inventory'), help: t('shop.product.f.inventory_help'), disabled: v.product_type !== 'merchandise', err: fields.inventory_managed }
 	]);
@@ -38,7 +39,7 @@
 		</div>
 		<div class="form-control w-full">
 			<label class="label" for="{uid}-type"><span class="label-text">{t('shop.product.f.type')}</span></label>
-			<select id="{uid}-type" class="select select-bordered w-full" bind:value={v.product_type} onchange={() => v.product_type !== 'merchandise' && (v.inventory_managed = false)}>
+			<select id="{uid}-type" class="select select-bordered w-full" bind:value={v.product_type} onchange={() => v.product_type !== 'merchandise' && ((v.inventory_managed = false), (v.show_in_public_store = false))}>
 				{#each PRODUCT_TYPES as p (p)}<option value={p}>{t(`shop.type.${p}`)}</option>{/each}
 			</select>
 		</div>

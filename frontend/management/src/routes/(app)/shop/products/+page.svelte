@@ -111,6 +111,7 @@
 												<div class="mt-0.5 flex flex-wrap items-center gap-2">
 													{#if !p.is_active}<span class="badge badge-sm badge-warning">{t('shop.inactive')}</span>{/if}
 													{#if !p.is_public}<span class="badge badge-sm">{t('shop.product.private')}</span>{/if}
+													{#if p.show_in_public_store}<span class="badge badge-sm badge-info">{t('shop.product.in_public_store')}</span>{/if}
 													{#if p.variant_count}<span class="text-xs text-muted">{t('shop.product.variants_n', { n: p.variant_count })}</span>{/if}
 												</div>
 											</div>

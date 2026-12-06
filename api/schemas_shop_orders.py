@@ -288,6 +288,9 @@ class NumberingPreviewOut(Schema):
 class SettingsOut(Schema):
     shop_open: bool
     closed_message: str
+    #: The anonymous public web store, independent of ``shop_open`` (members).
+    public_shop_open: bool = False
+    public_closed_message: str = ""
     pickup_instructions: str
     club_payment_instructions: str
     numbering: list[NumberingOut]
@@ -307,6 +310,8 @@ class SettingsOut(Schema):
 class SettingsIn(Schema):
     shop_open: bool | None = None
     closed_message: str | None = Field(None, max_length=2000)
+    public_shop_open: bool | None = None
+    public_closed_message: str | None = Field(None, max_length=2000)
     pickup_instructions: str | None = Field(None, max_length=2000)
     #: Per document type (``order``, ``invoice``, ``voucher``, ``batch``): a new pattern and/or the next sequence value.
     numbering: dict[str, NumberingIn] | None = None
