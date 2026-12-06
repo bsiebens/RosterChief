@@ -249,9 +249,21 @@ Restoring onto a server is described under "Rollback and recovery" in `deploy/RE
 ### Things to remember
 
 - **Pruning.** The archive job deletes files after 60 days (`ARCHIVE_KEEP_DAYS`). Before you switch the old production off, copy its last backups out of the archive, or set `ARCHIVE_KEEP_DAYS=0` on the backup server's cron line until you have.
-- **What is not in the backups:** `/etc/rosterchief/app.env` (the Django secret key, VAPID private key and mail keys), `caddy.env` and `deploy.env`. Keep a copy of `app.env` in your password manager, next to the age private key. Losing the private key means the backups can never be opened.
+- **What is not in the backups:** `/etc/rosterchief/app.env` (the Django secret key, VAPID private key and mail keys), `caddy.env` and `deploy.env`. Keep a copy of `app.env` in your password manager, next to the age private key. It also holds `DJANGO_FIELD_ENCRYPTION_KEYS`: a database restored without that key has unreadable phone numbers. Losing the private key means the backups can never be opened.
 - **The deploy's own checkpoint** (`/var/lib/rosterchief/checkpoints`, a plain `pg_dump` taken before each migration) stays on the host unencrypted and is not copied offsite. It is for rollback, not for backup. The nightly job covers offsite.
 - **Frontend hosts** need no backup.
+
+## Encryption of personal data
+
+**In transit.** Browsers reach Caddy over HTTPS (HSTS is sent for a year, subdomains included; with Cloudflare proxying use SSL/TLS **Full (strict)**). On a single host everything behind Caddy stays on the machine: PostgreSQL has no network listener (Unix socket only), Valkey is bound to 127.0.0.1, and the frontends and Django talk over loopback. On a **split** frontend/backend setup the hop between the two crosses your private network in plain HTTP: keep it inside a security group that allows only the frontend host, or put TLS on it before using the split setup for real member data. Mail to the provider uses TLS (`DJANGO_SMTP_TLS=True`, or Resend's HTTPS API).
+
+**At rest, the disk.** Create the EBS volume(s) **encrypted** (EC2 > Settings > "EBS encryption: always encrypt new EBS volumes" for the region makes this the default, then use a customer-managed KMS key if you want to control access). This covers the database, uploads, pictures and the on-host checkpoints. An unencrypted volume cannot be encrypted in place: snapshot it, copy the snapshot with encryption on, and make a volume from the copy. Backups leaving the host are already encrypted with age.
+
+**At rest, the columns.** Members' `phone` and `emergency_phone` are encrypted by the application (Fernet, `rosterchief/encryption.py`) with the key in `DJANGO_FIELD_ENCRYPTION_KEYS` in `app.env`, so a database dump or a backup does not reveal them. `bootstrap.sh` generates the key on a new host and adds one to an existing host that has none; the migration then encrypts existing numbers. Name, e-mail and date of birth are **not** column-encrypted: the app searches and filters on them in SQL (member search, the age checks in chat moderation), so they rely on the encrypted disk.
+
+**Rotating the key.** Put a new key in front (`new,old`), restart, run `manage.py rotate_field_encryption`, then remove the old key. Never delete the only key: the numbers are gone without it.
+
+**Passwords** are hashed by Django's default PBKDF2-SHA256 (salted, 1.5 million iterations in Django 6.1); the plaintext is never stored. A hash is upgraded to the current iteration count at the user's next login.
 
 ## Secret scanning (gitleaks)
 

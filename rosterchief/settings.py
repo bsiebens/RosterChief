@@ -35,6 +35,14 @@ SECRET_KEY = config("DJANGO_SECRET_KEY", cast=str)
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config("DJANGO_DEBUG", cast=bool, default=False)
 
+# Fernet keys (comma-separated, newest first) for the encrypted personal-data columns, see rosterchief/encryption.py. Generate one with
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Required in production. Development falls back to a fixed, public key: fine for fake data, never for real people.
+_DEV_FIELD_ENCRYPTION_KEY = "ZGV2ZWxvcG1lbnQtb25seS1rZXktbm90LXNlY3JldCE="  # gitleaks:allow
+FIELD_ENCRYPTION_KEYS = config("DJANGO_FIELD_ENCRYPTION_KEYS", cast=Csv(), default=_DEV_FIELD_ENCRYPTION_KEY if DEBUG else "")
+if not FIELD_ENCRYPTION_KEYS:
+    raise ImproperlyConfigured("DJANGO_FIELD_ENCRYPTION_KEYS is not set (required when DJANGO_DEBUG is off).")
+
 ALLOWED_HOSTS = [".localhost"] if DEBUG else config("DJANGO_ALLOWED_HOSTS", cast=Csv())
 if config("DJANGO_TRUST_PROXY_SSL_HEADER", cast=bool, default=False):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -329,6 +337,13 @@ SESSION_COOKIE_DOMAIN = None if DEBUG else f".{ROSTERCHIEF_BASE_DOMAIN}"
 CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+if not DEBUG:
+    # Caddy redirects http to https and the frontend servers call Django over plain loopback, so Django's own redirect is opt-in
+    # (a proxy that does not forward X-Forwarded-Proto would loop). HSTS tells browsers never to try http again.
+    # Preload is deliberately off: it is a one-way door that covers every subdomain.
+    SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", cast=bool, default=False)
+    SECURE_HSTS_SECONDS = config("DJANGO_HSTS_SECONDS", cast=int, default=31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 if not DEBUG:
     CSRF_TRUSTED_ORIGINS = [f"https://*.{ROSTERCHIEF_BASE_DOMAIN}"]
 

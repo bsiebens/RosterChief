@@ -267,8 +267,14 @@ chmod 0644 "$RC_CONFIG/site.env"
 
 if rc_has_backend "$role" && [[ ! -f $RC_CONFIG/app.env ]]; then
     secret_key=$(openssl rand -hex 48)
-    sed -e "s/@BASE_DOMAIN@/$domain/g" -e "s/@SECRET_KEY@/$secret_key/g" \
+    field_key=$(openssl rand -base64 32 | tr '+/' '-_')  # a Fernet key: 32 random bytes, url-safe base64
+    sed -e "s/@BASE_DOMAIN@/$domain/g" -e "s/@SECRET_KEY@/$secret_key/g" -e "s/@FIELD_KEY@/$field_key/g" \
         "$source_dir/app.env.example" | install -m 0600 /dev/stdin "$RC_CONFIG/app.env"
+fi
+# A host set up before phone numbers were encrypted has no key yet: add one (never replaces an existing key, which would orphan the data).
+if rc_has_backend "$role" && ! grep -q '^DJANGO_FIELD_ENCRYPTION_KEYS=.\+' "$RC_CONFIG/app.env"; then
+    rc_set_kv "$RC_CONFIG/app.env" DJANGO_FIELD_ENCRYPTION_KEYS "$(openssl rand -base64 32 | tr '+/' '-_')"
+    echo "NOTICE: generated DJANGO_FIELD_ENCRYPTION_KEYS in $RC_CONFIG/app.env. Copy it somewhere safe: without it the encrypted phone numbers cannot be read." >&2
 fi
 
 if rc_has_frontend "$role"; then
