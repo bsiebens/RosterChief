@@ -4,9 +4,18 @@ import type { Me } from '#lib/types.ts';
 import type { LayoutServerLoad } from './$types';
 
 const SECURITY = '/account/security';
-const OPEN_WHILE_ENROLLING = [SECURITY, '/account/password'];
+// These guards look at the ROUTE, not the URL. Reading `url.pathname` makes SvelteKit re-run this layout (and, through `await parent()`,
+// every page under it) whenever the query string changes too, so each `?tab=` or filter click refetched the whole page. `route.id` only
+// changes when the page itself does. All the guarded screens are fixed routes, so nothing is lost; a dynamic id never mattered here.
+const HOME = '/(app)';
+const NO_ACCESS = '/(app)/no-access';
+const APP_PICKER = '/(app)/app';
+const PASSWORD = '/(app)/account/password';
+const SECURITY_ROUTE = '/(app)/account/security';
+const PARENT_PORTAL = '/(app)/member';
+const OPEN_WHILE_ENROLLING = [SECURITY_ROUTE, PASSWORD];
 /** On the bare domain (club picker) only the picker and the account screens exist. */
-const PLATFORM_PATHS = ['/', '/account/password', '/account/security'];
+const PLATFORM_ROUTES = [HOME, PASSWORD, SECURITY_ROUTE];
 
 /**
  * (app) contract, on top of the root's `auth`, `lang`, `mode`, `branding`:
@@ -15,16 +24,19 @@ const PLATFORM_PATHS = ['/', '/account/password', '/account/security'];
  * `me` is typed non-null for the feature pages. It is only really null on the picker, /no-access and the account
  * screens while MFA enrolment is pending; the guards above keep every other page away from that state.
  */
-export const load: LayoutServerLoad = async ({ locals, url, fetch }) => {
+export const load: LayoutServerLoad = async ({ locals, route, url, fetch }) => {
 	const a = locals.auth;
+	const routeId = route.id ?? '';
+	// `url` is only read here, where the answer is a redirect: the layout never carries on to depend on it.
 	if (a.status === 'anonymous') redirect(303, `/login${url.pathname !== '/' ? `?next=${encodeURIComponent(url.pathname + url.search)}` : ''}`);
 	if (a.status === 'mfa_pending') redirect(303, '/login/mfa');
-	if (a.status === 'no_access' && url.pathname !== '/no-access') redirect(303, '/no-access');
-	if (a.status === 'mfa_enrollment_required' && !OPEN_WHILE_ENROLLING.includes(url.pathname)) redirect(303, `${SECURITY}?required=1`);
-	if (a.status === 'authenticated' && url.pathname === '/no-access') redirect(303, '/');
-	if (locals.mode === 'platform' && !PLATFORM_PATHS.includes(url.pathname)) redirect(303, '/');
-	const parentRoute = url.pathname === '/member' || url.pathname.startsWith('/member/');
-	if (locals.mode === 'club' && a.status === 'authenticated' && !a.me && !parentRoute && url.pathname !== '/app' && !OPEN_WHILE_ENROLLING.includes(url.pathname)) redirect(303, '/member');
+	if (a.status === 'no_access' && routeId !== NO_ACCESS) redirect(303, '/no-access');
+	if (a.status === 'mfa_enrollment_required' && !OPEN_WHILE_ENROLLING.includes(routeId)) redirect(303, `${SECURITY}?required=1`);
+	if (a.status === 'authenticated' && routeId === NO_ACCESS) redirect(303, '/');
+	if (locals.mode === 'platform' && !PLATFORM_ROUTES.includes(routeId)) redirect(303, '/');
+	// '/(app)/member/' with the slash: '/(app)/members' (the staff list) must not count as the parent portal.
+	const parentRoute = routeId === PARENT_PORTAL || routeId.startsWith(`${PARENT_PORTAL}/`);
+	if (locals.mode === 'club' && a.status === 'authenticated' && !a.me && !parentRoute && routeId !== APP_PICKER && !OPEN_WHILE_ENROLLING.includes(routeId)) redirect(303, '/member');
 
 	// Staff who open the member app: /me only says the club has a shop, not whether it is open to members right now.
 	let shopOpen: boolean | null = null;

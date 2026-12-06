@@ -6,6 +6,7 @@
 	import { ArrowRightLeft, Bell, ChartColumn, ChevronRight, HandHeart, IdCard, Ticket, ClipboardList, FileText, KeyRound, Shirt, UserRound, UsersRound, Wallet, Whistle, ReceiptText } from '@lucide/svelte';
 	import AccountMenu from '#lib/components/AccountMenu.svelte';
 	import ClubCrest from '#lib/components/ClubCrest.svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import ThemeSwitch from '#lib/components/portal/ThemeSwitch.svelte';
 	import { rememberApp } from '#lib/landing.ts';
 	import { t } from '#lib/i18n.svelte.ts';
@@ -31,12 +32,17 @@
 		coach: boolean;
 	} = $props();
 
-	// "Switch club" is only offered to someone who belongs to more than one club.
-	let manyClubs = $state(false);
+	// "Switch club" is only offered to someone who belongs to more than one club, and opens a picker right here (not another page).
+	type Club = { slug: string; name: string; host: string; logo_url?: string | null };
+	let otherClubs = $state<Club[]>([]);
+	let switching = $state(false);
+	const manyClubs = $derived(otherClubs.length > 0);
 	onMount(async () => {
-		const result = await api<unknown[]>('GET', '/my-clubs');
-		manyClubs = !!(result.ok && result.data && result.data.length > 1);
+		const result = await api<Club[]>('GET', '/my-clubs');
+		// The club they are in is left out: the picker lists where they can go.
+		if (result.ok && result.data && result.data.length > 1) otherClubs = result.data.filter((club) => club.host.split(':')[0] !== location.hostname);
 	});
+	const clubUrl = (club: Club) => `${location.protocol}//${club.host}${location.port ? ':' + location.port : ''}/`;
 
 	const children = $derived(people.slice(1).map((person) => person.first_name || person.name));
 	const todo = $derived([
@@ -58,7 +64,7 @@
 		{ key: 'notifications', href: '/member/notifications?view=settings', icon: Bell, label: 'portal.notifications' },
 		{ key: 'calendar-sync', href: '/member/calendar-sync', icon: CalendarDays, label: 'portal.sync_calendar' },
 		{ key: 'security', href: '/account/security', icon: KeyRound, label: 'shell.menu.security' },
-		...(manyClubs ? [{ key: 'clubs', href: '/member/profile?view=clubs', icon: ArrowRightLeft, label: 'portal.switch_club' }] : [])
+		...(manyClubs ? [{ key: 'clubs', href: '', icon: ArrowRightLeft, label: 'portal.switch_club' }] : [])
 	]);
 </script>
 
@@ -107,11 +113,22 @@
 		<h2 class="font-display text-lg font-extrabold tracking-[.02em] text-ink uppercase">{t('portal.me_settings')}</h2>
 		<div class="card divide-y divide-rule overflow-hidden">
 			{#each settings as row (row.key)}
-				<a class="flex min-h-14 items-center gap-3 px-4" href={row.href}><span class="grid size-10 shrink-0 place-items-center rounded-box bg-subhead text-ink"><row.icon size={18} aria-hidden="true" /></span><b class="min-w-0 flex-1 text-ink">{t(row.label)}</b><ChevronRight size={16} class="shrink-0 text-muted" aria-hidden="true" /></a>
-				
+				{#if row.key === 'clubs'}
+					<button type="button" class="flex min-h-14 w-full items-center gap-3 px-4 text-left" aria-haspopup="dialog" onclick={() => (switching = true)}><span class="grid size-10 shrink-0 place-items-center rounded-box bg-subhead text-ink"><row.icon size={18} aria-hidden="true" /></span><b class="min-w-0 flex-1 text-ink">{t(row.label)}</b><ChevronRight size={16} class="shrink-0 text-muted" aria-hidden="true" /></button>
+				{:else}
+					<a class="flex min-h-14 items-center gap-3 px-4" href={row.href}><span class="grid size-10 shrink-0 place-items-center rounded-box bg-subhead text-ink"><row.icon size={18} aria-hidden="true" /></span><b class="min-w-0 flex-1 text-ink">{t(row.label)}</b><ChevronRight size={16} class="shrink-0 text-muted" aria-hidden="true" /></a>
+				{/if}
 			{/each}
 			<div class="p-4"><ThemeSwitch /></div>
 		</div>
 	</section>
 
 </div>
+
+<Modal bind:open={switching} title={t('portal.switch_club')} closable>
+	<div class="-mx-2 divide-y divide-rule">
+		{#each otherClubs as club (club.slug)}
+			<a class="flex min-h-14 items-center gap-3 px-2 py-2" href={clubUrl(club)} data-sveltekit-reload><ClubCrest name={club.name} logoUrl={club.logo_url} size={36} /><span class="min-w-0 flex-1 font-semibold text-ink">{club.name}</span><ChevronRight size={16} class="shrink-0 text-muted" aria-hidden="true" /></a>
+		{/each}
+	</div>
+</Modal>
