@@ -12,8 +12,11 @@ import { requirementActions } from '#lib/requirements-server.ts';
 import type { Checklist } from '#lib/requirements.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, fetch, parent }) => {
-	const { me } = (await parent()) as { me?: ShellMe & { features?: string[] } };
+export const load: PageServerLoad = async ({ params, fetch, locals }) => {
+	// `me` comes from `locals`, not `await parent()`: awaiting the parent makes this load re-run whenever the (app) layout does, and that
+	// layout reads `url.pathname`, which SvelteKit treats as "the URL changed" for a `?tab=` switch too. That re-ran every call below
+	// (ten requests, a second or more) on each tab click, "back to overview" included.
+	const me = (locals.auth.status === 'authenticated' ? locals.auth.me : undefined) as (ShellMe & { features?: string[] }) | undefined;
 	const res = await api<MemberDetail>('GET', `/members/${params.id}`, { f: fetch });
 	if (!res.ok) error(res.status === 404 ? 404 : res.status || 500);
 	const member = res.data!;
