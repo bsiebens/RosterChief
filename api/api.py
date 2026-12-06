@@ -46,6 +46,7 @@ from .routers import public_stats as public_stats_router
 from .routers import public_tournaments as public_tournaments_router
 from .routers import referees as referees_router
 from .routers import registrations as registrations_router
+from .routers import release_notes as release_notes_router
 from .routers import requirements as requirements_router
 from .routers import roles as roles_router
 from .routers import shop_catalog as shop_catalog_router
@@ -92,6 +93,7 @@ api.add_router("/portal/me", portal_calendar_router.router, tags=["club app"])
 api.add_router("/members", members_router.router, tags=["members"])
 api.add_router("/memberships", memberships_router.router, tags=["memberships"])
 api.add_router("/club", club_settings_router.router, tags=["club settings"])
+api.add_router("/release-notes", release_notes_router.router, tags=["release notes"])
 api.add_router("/officiating", officiating_levels_router.router, tags=["officiating levels"])
 api.add_router("/referee-management", referees_router.router, tags=["referee management"])
 api.add_router("/requirements", requirements_router.router, tags=["requirements"])

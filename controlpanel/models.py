@@ -167,3 +167,34 @@ class ClubProvisioning(UUIDModel):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.status})"
+
+
+class ReleaseNote(UUIDModel):
+    """Release notes written in the control panel (Markdown) and shown once to every club admin and staff member, in a
+    pop-up in the management app. A draft has no ``published_at``; publishing sets it and starts the pop-ups."""
+
+    version = models.CharField(_("version"), max_length=40, help_text=_("Free text, normally the platform version, e.g. 1.1.0."))
+    title = models.CharField(_("title"), max_length=200)
+    body = models.TextField(_("body"), help_text=_("Markdown."))
+    published_at = models.DateTimeField(_("published at"), null=True, blank=True, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name=_("created by"), null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        verbose_name = _("release note")
+        verbose_name_plural = _("release notes")
+        ordering = ["-published_at", "-created"]
+
+    def __str__(self) -> str:
+        return f"{self.version} {self.title}"
+
+
+class ReleaseNoteDismissal(UUIDModel):
+    """A user closed a release note's pop-up: it never opens for them again (one row per user and note, across all clubs)."""
+
+    note = models.ForeignKey(ReleaseNote, verbose_name=_("release note"), on_delete=models.CASCADE, related_name="dismissals")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name=_("user"), on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        verbose_name = _("release note dismissal")
+        verbose_name_plural = _("release note dismissals")
+        constraints = [models.UniqueConstraint(fields=["note", "user"], name="uniq_release_note_dismissal")]

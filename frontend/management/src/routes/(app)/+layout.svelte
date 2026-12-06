@@ -10,6 +10,7 @@
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import AccountMenu from '#lib/components/AccountMenu.svelte';
 	import ReauthDialog from '#lib/components/ReauthDialog.svelte';
+	import ReleaseNotesDialog from '#lib/components/ReleaseNotesDialog.svelte';
 	import ClubCrest from '#lib/components/ClubCrest.svelte';
 	import NotificationBell from '#lib/components/NotificationBell.svelte';
 	import LangSwitcher from '#lib/components/LangSwitcher.svelte';
@@ -173,3 +174,5 @@
 </div>
 
 <ReauthDialog />
+<!-- Admins and staff only (the /me payload is what lets someone into the management app); parent-only accounts have none. -->
+{#if club && data.me}<ReleaseNotesDialog />{/if}
