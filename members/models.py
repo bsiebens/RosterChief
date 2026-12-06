@@ -10,9 +10,9 @@ from django.db.models.fields.files import ImageFieldFile
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from phonenumber_field.modelfields import PhoneNumberField
 
 from rosterchief.base import UUIDModel
+from rosterchief.encryption import EncryptedPhoneNumberField
 from rosterchief.storage import get_private_storage
 
 
@@ -96,8 +96,8 @@ class Member(UUIDModel):
     last_name = models.CharField(_("last_name"), max_length=75)
     email = models.EmailField(_("email"), blank=True, help_text=_("Contact address. Also used as the login email when access is granted."))
 
-    phone = PhoneNumberField(_("phone number"), null=True, blank=True)
-    emergency_phone = PhoneNumberField(_("emergency phone number"), null=True, blank=True)
+    phone = EncryptedPhoneNumberField(_("phone number"), null=True, blank=True)
+    emergency_phone = EncryptedPhoneNumberField(_("emergency phone number"), null=True, blank=True)
 
     player_photo = MemberPhotoField(_("player picture"), upload_to=member_photo_path, storage=get_private_storage, blank=True)
     profile_photo = MemberPhotoField(_("profile picture"), upload_to=member_photo_path, storage=get_private_storage, blank=True)
