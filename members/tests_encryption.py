@@ -1,13 +1,13 @@
 from cryptography.fernet import Fernet
 from django.core.management import call_command
 from django.db import connection
-from django_tenants.utils import schema_context
 from django.test import override_settings
+from django_tenants.utils import schema_context
 from phonenumber_field.phonenumber import PhoneNumber
 
 from members.models import Member
-from rosterchief import encryption
 from members.tests_services import ServiceTestBase
+from rosterchief import encryption
 
 
 class EncryptedPhoneTests(ServiceTestBase):
