@@ -2,14 +2,17 @@
 	import { enhance } from '$app/forms';
 	import { FileDown, FilePlus, ReceiptText } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
+	import InvoiceNumberEdit from '#lib/components/InvoiceNumberEdit.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import InvoiceOutcomeNote from '#lib/components/shop/InvoiceOutcomeNote.svelte';
 	import InvoiceRecreate from '#lib/components/shop/InvoiceRecreate.svelte';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
+	import SendInvoice from '#lib/components/SendInvoice.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { invoicePdfHref, type InvoiceOutcome, type OrderDetail } from '#lib/shop-orders.ts';
 
 	/** The invoice card of an order: the invoice (number, PDF) or a button to create it. Posts to the page's `createInvoice` action. */
-	let { order, canInvoice, form }: { order: OrderDetail; canInvoice: boolean; form: Record<string, unknown> | null | undefined } = $props();
+	let { order, canInvoice, numberEditable, held, form }: { order: OrderDetail; canInvoice: boolean; numberEditable: boolean; held: boolean; form: Record<string, unknown> | null | undefined } = $props();
 	let open = $state(false);
 	let busy = $state(false);
 	let dueDate = $state('');
@@ -23,7 +26,7 @@
 	{#if failure && !open}<Alert kind="error">{failure}</Alert>{/if}
 	{#if order.invoice}
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<span class="font-mono text-sm font-semibold">{order.invoice.number}</span>
+			<span class="flex items-center gap-1 font-mono text-sm font-semibold">{order.invoice.number}{#if numberEditable}<InvoiceNumberEdit number={order.invoice.number} id={order.invoice.id} />{/if}{#if held}<NotSentBadge />{/if}</span>
 			<div class="flex flex-wrap items-center gap-2">
 				<a class="btn btn-outline btn-sm gap-2" href={invoicePdfHref(order.invoice.id)} download="{order.invoice.number}.pdf" target="_blank" rel="noopener"><FileDown size={14} /> {t('shop.invc.pdf')}</a>
 				{#if canInvoice}<InvoiceRecreate invoiceId={order.invoice.id} onoutcome={(o) => (recreated = o)} />{/if}
@@ -31,6 +34,10 @@
 			</div>
 		</div>
 		{#if recreated}<InvoiceOutcomeNote outcome={recreated} />{/if}
+		{#if held && order.fulfillment_status !== 'cancelled'}
+			<p class="text-xs text-muted">{t('invsend.hint')}</p>
+			<div class="self-start"><SendInvoice number={order.invoice.number} id={order.invoice.id} size="sm" /></div>
+		{/if}
 	{:else if !canInvoice}
 		<p class="text-sm text-muted">{t('shop.orders.invoice_none')}</p>
 	{:else if order.fulfillment_status === 'cancelled'}

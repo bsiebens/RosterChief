@@ -23,6 +23,8 @@ export type RegistrationItem = {
 	installment_offsets: number[];
 	next_installment: Installment | null;
 	legacy_invoice_only: boolean;
+	/** The invoice is confirmed but not sent yet: the family cannot see it. */
+	invoice_held: boolean;
 };
 export type PaymentStatus = 'unpaid' | 'partial' | 'paid' | 'overdue';
 export type RegistrationList = { count: number; awaiting_count: number; results: RegistrationItem[] };
@@ -115,6 +117,10 @@ export type RegistrationDetail = RegistrationItem & {
 	early_bird: { deadline: string; discount: string; amount_due: string; balance: string } | null;
 	installments: Installment[];
 	legacy_invoice_history: LegacyInvoice | null;
+	/** The club manages its invoices externally and this invoice has a number: it can be changed. */
+	number_editable: boolean;
+	/** The club manages its invoices externally: confirming does not send the invoice. */
+	invoices_external: boolean;
 };
 /** What PATCH /registrations/{id} takes: a number overrides a line's price, `null` goes back to the computed one. */
 export type ReviewIn = { lines: { id: string; price: number | null; excluded: boolean; /** Players only: where they are placed when the invoice is confirmed (null: no team). */ requested_team_id?: string | null }[]; manual_discount_amount: number; manual_discount_note: string };

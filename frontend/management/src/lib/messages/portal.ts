@@ -66,7 +66,7 @@ export default {
 		'portal.roster': 'Roster', 'portal.staff': 'Staff', 'portal.no_staff': 'No staff assigned.', 'portal.team_management': 'Manage team',
 		'portal.no_events': 'No upcoming events.', 'portal.no_teams': 'No teams to show.', 'portal.no_forms': 'No forms to fill in.',
 		'portal.no_payments': 'No membership payments to show.', 'portal.no_news': 'No news yet.',
-		'portal.fee': '{paid} paid · {balance} due', 'portal.invoice': 'Invoice {number}',
+		'portal.fee': '{paid} paid · {balance} due', 'portal.fee_follows': 'Invoice follows', 'portal.invoice': 'Invoice {number}',
 		'portal.installment_next': 'Next instalment {amount} due {date}', 'portal.installment_late': 'Overdue instalment {amount} due {date}'
 	},
 	nl: {
@@ -136,7 +136,7 @@ export default {
 		'portal.roster': 'Spelerslijst', 'portal.staff': 'Staf', 'portal.no_staff': 'Geen staf toegewezen.', 'portal.team_management': 'Ploeg beheren',
 		'portal.no_events': 'Geen komende activiteiten.', 'portal.no_teams': 'Geen ploegen om te tonen.', 'portal.no_forms': 'Geen formulieren om in te vullen.',
 		'portal.no_payments': 'Geen lidgeldbetalingen om te tonen.', 'portal.no_news': 'Nog geen nieuws.',
-		'portal.fee': '{paid} betaald · {balance} openstaand', 'portal.invoice': 'Factuur {number}',
+		'portal.fee': '{paid} betaald · {balance} openstaand', 'portal.fee_follows': 'Factuur volgt', 'portal.invoice': 'Factuur {number}',
 		'portal.installment_next': 'Volgende schijf van {amount} op {date}', 'portal.installment_late': 'Achterstallige schijf van {amount} sinds {date}'
 	},
 	fr: {
@@ -206,7 +206,7 @@ export default {
 		'portal.roster': 'Effectif', 'portal.staff': 'Encadrement', 'portal.no_staff': 'Aucun encadrant assigné.', 'portal.team_management': 'Gérer l’équipe',
 		'portal.no_events': 'Aucune activité à venir.', 'portal.no_teams': 'Aucune équipe à afficher.', 'portal.no_forms': 'Aucun formulaire à remplir.',
 		'portal.no_payments': 'Aucune cotisation à afficher.', 'portal.no_news': 'Aucune actualité pour le moment.',
-		'portal.fee': '{paid} payé · {balance} à régler', 'portal.invoice': 'Facture {number}',
+		'portal.fee': '{paid} payé · {balance} à régler', 'portal.fee_follows': 'Facture à suivre', 'portal.invoice': 'Facture {number}',
 		'portal.installment_next': 'Prochain versement de {amount} le {date}', 'portal.installment_late': 'Versement de {amount} en retard depuis le {date}'
 	}
 };

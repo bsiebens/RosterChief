@@ -191,9 +191,10 @@ export type MembershipRow = {
 	season: string;
 	status: string;
 	fee_status: string;
-	fee: string;
+	/** `fee` and `balance` are null while the invoice is not sent yet. */
+	fee: string | null;
 	paid: string;
-	balance: string;
+	balance: string | null;
 	invoice_id: string | null;
 	invoice_number: string | null;
 	requirements: RequirementItem[];

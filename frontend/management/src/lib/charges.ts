@@ -24,6 +24,8 @@ export type ChargeItem = {
 	issued_at: string | null;
 	created: string;
 	reminders_sent: number;
+	/** Issued but not sent yet: the member cannot see it. */
+	held: boolean;
 };
 export type ChargeSummary = { drafts: number; open: number; overdue: number; paid: number; cancelled: number; open_amount: string; overdue_amount: string };
 export type ChargeList = { count: number; results: ChargeItem[]; summary: ChargeSummary };
@@ -43,6 +45,10 @@ export type ChargeDetail = ChargeItem & {
 	can_remind: boolean;
 	can_record_payment: boolean;
 	recipient_email: string;
+	/** The club manages its invoices externally and this one has a number: it can be changed. */
+	number_editable: boolean;
+	/** The club manages its invoices externally: "send" only issues the invoice, releasing it sends it. */
+	invoices_external: boolean;
 };
 export type ChargeSettings = { reminders_enabled: boolean; after_days: number; repeat_days: number; max_reminders: number; invoice_due_days: number; default_payment_instructions?: string };
 

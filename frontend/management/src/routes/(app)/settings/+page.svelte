@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { enhance } from '$app/forms';
-	import { Contrast, Building2, CalendarDays, Check, ExternalLink, Eye, FileText, Image as ImageIcon, Mail, MapPin, Palette, Save, Wallet, X } from '@lucide/svelte';
+	import { Contrast, Building2, CalendarDays, Check, ExternalLink, Eye, FileText, Image as ImageIcon, Mail, MapPin, Palette, ReceiptText, Save, Wallet, X } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import ColorField from '#lib/components/ColorField.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -223,6 +223,15 @@
 					</div>
 				{/snippet}
 				{@render card(t('settings.card.payment'), Wallet, paymentBody)}
+
+				{#snippet invoicingBody()}
+					<label class="flex items-start gap-3">
+						<input type="checkbox" class="toggle mt-0.5" name="invoices_external" checked={s.invoices_external} />
+						<span class="grid gap-0.5"><span class="text-sm font-semibold text-ink">{t('settings.f.invoices_external')}</span><span class="text-xs text-muted">{t('settings.f.invoices_external_help')}</span></span>
+					</label>
+					{#if fe('invoices_external')}<span class="block text-xs text-error">{fe('invoices_external')}</span>{/if}
+				{/snippet}
+				{@render card(t('settings.card.invoicing'), ReceiptText, invoicingBody)}
 			</div>
 
 			<div class="grid gap-5">

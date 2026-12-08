@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { FileDown, ReceiptText } from '@lucide/svelte';
+	import InvoiceNumberEdit from '#lib/components/InvoiceNumberEdit.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { invoicePdfHref, type LegacyInvoice } from '#lib/registrations.ts';
 	import { money } from '#lib/shop.ts';
 
-	let { invoice, invoiceNumber, downloadId }: { invoice: LegacyInvoice; invoiceNumber: string | null; downloadId: string | null } = $props();
+	let { invoice, invoiceNumber, numberEditable, downloadId }: { invoice: LegacyInvoice; invoiceNumber: string | null; numberEditable: boolean; downloadId: string | null } = $props();
 </script>
 
 <section class="card card-body gap-3">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><ReceiptText size={16} aria-hidden="true" /> {t('legacy_invoice.title')}</h2>
 		<div class="flex items-center gap-3">
-			{#if invoiceNumber}<span class="font-mono text-xs text-muted">{invoiceNumber}</span>{/if}
+			{#if invoiceNumber}<span class="flex items-center gap-1 font-mono text-xs text-muted">{invoiceNumber}{#if numberEditable}<InvoiceNumberEdit number={invoiceNumber} />{/if}</span>{/if}
 			{#if downloadId}<a class="btn btn-outline btn-sm" href={invoicePdfHref(downloadId)}><FileDown size={14} aria-hidden="true" /> {t('fin.act.pdf')}</a>{/if}
 		</div>
 	</div>

@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { badPayload, chargesOn, failed, parsePayload, type ChargeDetail, type ChargeIn } from '#lib/charges.ts';
+import { changeInvoiceNumber, releaseInvoice } from '#lib/invoice-number.ts';
 import { api } from '#lib/management-api.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -14,6 +15,8 @@ export const load: PageServerLoad = async ({ params, url, fetch, parent }) => {
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
 export const actions: Actions = {
+	release: async ({ request, params, fetch }) => releaseInvoice(await request.formData(), `/finance/charges/${params.id}/release`, fetch),
+	changeNumber: async ({ request, params, fetch }) => changeInvoiceNumber(await request.formData(), `/finance/charges/${params.id}/number`, fetch),
 	save: async ({ request, params, fetch }) => {
 		const body = parsePayload<ChargeIn>(await request.formData());
 		if (!body) return badPayload('save');

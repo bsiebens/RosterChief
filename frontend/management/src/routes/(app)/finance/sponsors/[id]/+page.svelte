@@ -57,7 +57,7 @@
 	const total = $derived(rows.reduce((n, r) => n + (Number(r.amount) || 0), 0));
 	const complete = $derived(!!contactName.trim() && contactEmail.includes('@') && rows.length > 0 && rows.every((r) => r.due_date && Number(r.amount) > 0));
 	const failure = $derived(form && 'op' in form && form.op === 'save' ? String(form.message || t('common.error.generic')) : '');
-	const sendFailure = $derived(form && 'op' in form && form.op === 'send' ? String(form.message || t('common.error.generic')) : '');
+	const sendFailure = $derived(form && 'op' in form && form.op === 'send' ? ('code' in form && form.code === 'not_sent' ? t('invsend.err.not_sent') : String(form.message || t('common.error.generic'))) : '');
 	const errors = $derived<Record<string, string>>(form && 'fields' in form ? ((form.fields as Record<string, string>) ?? {}) : {});
 	const add = () => (rows = [...rows, { key: ++seq, due_date: '', amount: '', locked: false }]);
 	const generate = () => {

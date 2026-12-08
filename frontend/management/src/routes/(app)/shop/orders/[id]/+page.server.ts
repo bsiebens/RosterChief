@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { changeInvoiceNumber, releaseInvoice } from '#lib/invoice-number.ts';
 import { api, type ApiCall } from '#lib/management-api.ts';
 import { failed, shopInvoicesOn, shopOrdersOn, type AvailableVoucher, type InvoiceItem, type OrderDetail, type Payment } from '#lib/shop-orders.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -10,7 +11,9 @@ export const load: PageServerLoad = async ({ params, url, fetch, parent }) => {
 	if (!res.ok) error(res.status >= 400 && res.status < 600 ? res.status : 500, res.message);
 	// The vouchers the purchaser (or their family) can still use, for the voucher picker while something is due.
 	const vouchers = res.data!.can_apply_voucher ? await api<AvailableVoucher[]>('GET', `/shop/orders/${params.id}/vouchers`, { f: fetch }) : null;
-	return { vouchers: vouchers?.ok ? (vouchers.data ?? []) : [], order: res.data!, created: url.searchParams.get('created') === '1', canInvoice: shopInvoicesOn(me) };
+	// The order only names its invoice; whether it is held and whether the number can be changed come with the invoice itself.
+	const invoice = res.data!.invoice && shopInvoicesOn(me) ? await api<InvoiceItem>('GET', `/shop/invoices/${res.data!.invoice.id}`, { f: fetch }) : null;
+	return { numberEditable: !!invoice?.data?.number_editable, invoiceHeld: !!invoice?.data?.held, vouchers: vouchers?.ok ? (vouchers.data ?? []) : [], order: res.data!, created: url.searchParams.get('created') === '1', canInvoice: shopInvoicesOn(me) };
 };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -18,6 +21,14 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const pick = (f: FormData, keys: string[]) => Object.fromEntries(keys.filter((k) => f.has(k)).map((k) => [k, str(f, k)]));
 
 export const actions: Actions = {
+	release: async ({ request, fetch }) => {
+		const form = await request.formData();
+		return releaseInvoice(form, `/shop/invoices/${encodeURIComponent(String(form.get('id') ?? ''))}/release`, fetch);
+	},
+	changeNumber: async ({ request, fetch }) => {
+		const form = await request.formData();
+		return changeInvoiceNumber(form, `/shop/invoices/${encodeURIComponent(String(form.get('id') ?? ''))}/number`, fetch);
+	},
 	ready: async ({ request, params, fetch }) => {
 		const f = await request.formData();
 		const res = await api<OrderDetail>('POST', `/shop/orders/${params.id}/ready`, { body: { pickup_instructions: str(f, 'pickup_instructions') }, f: fetch });

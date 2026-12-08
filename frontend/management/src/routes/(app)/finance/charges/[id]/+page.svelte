@@ -7,9 +7,12 @@
 	import Alert from '#lib/components/Alert.svelte';
 	import ChargeForm, { lineTotal, newLine, type LineDraft } from '#lib/components/finance/ChargeForm.svelte';
 	import ChargePayments from '#lib/components/finance/ChargePayments.svelte';
+	import InvoiceNumberEdit from '#lib/components/InvoiceNumberEdit.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { chargePdfHref, dateTime, day, money, statusBadge } from '#lib/charges.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
+	import SendInvoice from '#lib/components/SendInvoice.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 
@@ -70,7 +73,8 @@
 	usePageHeader(() => ({ title: data.charge.number ?? t('chg.d.draft_title'), context: data.charge.member.name, badge, actions }));
 </script>
 
-{#snippet badge()}<span class="badge badge-sm {statusBadge(c.status)}">{t(`chg.status.${c.status}`)}</span>{/snippet}
+<!-- A held invoice has status "sent" in the API: show only "Not sent" then. -->
+{#snippet badge()}{#if !(c.held && c.status === 'sent')}<span class="badge badge-sm {statusBadge(c.status)}">{t(`chg.status.${c.status}`)}</span>{/if}{#if c.held && c.status !== 'cancelled'}<NotSentBadge />{/if}{/snippet}
 
 {#snippet actions()}
 	<a class="btn btn-outline gap-2" href="/finance/invoices"><ArrowLeft size={16} /> {t('chg.d.back')}</a>
@@ -79,8 +83,9 @@
 <svelte:head><title>{pageTitle(c.number ?? t('chg.d.draft_title'))}</title></svelte:head>
 
 <div class="grid gap-5">
-	{#if data.created && done === ''}<Alert kind="success">{t('chg.new.created')}</Alert>{/if}
-	{#if done === 'send'}<Alert kind="success">{t('chg.d.done.sent')}</Alert>{/if}
+	{#if data.created && done === ''}<Alert kind="success">{t(c.invoices_external ? 'chg.new.created_external' : 'chg.new.created')}</Alert>{/if}
+	{#if done === 'send'}<Alert kind="success">{t(c.invoices_external ? 'chg.d.done.issued' : 'chg.d.done.sent')}</Alert>{/if}
+	{#if done === 'release'}<Alert kind="success">{t('invsend.done')}</Alert>{/if}
 	{#if done === 'remind'}<Alert kind="success">{t('chg.d.done.reminded')}</Alert>{/if}
 	{#if done === 'cancel'}<Alert kind="success">{t('chg.d.done.cancelled')}</Alert>{/if}
 	{#if done === 'save'}<Alert kind="success">{t('chg.d.done.saved')}</Alert>{/if}
@@ -120,7 +125,7 @@
 						<p class="text-xs text-muted">{dueDate ? t('chg.new.summary_due', { date: day(dueDate) }) : t('chg.new.summary_due_default')}. {t('chg.form.no_vat')}</p>
 						<div class="grid gap-2">
 							<button class="btn btn-primary w-full gap-2" type="submit" disabled={busy}><Save size={16} /> {t('chg.form.save')}</button>
-							<button class="btn btn-outline w-full gap-2" type="button" disabled={!complete} onclick={() => (sendOpen = true)}><Send size={16} /> {t('chg.d.send')}</button>
+							<button class="btn btn-outline w-full gap-2" type="button" disabled={!complete} onclick={() => (sendOpen = true)}><Send size={16} /> {t(c.invoices_external ? 'chg.d.issue' : 'chg.d.send')}</button>
 							<button class="btn btn-outline btn-error w-full gap-2" type="button" onclick={() => (deleteOpen = true)}><Trash2 size={16} /> {t('chg.d.delete')}</button>
 						</div>
 					</section>
@@ -133,8 +138,9 @@
 				<section class="card card-body card-hl gap-4">
 					<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><ListOrdered size={16} aria-hidden="true" /> {t('chg.d.lines')}</h2>
 					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+						{#if c.number_editable && c.number}<div class="sm:col-span-3"><dt class="text-muted">{t('invnum.label')}</dt><dd class="flex items-center gap-1 font-mono text-ink">{c.number} <InvoiceNumberEdit number={c.number} /></dd></div>{/if}
 						<div><dt class="text-muted">{t('chg.col.member')}</dt><dd class="font-semibold text-ink">{c.member.name}</dd></div>
-						<div><dt class="text-muted">{t('chg.d.issued')}</dt><dd class="font-mono text-ink">{day(c.issued_at)}</dd></div>
+						<div><dt class="text-muted">{t(c.invoices_external || c.held ? 'chg.d.created_on' : 'chg.d.issued')}</dt><dd class="font-mono text-ink">{day(c.issued_at)}</dd></div>
 						<div><dt class="text-muted">{t('chg.d.due')}</dt><dd class="font-mono text-ink {c.status === 'overdue' ? 'font-semibold text-danger' : ''}">{day(c.due_date)}</dd></div>
 					</dl>
 					<div class="overflow-x-auto">
@@ -151,7 +157,7 @@
 					{#if c.invoice_text}<div><h3 class="text-xs font-semibold tracking-wide text-muted uppercase">{t('chg.d.invoice_text')}</h3><p class="mt-1 text-sm whitespace-pre-line">{c.invoice_text}</p></div>{/if}
 					{#if c.payment_instructions || c.default_payment_instructions}<div><h3 class="text-xs font-semibold tracking-wide text-muted uppercase">{t('chg.d.payment_instructions')}</h3><p class="mt-1 text-sm whitespace-pre-line">{c.payment_instructions || c.default_payment_instructions}</p></div>{/if}
 					{#if c.notes}<div><h3 class="text-xs font-semibold tracking-wide text-muted uppercase">{t('chg.d.notes')}</h3><p class="mt-1 text-sm whitespace-pre-line">{c.notes}</p></div>{/if}
-					<p class="text-xs text-muted">{t('chg.d.fixed')}</p>
+					<p class="text-xs text-muted">{t(c.number_editable ? 'chg.d.fixed_external' : 'chg.d.fixed')}</p>
 				</section>
 				{#if c.status !== 'cancelled'}<ChargePayments charge={c} {form} />{/if}
 			</div>
@@ -164,25 +170,29 @@
 					</dl>
 					<div class="flex items-baseline justify-between border-t border-rule pt-2"><span class="font-display text-xs font-bold tracking-[.08em] text-muted uppercase">{t('chg.pay.due')}</span><span class="font-display text-2xl font-extrabold {Number(c.amount_due) > 0 && c.status !== 'cancelled' ? 'text-warn-text' : 'text-ink'}">{c.status === 'cancelled' ? '—' : money(c.amount_due)}</span></div>
 					{#if c.status === 'paid'}<p class="text-xs font-semibold text-ok-text">{t('chg.status.paid')}</p>{/if}
+					{#if c.held && c.number && c.status !== 'cancelled'}
+						<p class="text-xs text-muted">{t('invsend.hint')}</p>
+						<SendInvoice number={c.number} block />
+					{/if}
 					<ActionList>
 						{#if c.number && c.status !== 'cancelled'}<ActionRow icon={Download} href={chargePdfHref(c.id)} download="{c.number}.pdf">{t('chg.d.pdf')}</ActionRow>{/if}
 						{#if c.can_remind}<ActionRow icon={BellRing} onclick={() => (remindOpen = true)}>{t('chg.d.remind')}</ActionRow>{/if}
 						{#if c.status !== 'cancelled' && c.status !== 'paid'}<ActionRow icon={XCircle} danger disabled={!c.can_cancel} title={c.can_cancel ? '' : t('chg.d.cancel_blocked')} onclick={() => (cancelOpen = true)}>{t('chg.d.cancel')}</ActionRow>{/if}
 					</ActionList>
-					{#if c.status !== 'cancelled'}<p class="text-xs text-muted">{reminderLine}</p>{/if}
+					{#if c.status !== 'cancelled' && !c.held}<p class="text-xs text-muted">{reminderLine}</p>{/if}
 				</section>
 			</aside>
 		</div>
 	{/if}
 </div>
 
-<Modal bind:open={sendOpen} title={t('chg.d.send_title')}>
+<Modal bind:open={sendOpen} title={t(c.invoices_external ? 'chg.d.issue_title' : 'chg.d.send_title')}>
 	<form method="POST" action="?/send" class="grid gap-3" use:enhance={run(() => (sendOpen = false))}>
-		<p>{t('chg.d.send_body', { name: c.member.name, total: money(c.total) })}</p>
-		<p class="text-sm text-muted">{c.recipient_email ? t('chg.d.send_email', { email: c.recipient_email }) : t('chg.d.send_no_email')}</p>
+		<p>{t(c.invoices_external ? 'chg.d.issue_body' : 'chg.d.send_body', { name: c.member.name, total: money(c.total) })}</p>
+		{#if !c.invoices_external}<p class="text-sm text-muted">{c.recipient_email ? t('chg.d.send_email', { email: c.recipient_email }) : t('chg.d.send_no_email')}</p>{/if}
 		<div class="modal-action mt-2 flex justify-end gap-2">
 			<button class="btn btn-outline" type="button" onclick={() => (sendOpen = false)}>{t('common.cancel')}</button>
-			<button class="btn btn-primary gap-2" type="submit" disabled={busy}><Send size={16} /> {t('chg.d.send')}</button>
+			<button class="btn btn-primary gap-2" type="submit" disabled={busy}><Send size={16} /> {t(c.invoices_external ? 'chg.d.issue' : 'chg.d.send')}</button>
 		</div>
 	</form>
 </Modal>
