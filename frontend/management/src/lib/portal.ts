@@ -35,6 +35,9 @@ export type PortalEvent = PortalEventDisplay & {
 	blocked_detail?: { reason: 'requirements' | 'excluded' | 'not_in_audience'; requirements: string[] } | null;
 };
 
+/** An event someone is on the staff for (coach, manager, ...) and has no answer of their own to give. */
+export type CoachingDuty = PortalEventDisplay & { member_id: string; role: string; going_count?: number | null; invited_count?: number | null };
+
 export type OfficiatingOpportunity = PortalEventDisplay & {
 	member_id: string;
 	role: 'referee' | 'official';
@@ -59,6 +62,7 @@ export type ParentHome = {
 	people: (Person & { first_name: string; photo_url: string | null })[];
 	events: PortalEvent[];
 	officiating: OfficiatingOpportunity[];
+	coaching?: CoachingDuty[];
 	news: PortalArticle[];
 	/** Tasks of the family's coming events that still need someone and that this person has not taken. */
 	tasks?: OpenTask[];
@@ -145,7 +149,7 @@ export type GameSheet = {
 };
 
 /** One event of the member calendar with what the family answered to it and any request to referee or officiate. */
-export type CalendarEntry = { event: PortalEventDisplay; attendance: PortalEvent[]; officiating: OfficiatingOpportunity[] };
+export type CalendarEntry = { event: PortalEventDisplay; attendance: PortalEvent[]; officiating: OfficiatingOpportunity[]; coaching: CoachingDuty[] };
 
 /** A game the person follows (directly or through a team), for the cards on top of Home. */
 export type FollowedGame = PortalEventDisplay & { status: 'live' | 'scheduled' | 'final'; teams: string; via: string[] };

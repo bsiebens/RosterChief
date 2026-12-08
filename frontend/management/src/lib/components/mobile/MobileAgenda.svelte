@@ -47,11 +47,12 @@
 			if (found) found.who.push(who);
 			else byKey.set(rowKey, { ...base, id: rowKey, who: [who] });
 		};
-		for (const { event, attendance, officiating } of entries) {
+		for (const { event, attendance, officiating, coaching } of entries) {
 			if (!past && key(new Date(event.start)) < todayKey) continue;
 			const meet = event.gathering ? t('portal.meet_time', { time: formatTime(event.gathering) }) : '';
 			const base = { start: event.start, title: event.title, kind: event.kind, official: false, line: [meet, event.location].filter(Boolean).join(' · '), going: undefined as number | null | undefined, eventId: event.event_id, cancelled: event.cancelled, score: event.cancelled ? '' : scoreLine(event.score_for, event.score_against, event.is_home) };
 			for (const row of attendance) add(event.event_id, { ...base, going: row.going_count }, { name: firstName(row.member_id), pill: statusPill(row.status) });
+			for (const duty of coaching) add(event.event_id, { ...base, going: duty.going_count }, { name: firstName(duty.member_id), pill: { cls: statusPill('duty').cls, text: duty.role } });
 			for (const offer of officiating) add(`${event.event_id}-official`, { ...base, official: true, title: `${event.title} · ${t(`portal.crew_${offer.role}`)}` }, { name: firstName(offer.member_id), pill: statusPill(offer.status === 'invited' ? 'no_response' : 'duty') });
 		}
 		return [...byKey.values()].filter((row) => kind === 'all' || (kind === 'crew' ? row.official : row.kind === kind)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
