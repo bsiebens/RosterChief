@@ -12,7 +12,7 @@ from registration.models import RegistrationBatch, RegistrationDetails
 def downloadable_invoices(viewer: Member):
     """The confirmed, invoiced, not cancelled registrations ``viewer`` may download the invoice of."""
     covered = RegistrationDetails.objects.filter(batch=OuterRef("pk"), member__family_memberships__family__memberships__member=viewer, member__family_memberships__family__memberships__role__in=FamilyMembership.GUARDIAN_ROLES)
-    return RegistrationBatch.objects.filter(confirmed_at__isnull=False, cancelled_at__isnull=True, invoice_number__isnull=False).filter(Q(contact=viewer) | Exists(covered))
+    return RegistrationBatch.objects.filter(confirmed_at__isnull=False, cancelled_at__isnull=True, invoice_number__isnull=False, invoice_held=False).filter(Q(contact=viewer) | Exists(covered))
 
 
 def can_download(viewer: Member, batch: RegistrationBatch) -> bool:

@@ -42,6 +42,8 @@ class RegistrationItem(Schema):
     contact: PersonRef | None = None
     season_name: str
     submitted_at: datetime.datetime
+    #: The invoice is confirmed but not sent yet: the family cannot see it.
+    invoice_held: bool = False
     people_count: int
     total: Decimal
     invoice_number: str | None = None
@@ -134,6 +136,10 @@ class OrderDiscountOut(Schema):
 
 
 class RegistrationDetail(RegistrationItem):
+    #: The club manages its invoices externally and this invoice has a number: it can be changed.
+    number_editable: bool = False
+    #: The club manages its invoices externally: confirming does not send the invoice, ``release-invoice`` does.
+    invoices_external: bool = False
     season_id: uuid.UUID
     lines: list[LineOut]
     #: The separate per-registration discount lines (positive amounts), and their sum.

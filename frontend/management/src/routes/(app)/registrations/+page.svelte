@@ -7,6 +7,7 @@
 	import Pager from '#lib/components/Pager.svelte';
 	import { formatDay } from '#lib/events/types.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { registrationHref, statusBadge } from '#lib/registrations.ts';
 	import { money } from '#lib/shop.ts';
@@ -64,6 +65,7 @@
 									<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 										<a class="link font-semibold" href={registrationHref(r.id)}>{r.contact?.name ?? t('reg.no_contact')}</a>
 										<span class="badge badge-sm {statusBadge(r.status)}">{t(`reg.status.${r.status}`)}</span>
+										{#if r.invoice_held && r.status === 'confirmed'}<NotSentBadge />{/if}
 									</div>
 									{#if r.contact?.email}<p class="text-xs text-muted">{r.contact.email}</p>{/if}
 								</td>

@@ -159,6 +159,10 @@ export type InvoiceItem = {
 	amount_due: string;
 	payment_status: PaymentStatus;
 	is_overdue: boolean;
+	/** The club manages its invoices externally: the number can be changed. */
+	number_editable: boolean;
+	/** Not sent yet: the member cannot see it. */
+	held: boolean;
 };
 
 export type ProviderInfo = { key: string; label: string; credential_fields: string[]; supports_refunds: boolean };

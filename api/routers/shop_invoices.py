@@ -13,7 +13,8 @@ from ninja.errors import HttpError
 from api.auth import AUTHENTICATORS
 from api.routers.shop_common import access, gate
 from api.routers.shop_orders import num, ref
-from api.schemas_shop_orders import InvoiceCreateIn, InvoiceDetailOut, InvoiceItemOut, InvoiceListOut
+from api.schemas_shop_orders import InvoiceCreateIn, InvoiceDetailOut, InvoiceItemOut, InvoiceListOut, InvoiceNumberIn, InvoiceReleaseIn
+from club import invoice_numbers
 from shop.models import Invoice, Order
 from shop.services import invoices as svc
 from shop.services import payments
@@ -29,10 +30,10 @@ def _item(inv: Invoice) -> dict:
     o = inv.order
     paid = payments.amount_paid(o)
     due = max(Decimal("0"), o.total - paid)
-    overdue = bool(inv.due_date and inv.due_date < timezone.localdate() and due > 0 and o.fulfillment_status != Order.FulfillmentStatus.CANCELLED)
+    overdue = bool(not inv.held and inv.due_date and inv.due_date < timezone.localdate() and due > 0 and o.fulfillment_status != Order.FulfillmentStatus.CANCELLED)
     return {
         "id": inv.pk, "number": inv.number, "order": num(o), "purchaser": ref(o.purchaser), "issued_at": inv.issued_at, "due_date": inv.due_date, "total": o.total,
-        "amount_paid": paid, "amount_due": due, "payment_status": o.payment_status, "is_overdue": overdue,
+        "amount_paid": paid, "amount_due": due, "payment_status": o.payment_status, "is_overdue": overdue, "number_editable": invoice_numbers.externally_managed(), "held": inv.held and o.fulfillment_status != Order.FulfillmentStatus.CANCELLED,
     }  # fmt: skip
 
 
@@ -103,6 +104,22 @@ def recreate_pdf(request, invoice_id: uuid.UUID):
     except svc.PDFUnavailable:
         return HttpResponse('{"detail": "PDF rendering is not available.", "code": "pdf_unavailable"}', status=503, content_type="application/json")
     return _item(inv)
+
+
+@router.put("/invoices/{invoice_id}/number", response=InvoiceItemOut, summary="Change an invoice number", operation_id="update_shop_invoice_number")
+def update_number(request, invoice_id: uuid.UUID, payload: InvoiceNumberIn):
+    """Only for clubs that manage their invoices externally (409 ``numbering_not_external`` otherwise); 422 on ``number`` when blank or taken."""
+    _gate(request)
+    invoice_numbers.change_invoice_number(request.user, _get(invoice_id), payload.number)
+    return _item(_get(invoice_id))
+
+
+@router.post("/invoices/{invoice_id}/release", response=InvoiceItemOut, summary="Send a held invoice", operation_id="release_shop_invoice")
+def release(request, invoice_id: uuid.UUID, payload: InvoiceReleaseIn):
+    """409 ``automatic_number`` (repeat with ``confirm_automatic``), ``already_sent`` or ``order_cancelled``."""
+    _gate(request)
+    invoice_numbers.release_invoice(request.user, _get(invoice_id), confirm_automatic=payload.confirm_automatic)
+    return _item(_get(invoice_id))
 
 
 @router.post("/orders/{order_id}/invoice", response={201: InvoiceItemOut}, summary="Issue the invoice for an order", operation_id="create_shop_invoice")

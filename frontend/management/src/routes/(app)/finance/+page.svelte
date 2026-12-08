@@ -7,6 +7,7 @@
 	import Pager from '#lib/components/Pager.svelte';
 	import { formatDay } from '#lib/events/types.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import PaymentDialog from '#lib/components/finance/PaymentDialog.svelte';
 	import { day, statusBadge } from '#lib/invoices.ts';
@@ -118,7 +119,7 @@
 								<td class="text-right font-mono text-sm">{money(r.amount_due)}</td>
 								<td class="text-right font-mono text-sm">{money(r.amount_paid)}</td>
 								<td class="text-right font-mono text-sm font-semibold">{money(r.balance)}</td>
-								<td>{#if r.legacy_invoice_only}<span class="badge badge-sm badge-outline">{t('legacy_invoice.read_only')}</span>{:else if r.payment_status}<span class="badge badge-sm {paymentBadge(r.payment_status)}">{t(`fin.status.${r.payment_status}`)}</span>{/if}</td>
+								<td>{#if r.legacy_invoice_only}<span class="badge badge-sm badge-outline">{t('legacy_invoice.read_only')}</span>{:else if r.payment_status}<span class="badge badge-sm {paymentBadge(r.payment_status)}">{t(`fin.status.${r.payment_status}`)}</span>{/if}{#if r.invoice_held && r.status !== 'cancelled'} <NotSentBadge />{/if}</td>
 								<td class="text-right whitespace-nowrap"><div class="flex items-center justify-end gap-1"><a class="btn btn-outline btn-xs gap-1" href={financeHref(r.id)} aria-label={t('fin.open_named', { name })}><Banknote size={13} /> {t('fin.pay_person')}</a></div></td>
 							</tr>
 						{/each}
@@ -149,7 +150,7 @@
 									<td class="text-right font-mono text-sm">{money(o.total)}</td>
 									<td class="text-right font-mono text-sm">{money(o.amount_paid)}</td>
 									<td class="text-right font-mono text-sm font-semibold">{money(o.amount_due)}</td>
-									<td><span class="badge badge-sm {statusBadge(o.status)}">{t(`inv.status.${o.status}`)}</span></td>
+									<td><div class="flex flex-wrap gap-1"><span class="badge badge-sm {statusBadge(o.status)}">{t(`inv.status.${o.status}`)}</span>{#if o.held}<NotSentBadge />{/if}</div></td>
 								</tr>
 							{/each}
 						</tbody>

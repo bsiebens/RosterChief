@@ -159,8 +159,14 @@ def _orders(buyer):
     ).order_by("-created", "-id")
 
 
-def _receipt(order) -> dict:
+def _invoice(order):
+    """The order's invoice as far as the buyer is concerned: none while it is held."""
     invoice = getattr(order, "invoice", None)
+    return None if invoice is None or invoice.held else invoice
+
+
+def _receipt(order) -> dict:
+    invoice = _invoice(order)
     return {
         "id": order.pk, "number": order.number, "created": order.created, "fulfillment_status": orders.member_status(order), "payment_status": order.payment_status,
         "pickup_instructions": order.pickup_instructions, "invoice_number": invoice.number if invoice else None, "total": order.total, "due": payments.amount_due(order),
@@ -200,7 +206,7 @@ def checkout(request, payload: Checkout):
 @router.get("/orders/{order_id}/invoice.pdf", operation_id="portal_shop_invoice")
 def invoice_pdf(request, order_id: uuid.UUID):
     order = _orders(_buyer(request)).filter(pk=order_id).first()
-    invoice = getattr(order, "invoice", None)
+    invoice = _invoice(order) if order is not None else None
     if invoice is None:
         raise HttpError(404, "Not found.")
     try:

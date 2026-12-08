@@ -43,6 +43,8 @@ export type ClubDetail = ClubRow & {
 	/** "#rrggbb", or "" when the club uses the theme default. */
 	primary_color: string;
 	secondary_color: string;
+	/** The club's own outgoing invoices are numbered elsewhere, so their numbers stay editable. */
+	invoices_external: boolean;
 	domains: string[];
 	admins: ClubAdmin[];
 };

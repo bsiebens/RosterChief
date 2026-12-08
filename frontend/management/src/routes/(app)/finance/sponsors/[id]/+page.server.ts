@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import type { ChargeDetail } from '#lib/charges.ts';
 import { api } from '#lib/management-api.ts';
 import { badPayload, failed, parsePayload } from '#lib/shop.ts';
 import type { SponsorAgreement, SponsorAgreementIn, SponsorRow } from '#lib/sponsor-billing.ts';
@@ -35,6 +36,10 @@ export const actions: Actions = {
 	send: async ({ request, params, fetch }) => {
 		const id = String((await request.formData()).get('installment_id') ?? '');
 		const res = await api<SponsorAgreement>('POST', `${endpoint}/${params.id}/installments/${encodeURIComponent(id)}/invoice`, { f: fetch });
-		return res.ok ? { done: 'send' } : failed('send', res);
+		if (!res.ok) return failed('send', res);
+		// Clubs that manage invoices externally: the invoice is only issued. The agreement does not say so, the charge does (when this user may read it).
+		const orderId = res.data?.installments.find((i) => i.id === id)?.order_id;
+		const charge = orderId ? await api<ChargeDetail>('GET', `/finance/charges/${orderId}`, { f: fetch }) : null;
+		return { done: charge?.data?.held ? 'held' : 'send' };
 	}
 };

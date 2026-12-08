@@ -186,7 +186,7 @@
 				<a class="link text-lg font-semibold" href="/members/{order.purchaser.id}">{order.purchaser.name}</a>
 			</section>
 
-			<OrderInvoiceCard {order} canInvoice={data.canInvoice} {form} />
+			<OrderInvoiceCard {order} canInvoice={data.canInvoice} numberEditable={data.numberEditable} held={data.invoiceHeld} {form} />
 
 			<section class="card card-body card-hl gap-3">
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><NotebookPen size={16} class="shrink-0" aria-hidden="true" /> {t('shop.orders.card.notes')}</h2>

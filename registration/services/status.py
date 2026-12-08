@@ -22,8 +22,8 @@ def get_batch(token: str) -> RegistrationBatch | None:
 
 
 def _fee(batch: RegistrationBatch, membership: ClubMembership) -> dict | None:
-    """Money details, only once the invoice is confirmed (before that the price is still under review)."""
-    if not batch.confirmed_at:
+    """Money details, only once the invoice is confirmed and sent (before that the price is still under review)."""
+    if not batch.confirmed_at or batch.invoice_held:
         return None
     fees.sync_fee_status(membership)
     discount = membership.early_payment_discount
@@ -60,7 +60,7 @@ def _checklist_row(i: onboarding.ChecklistItem) -> dict:
 def invoice_summary(batch: RegistrationBatch) -> dict | None:
     """The fee summary of a confirmed registration: person lines (own price), separate multi-registration discount lines, credit lines, the manual
     discount and the total (see ``notifications.invoice_lines`` for the same structure on the invoice)."""
-    if not batch.confirmed_at:
+    if not batch.confirmed_at or batch.invoice_held:
         return None
     if history := batch.legacy_invoice_history:
         return {
@@ -84,14 +84,15 @@ def invoice_summary(batch: RegistrationBatch) -> dict | None:
 
 
 def status_data(batch: RegistrationBatch) -> dict:
-    schedule, member_schedules = installments.batch_schedule(batch)
+    held = batch.invoice_held
+    schedule, member_schedules = ([], {}) if held else installments.batch_schedule(batch)
     people = []
     for d in batch.details.select_related("member", "membership", "requested_team", "requested_position"):
         items = onboarding.checklist_for(d.membership)
         people.append(
             {
                 "member_id": d.member_id, "name": str(d.member), "entry_kind": d.entry_kind, "description": d.description, "requested_team": d.requested_team.name if d.requested_team else None,
-                "membership_status": d.membership.status, "is_credit": d.is_credit, "credit": (-d.price if d.is_credit else Decimal("0.00")) if batch.confirmed_at else None, "fee": _fee(batch, d.membership),
+                "membership_status": d.membership.status, "is_credit": d.is_credit, "credit": (-d.price if d.is_credit else Decimal("0.00")) if batch.confirmed_at and not held else None, "fee": _fee(batch, d.membership),
                 "checklist": [_checklist_row(i) for i in items], "next_installment": installments.next_unpaid(member_schedules.get(d.membership_id, [])),
             }
         )  # fmt: skip
@@ -99,12 +100,12 @@ def status_data(batch: RegistrationBatch) -> dict:
         "status": batch.status,
         "season_name": batch.season.name,
         "submitted_at": batch.submitted_at,
-        "invoice_number": batch.invoice_number,
-        "invoice_due_date": batch.invoice_due_date,
-        "installment_offsets": batch.installment_offsets,
+        "invoice_number": None if held else batch.invoice_number,
+        "invoice_due_date": None if held else batch.invoice_due_date,
+        "installment_offsets": [] if held else batch.installment_offsets,
         "installments": schedule,
         "invoice": invoice_summary(batch),
-        "early_bird": payments.early_bird(batch),
+        "early_bird": None if held else payments.early_bird(batch),
         "people": people,
     }
 

@@ -14829,6 +14829,110 @@
         ]
       }
     },
+    "/api/v1/shop/invoices/{invoice_id}/number": {
+      "put": {
+        "operationId": "update_shop_invoice_number",
+        "summary": "Change an invoice number",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceItemOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Only for clubs that manage their invoices externally (409 ``numbering_not_external`` otherwise); 422 on ``number`` when blank or taken.",
+        "tags": [
+          "shop"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceNumberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shop/invoices/{invoice_id}/release": {
+      "post": {
+        "operationId": "release_shop_invoice",
+        "summary": "Send a held invoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceItemOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "409 ``automatic_number`` (repeat with ``confirm_automatic``), ``already_sent`` or ``order_cancelled``.",
+        "tags": [
+          "shop"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceReleaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/shop/orders/{order_id}/invoice": {
       "post": {
         "operationId": "create_shop_invoice",
@@ -28888,6 +28992,110 @@
         ]
       }
     },
+    "/api/v1/registrations/{batch_id}/invoice-number": {
+      "put": {
+        "operationId": "update_registration_invoice_number",
+        "summary": "Change the invoice number (admin)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": "Only for clubs that manage their invoices externally (409 ``numbering_not_external`` otherwise); 422 on ``number`` when blank or taken.",
+        "tags": [
+          "registrations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceNumberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/registrations/{batch_id}/release-invoice": {
+      "post": {
+        "operationId": "release_registration_invoice",
+        "summary": "Send a held invoice (admin)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": "409 ``automatic_number`` (repeat with ``confirm_automatic``), ``already_sent`` or ``cancelled``.",
+        "tags": [
+          "registrations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceReleaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/registrations/{batch_id}/cancel": {
       "post": {
         "operationId": "cancel_registration",
@@ -29869,6 +30077,110 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/charges/{charge_id}/number": {
+      "put": {
+        "operationId": "update_charge_number",
+        "summary": "Change the invoice number",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "charge_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Charge Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeDetailOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Only for clubs that manage their invoices externally (409 ``numbering_not_external`` otherwise); 422 on ``number`` when blank or taken.",
+        "tags": [
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceNumberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/finance/charges/{charge_id}/release": {
+      "post": {
+        "operationId": "release_charge",
+        "summary": "Send a held invoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "charge_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Charge Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeDetailOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "409 ``automatic_number`` (repeat with ``confirm_automatic``), ``already_sent`` or ``order_cancelled``.",
+        "tags": [
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceReleaseIn"
               }
             }
           },
@@ -37655,6 +37967,10 @@
           "secondary_text_color": {
             "title": "Secondary Text Color",
             "type": "string"
+          },
+          "invoices_external": {
+            "title": "Invoices External",
+            "type": "boolean"
           }
         },
         "required": [
@@ -37671,7 +37987,8 @@
           "primary_color",
           "secondary_color",
           "primary_text_color",
-          "secondary_text_color"
+          "secondary_text_color",
+          "invoices_external"
         ],
         "title": "ClubSettingsOut",
         "type": "object"
@@ -37832,6 +38149,17 @@
               }
             ],
             "title": "Secondary Text Color"
+          },
+          "invoices_external": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoices External"
           }
         },
         "title": "ClubSettingsPatch",
@@ -46968,6 +47296,16 @@
           "is_overdue": {
             "title": "Is Overdue",
             "type": "boolean"
+          },
+          "number_editable": {
+            "default": false,
+            "title": "Number Editable",
+            "type": "boolean"
+          },
+          "held": {
+            "default": false,
+            "title": "Held",
+            "type": "boolean"
           }
         },
         "required": [
@@ -47077,6 +47415,16 @@
             "title": "Is Overdue",
             "type": "boolean"
           },
+          "number_editable": {
+            "default": false,
+            "title": "Number Editable",
+            "type": "boolean"
+          },
+          "held": {
+            "default": false,
+            "title": "Held",
+            "type": "boolean"
+          },
           "billing_snapshot": {
             "anyOf": [
               {
@@ -47167,6 +47515,30 @@
           "line_total"
         ],
         "title": "InvoiceLineOut",
+        "type": "object"
+      },
+      "InvoiceNumberIn": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "InvoiceNumberIn",
+        "type": "object"
+      },
+      "InvoiceReleaseIn": {
+        "properties": {
+          "confirm_automatic": {
+            "default": false,
+            "title": "Confirm Automatic",
+            "type": "boolean"
+          }
+        },
+        "title": "InvoiceReleaseIn",
         "type": "object"
       },
       "InvoiceCreateIn": {
@@ -61533,6 +61905,11 @@
             "title": "Submitted At",
             "type": "string"
           },
+          "invoice_held": {
+            "default": false,
+            "title": "Invoice Held",
+            "type": "boolean"
+          },
           "people_count": {
             "title": "People Count",
             "type": "integer"
@@ -62028,6 +62405,11 @@
             "title": "Submitted At",
             "type": "string"
           },
+          "invoice_held": {
+            "default": false,
+            "title": "Invoice Held",
+            "type": "boolean"
+          },
           "people_count": {
             "title": "People Count",
             "type": "integer"
@@ -62118,6 +62500,16 @@
           "legacy_invoice_only": {
             "default": false,
             "title": "Legacy Invoice Only",
+            "type": "boolean"
+          },
+          "number_editable": {
+            "default": false,
+            "title": "Number Editable",
+            "type": "boolean"
+          },
+          "invoices_external": {
+            "default": false,
+            "title": "Invoices External",
             "type": "boolean"
           },
           "season_id": {
@@ -62951,6 +63343,11 @@
           "reminders_sent": {
             "title": "Reminders Sent",
             "type": "integer"
+          },
+          "held": {
+            "default": false,
+            "title": "Held",
+            "type": "boolean"
           }
         },
         "required": [
@@ -63112,6 +63509,11 @@
             "title": "Reminders Sent",
             "type": "integer"
           },
+          "held": {
+            "default": false,
+            "title": "Held",
+            "type": "boolean"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/ChargeLineOut"
@@ -63168,6 +63570,16 @@
           },
           "can_record_payment": {
             "title": "Can Record Payment",
+            "type": "boolean"
+          },
+          "number_editable": {
+            "default": false,
+            "title": "Number Editable",
+            "type": "boolean"
+          },
+          "invoices_external": {
+            "default": false,
+            "title": "Invoices External",
             "type": "boolean"
           },
           "recipient_email": {
@@ -63466,6 +63878,11 @@
               }
             ],
             "title": "Number"
+          },
+          "held": {
+            "default": false,
+            "title": "Held",
+            "type": "boolean"
           },
           "member": {
             "anyOf": [

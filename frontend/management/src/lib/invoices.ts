@@ -15,6 +15,8 @@ export type InvoiceRow = {
 	type: InvoiceType;
 	id: string;
 	number: string | null;
+	/** Issued but not sent to the member yet. */
+	held: boolean;
 	member: { id: string; name: string } | null;
 	summary: string;
 	status: InvoiceStatus;

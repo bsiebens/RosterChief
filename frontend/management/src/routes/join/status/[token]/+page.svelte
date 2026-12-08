@@ -90,6 +90,8 @@
 	const shown = (item: ChecklistItem) => answerText(item, item.answer, t('common.yes'), t('common.no'), day);
 
 	const headline = $derived({ awaiting: { icon: Clock, tone: 'text-warn-text' }, confirmed: { icon: CircleCheck, tone: 'text-ok-text' }, cancelled: { icon: XCircle, tone: 'text-danger' } }[reg.status]);
+	/** Confirmed, but the club has not sent the invoice yet: the API leaves out every amount. */
+	const invoiceFollows = $derived(reg.status === 'confirmed' && !reg.invoice);
 	/** The pill on a person's card: where their membership really stands. Once staff confirmed the registration nothing waits for approval any more;
 	 * what is left is the payment, the open documents / questions, and the club activating the membership. */
 	function pill(p: PersonStatus): { label: string; cls: string } {
@@ -99,6 +101,7 @@
 		if (reg.status === 'awaiting') return { label: t('regs.pill.review'), cls: 'badge-warning' };
 		if (p.fee && Number(p.fee.amount_due) > 0 && !p.fee.payment_allows_activation) return { label: t('regs.pill.payment'), cls: 'badge-warning' };
 		if (p.checklist.some((c) => c.display === 'missing' || c.display === 'expired' || c.display === 'declined' || c.display === 'requested')) return { label: t('regs.pill.documents'), cls: 'badge-warning' };
+		if (invoiceFollows) return { label: t('regs.pill.invoice'), cls: 'badge-info' };
 		return { label: t('regs.pill.activation'), cls: 'badge-info' };
 	}
 </script>
@@ -114,7 +117,7 @@
 			<headline.icon size={26} class="mt-0.5 shrink-0 {headline.tone}" aria-hidden="true" />
 			<div class="min-w-0 flex-1">
 				<p class="font-display text-xl font-bold text-ink">{t(`regs.status.${reg.status}.title`)}</p>
-				<p class="text-muted">{t(`regs.status.${reg.status}.body`)}</p>
+				<p class="text-muted">{t(invoiceFollows ? 'regs.status.confirmed.body_follows' : `regs.status.${reg.status}.body`)}</p>
 			</div>
 			{#if reg.status === 'confirmed' && reg.invoice_number}
 				<a class="btn btn-outline btn-sm shrink-0 gap-1" href="/api/v1/public/registration/status/{encodeURIComponent(page.params.token ?? '')}/invoice.pdf" target="_blank" rel="noopener"><Download size={14} aria-hidden="true" /> {t('regs.invoice.download')}</a>
@@ -207,6 +210,8 @@
 				</div>
 			{:else if reg.status === 'awaiting'}
 				<p class="text-xs text-muted">{t('regs.fee.pending')}</p>
+			{:else if invoiceFollows}
+				<p class="text-xs text-muted">{t('regs.fee.follows')}</p>
 			{/if}
 
 			<div class="grid gap-3">

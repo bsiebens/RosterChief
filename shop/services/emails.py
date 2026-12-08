@@ -23,9 +23,9 @@ from rosterchief.mail import send_message
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("placed", "ready", "charge", "charge_reminder")
+KINDS = ("placed", "ready", "invoice", "charge", "charge_reminder")
 #: The kinds that carry the invoice PDF and the payment instructions.
-INVOICE_KINDS = ("ready", "charge", "charge_reminder")
+INVOICE_KINDS = ("ready", "invoice", "charge", "charge_reminder")
 CATEGORY = "shop"
 DEFAULT_PRIMARY, DEFAULT_SECONDARY = "#0f172a", "#e4002b"
 
@@ -43,6 +43,14 @@ TEXTS = {
             "heading": "Your order is ready",
             "intro": "Your order {number} is ready for pickup.",
             "next_title": "Pickup",
+            "next": "",
+            "invoice": "The invoice is attached to this email.",
+        },
+        "invoice": {
+            "subject": "{club}: invoice {invoice_number}",
+            "heading": "Your invoice",
+            "intro": "Here is invoice {invoice_number} for your order {number}.",
+            "next_title": "",
             "next": "",
             "invoice": "The invoice is attached to this email.",
         },
@@ -95,6 +103,14 @@ TEXTS = {
             "next": "",
             "invoice": "De factuur zit als bijlage bij deze e-mail.",
         },
+        "invoice": {
+            "subject": "{club}: factuur {invoice_number}",
+            "heading": "Je factuur",
+            "intro": "Hier is factuur {invoice_number} voor je bestelling {number}.",
+            "next_title": "",
+            "next": "",
+            "invoice": "De factuur zit als bijlage bij deze e-mail.",
+        },
         "charge": {
             "subject": "{club}: factuur {number}",
             "heading": "Je hebt een nieuwe factuur",
@@ -141,6 +157,14 @@ TEXTS = {
             "heading": "Votre commande est prête",
             "intro": "Votre commande {number} peut être retirée.",
             "next_title": "Retrait",
+            "next": "",
+            "invoice": "La facture est jointe à cet e-mail.",
+        },
+        "invoice": {
+            "subject": "{club} : facture {invoice_number}",
+            "heading": "Votre facture",
+            "intro": "Voici la facture {invoice_number} de votre commande {number}.",
+            "next_title": "",
             "next": "",
             "invoice": "La facture est jointe à cet e-mail.",
         },
@@ -229,12 +253,13 @@ def build_context(
     on_behalf_of: str = "",
     has_invoice: bool = False,
     due_date: str = "",
+    invoice_number: str = "",
     message: str = "",
     logo_url: str | None = None,
 ) -> dict:
     lang = lang if lang in TEXTS else "en"
     texts = TEXTS[lang]
-    values = {"club": club.name, "number": number, "name": name, "child": on_behalf_of, "due_date": due_date}
+    values = {"club": club.name, "number": number, "name": name, "child": on_behalf_of, "due_date": due_date, "invoice_number": invoice_number}
     t = {k: v.format(**values) for k, v in texts.items() if isinstance(v, str)}
     t.update({k: v.format(**values) for k, v in texts[kind].items()})
     return {
@@ -307,7 +332,7 @@ def _due_date(order) -> str:
     """The invoice's due date as dd/mm/yyyy, or empty when it has none."""
     from shop.models import Invoice
 
-    due = Invoice.objects.filter(order=order).values_list("due_date", flat=True).first()
+    due = Invoice.objects.filter(order=order, held=False).values_list("due_date", flat=True).first()
     return due.strftime("%d/%m/%Y") if due else ""
 
 
@@ -320,6 +345,8 @@ def _invoice_attachment(order):
     except Exception:
         logger.exception("shop.email_invoice_missing order=%s", order.pk)
         return None
+    if invoice.held:
+        return None  # sent later, by staff
     try:
         return f"{invoice.number}.pdf", invoices.render_pdf(invoice)
     except invoices.PDFUnavailable:
@@ -343,6 +370,9 @@ def send_order_emails(kind: str, order, extra: dict | None, entries: list[tuple[
     how_to_pay = ((order.payment_instructions or "").strip() or notifications._how_to_pay(extra)) if not data["is_paid"] else ""
     attachment = _invoice_attachment(order) if kind in INVOICE_KINDS else None
     due_date = _due_date(order)
+    from shop.models import Invoice
+
+    invoice_number = Invoice.objects.filter(order=order, held=False).values_list("number", flat=True).first() or ""
     seen, sent = set(), 0
     for user, child, lang in entries:
         address = (user.email if user is not None else "") or (member.contact_email if child is None else "")
@@ -363,7 +393,7 @@ def send_order_emails(kind: str, order, extra: dict | None, entries: list[tuple[
         try:
             ctx = build_context(
                 club, kind, lang, **data, how_to_pay=how_to_pay, pickup_instructions=(order.pickup_instructions or "").strip(), name=name,
-                on_behalf_of=recipient.first_name if child is not None else "", has_invoice=attachment is not None, due_date=due_date,
+                on_behalf_of=recipient.first_name if child is not None else "", has_invoice=attachment is not None, due_date=due_date, invoice_number=invoice_number,
             )  # fmt: skip
             subject, text, html = render(ctx)
             message = EmailMultiAlternatives(subject, text, to=[address])

@@ -9,6 +9,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { day, money, statusBadge, STATUS_TABS, type InvoiceType, type TypeSummary } from '#lib/invoices.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
@@ -116,7 +117,7 @@
 								{#if data.types.length > 1}<td class="hidden sm:table-cell"><span class="badge badge-sm badge-outline">{t(`inv.type.${r.type}_one`)}</span></td>{/if}
 								<td class="font-semibold whitespace-nowrap">{r.member?.name ?? '—'}</td>
 								<td class="hidden max-w-64 truncate text-sm md:table-cell" title={r.summary}>{r.summary}</td>
-								<td><span class="badge badge-sm {statusBadge(r.status)}">{t(`inv.status.${r.status}`)}</span></td>
+								<td><div class="flex flex-wrap gap-1"><span class="badge badge-sm {statusBadge(r.status)}">{t(`inv.status.${r.status}`)}</span>{#if r.held && r.status !== 'cancelled'}<NotSentBadge />{/if}</div></td>
 								<td class="hidden text-right font-mono text-sm lg:table-cell">{money(r.total)}</td>
 								<td class="text-right font-mono text-sm {Number(r.amount_due) > 0 && r.status !== 'draft' && r.status !== 'cancelled' ? 'font-semibold text-warn-text' : 'text-muted'}">{r.status === 'cancelled' || r.status === 'draft' ? '' : money(r.amount_due)}</td>
 								<td class="hidden font-mono text-xs whitespace-nowrap text-muted xl:table-cell">{day(r.due_date)}</td>

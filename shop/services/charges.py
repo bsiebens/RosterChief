@@ -76,7 +76,7 @@ def status_for(order, invoice, today: datetime.date) -> str:
         return "draft"
     if order.payment_status == Order.PaymentStatus.PAID:
         return "paid"
-    if invoice.due_date is not None and invoice.due_date < today:
+    if invoice.due_date is not None and invoice.due_date < today and not invoice.held:
         return "overdue"
     return "partially_paid" if order.payment_status == Order.PaymentStatus.PARTIALLY_PAID else "sent"
 
@@ -247,6 +247,8 @@ def send_reminder(invoice) -> Invoice:
             raise Conflict("This is not a charge invoice.", code="not_a_charge")
         if order.fulfillment_status == Fulfilment.CANCELLED or order.payment_status == Order.PaymentStatus.PAID:
             raise Conflict("Nothing is owed on this invoice.", code="nothing_due")
+        if invoice.held:
+            raise Conflict("Send the invoice first.", code="not_sent")
         invoice.reminders_sent += 1
         invoice.last_reminder_at = timezone.now()
         invoice.save(update_fields=["reminders_sent", "last_reminder_at"])
@@ -262,7 +264,7 @@ def send_due_reminders(today: datetime.date | None = None) -> dict:
     if not settings.charge_reminders_enabled:
         return {"reminders": 0}
     candidates = (
-        Invoice.objects.filter(order__kind=Kind.CHARGE, due_date__lt=today, order__payment_status__in=[Order.PaymentStatus.PENDING, Order.PaymentStatus.PARTIALLY_PAID])
+        Invoice.objects.filter(order__kind=Kind.CHARGE, held=False, due_date__lt=today, order__payment_status__in=[Order.PaymentStatus.PENDING, Order.PaymentStatus.PARTIALLY_PAID])
         .exclude(order__fulfillment_status=Fulfilment.CANCELLED)
         .select_related("order")
     )

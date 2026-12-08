@@ -3,9 +3,12 @@
 	import { FileDown, FileText } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import FilterTabs from '#lib/components/FilterTabs.svelte';
+	import InvoiceNumberEdit from '#lib/components/InvoiceNumberEdit.svelte';
 	import ListFilterBar from '#lib/components/ListFilterBar.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
+	import SendInvoice from '#lib/components/SendInvoice.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import InvoiceOutcomeNote from '#lib/components/shop/InvoiceOutcomeNote.svelte';
 	import InvoiceRecreate from '#lib/components/shop/InvoiceRecreate.svelte';
@@ -13,7 +16,7 @@
 	import { day, invoicePdfHref, money, orderHref, paymentBadge } from '#lib/shop-orders.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	// The result of rebuilding a PDF, per invoice, shown on its own line under that row's buttons.
 	let outcomes = $state<Record<string, InvoiceOutcome | null>>({});
 	type Patch = Partial<{ q: string; status: string; from: string; to: string; offset: number }>;
@@ -50,6 +53,7 @@
 	</ListFilterBar>
 
 	<div class="grid gap-4 px-6 py-4">
+		{#if form && 'done' in form && form.done === 'release'}<Alert kind="success">{t('invsend.done')}</Alert>{/if}
 		{#if data.error}
 			<Alert kind="error">{t('common.error.generic')}</Alert>
 		{:else if !data.rows.length}
@@ -65,8 +69,8 @@
 					</thead>
 					<tbody>
 						{#each data.rows as i (i.id)}
-							<tr class="hover:bg-paper {data.canOrders ? 'cursor-pointer' : ''}" onclick={(e) => { if (data.canOrders && !(e.target as HTMLElement).closest('a, button, input, label, select')) goto(orderHref(i.order.id)); }}>
-								<td class="font-mono text-xs font-semibold">{i.number}</td>
+							<tr class="hover:bg-paper {data.canOrders ? 'cursor-pointer' : ''}" onclick={(e) => { if (data.canOrders && !(e.target as HTMLElement).closest('a, button, input, label, select, dialog')) goto(orderHref(i.order.id)); }}>
+								<td class="font-mono text-xs font-semibold"><span class="flex items-center gap-1">{i.number}{#if i.number_editable}<InvoiceNumberEdit number={i.number} id={i.id} />{/if}</span></td>
 								<td class="hidden lg:table-cell">{#if data.canOrders}<a class="link font-mono text-xs" href={orderHref(i.order.id)}>{i.order.number}</a>{:else}<span class="font-mono text-xs">{i.order.number}</span>{/if}</td>
 								<td class="font-semibold">{i.purchaser.name}</td>
 								<td class="hidden font-mono text-xs whitespace-nowrap text-muted xl:table-cell">{day(i.issued_at)}</td>
@@ -76,9 +80,11 @@
 								<td>
 									<span class="badge badge-sm {paymentBadge(i.payment_status)}">{t(`shop.orders.payment.${i.payment_status}`)}</span>
 									{#if i.is_overdue}<span class="badge badge-sm badge-error ml-1">{t('shop.invc.overdue')}</span>{/if}
+									{#if i.held}<NotSentBadge />{/if}
 								</td>
 								<td class="text-right whitespace-nowrap">
 									<div class="flex flex-wrap items-center justify-end gap-1">
+										{#if i.held}<SendInvoice number={i.number} id={i.id} size="xs" />{/if}
 										<a class="btn btn-outline btn-xs gap-1" href={invoicePdfHref(i.id)} download="{i.number}.pdf" target="_blank" rel="noopener"><FileDown size={13} /> {t('shop.invc.pdf')}</a>
 										<InvoiceRecreate invoiceId={i.id} size="xs" onoutcome={(o) => (outcomes[i.id] = o)} />
 										{#if data.canOrders}<a class="btn btn-outline btn-xs" href={orderHref(i.order.id)}>{t('shop.invc.open_order')}</a>{/if}

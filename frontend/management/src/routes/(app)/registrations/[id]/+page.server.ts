@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { changeInvoiceNumber, releaseInvoice } from '#lib/invoice-number.ts';
 import { api, type ApiCall } from '#lib/management-api.ts';
 import type { RegistrationDetail, ReviewIn } from '#lib/registrations.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -14,6 +15,8 @@ export const load: PageServerLoad = async ({ params, url, fetch, parent }) => {
 const failed = (op: string, res: ApiCall<unknown>) => fail(res.status >= 400 && res.status < 600 ? res.status : 500, { op, code: res.code ?? '', status: res.status, fields: res.fields, message: res.fields.__all__ || res.message || '' });
 
 export const actions: Actions = {
+	release: async ({ request, params, fetch }) => releaseInvoice(await request.formData(), `/registrations/${params.id}/release-invoice`, fetch),
+	changeNumber: async ({ request, params, fetch }) => changeInvoiceNumber(await request.formData(), `/registrations/${params.id}/invoice-number`, fetch),
 	/** The billing review: line prices / exclusions and the manual discount. */
 	save: async ({ request, params, fetch }) => {
 		let body: ReviewIn;

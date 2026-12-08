@@ -1,7 +1,8 @@
 import { redirect } from '@sveltejs/kit';
+import { changeInvoiceNumber, releaseInvoice } from '#lib/invoice-number.ts';
 import { api } from '#lib/management-api.ts';
 import { asList, shopInvoicesOn, type InvoiceItem, type PagedList } from '#lib/shop-orders.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 const PAGE_SIZE = 25;
 const STATUSES = ['all', 'unpaid', 'overdue', 'paid'] as const;
@@ -23,4 +24,15 @@ export const load: PageServerLoad = async ({ url, fetch, parent }) => {
 	});
 	const list = asList(res.data);
 	return { filters: { q, status, from, to, offset }, rows: list.results, count: list.count, pageSize: PAGE_SIZE, canOrders: me.can_manage_shop_orders, error: res.ok ? null : res.status };
+};
+
+export const actions: Actions = {
+	release: async ({ request, fetch }) => {
+		const form = await request.formData();
+		return releaseInvoice(form, `/shop/invoices/${encodeURIComponent(String(form.get('id') ?? ''))}/release`, fetch);
+	},
+	changeNumber: async ({ request, fetch }) => {
+		const form = await request.formData();
+		return changeInvoiceNumber(form, `/shop/invoices/${encodeURIComponent(String(form.get('id') ?? ''))}/number`, fetch);
+	}
 };

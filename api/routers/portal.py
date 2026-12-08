@@ -67,13 +67,19 @@ def _people(viewer):
     return {member.pk: member for member in (viewer, *audience.managed_children(viewer))}
 
 
+def _held(membership) -> bool:
+    """The fee is on a registration invoice that was not sent yet, so the family does not see it."""
+    batch = getattr(getattr(membership, "registration_details", None), "batch", None)
+    return bool(batch and batch.invoice_held)
+
+
 def _charges(people):
     """Sent, not cancelled invoices of the shop (an order with an invoice) and of charges (a fine, a late fee, a tournament fee) written for the viewer or a child
     they manage, newest first, with what was paid. One list, so the open amounts of the Payments tab and Home agree."""
     paid = Coalesce(Sum("payments__amount", filter=Q(payments__status=Payment.PaymentStatus.CONFIRMED)), Value(Decimal("0")), output_field=DecimalField())
     return (
         Order.objects.filter(kind__in=[Order.Kind.CHARGE, Order.Kind.SHOP], purchaser_id__in=people, invoice__isnull=False)
-        .exclude(fulfillment_status=Order.FulfillmentStatus.CANCELLED).exclude(payment_status=Order.PaymentStatus.REFUNDED)
+        .exclude(fulfillment_status=Order.FulfillmentStatus.CANCELLED).exclude(payment_status=Order.PaymentStatus.REFUNDED).exclude(invoice__held=True)
         .select_related("invoice").prefetch_related("lines__product").annotate(paid=paid).order_by("-invoice__issued_at")
     )  # fmt: skip
 
@@ -275,7 +281,7 @@ def portal_home(request):
                 "member_id": fee.member_id, "season": fee.season.name, "paid": str(fee.amount_paid),
                 "balance": str(memberships.remaining_balance(fee)), "next_installment": installments.membership_next(fee),
             }
-            for fee in fees
+            for fee in fees if not _held(fee)
         ],
         "invoices": [{"id": invoice.pk, "number": invoice.invoice_number, "due": invoice.invoice_due_date} for invoice in invoices],
         "charges": _open_and_recent_charges(people),

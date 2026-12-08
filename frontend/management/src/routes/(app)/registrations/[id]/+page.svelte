@@ -7,10 +7,13 @@
 	import LegacyInvoiceHistory from '#lib/components/registration/LegacyInvoiceHistory.svelte';
 	import ActionList from '#lib/components/actions/ActionList.svelte';
 	import ActionRow from '#lib/components/actions/ActionRow.svelte';
+	import InvoiceNumberEdit from '#lib/components/InvoiceNumberEdit.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import InstallmentSchedule from '#lib/components/registration/InstallmentSchedule.svelte';
 	import { formatDay } from '#lib/events/types.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
+	import SendInvoice from '#lib/components/SendInvoice.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { invoicePdfHref, statusBadge, type RegistrationDetail, type RegistrationLine, type ReviewIn } from '#lib/registrations.ts';
 	import { money } from '#lib/shop.ts';
@@ -205,13 +208,14 @@
 	{#if done === 'confirm'}<Alert kind="success">{t('reg.confirmed_ok')}</Alert>{/if}
 	{#if done === 'confirm' && form && 'dropped' in form && Number(form.dropped) > 0}<Alert kind="warning" title={t('reg.num.dropped_title')}>{t('reg.num.dropped_note', { n: Number(form.dropped) })}</Alert>{/if}
 	{#if done === 'cancel'}<Alert kind="success">{t('reg.cancelled_ok')}</Alert>{/if}
+	{#if done === 'release'}<Alert kind="success">{t('invsend.done')}</Alert>{/if}
 	{#if done === 'resendConfirmation' || done === 'resendInvoice'}<Alert kind={sentOk ? 'success' : 'warning'}>{sentOk ? t('reg.sent_ok') : t('reg.sent_failed')}</Alert>{/if}
 	{#if failure}<Alert kind="error" title={t('reg.action_failed')}>{failure}</Alert>{/if}
 	{#if item.status === 'confirmed'}<Alert kind="info">{t('reg.readonly_confirmed', { number: item.invoice_number ?? '' })}</Alert>{/if}
 	{#if item.status === 'cancelled'}<Alert kind="warning">{t('reg.readonly_cancelled')}</Alert>{/if}
 
 	{#if item.legacy_invoice_history}
-		<LegacyInvoiceHistory invoice={item.legacy_invoice_history} invoiceNumber={item.invoice_number} downloadId={item.status === 'confirmed' && item.invoice_number ? item.id : null} />
+		<LegacyInvoiceHistory invoice={item.legacy_invoice_history} invoiceNumber={item.invoice_number} numberEditable={item.number_editable} downloadId={item.status === 'confirmed' && item.invoice_number ? item.id : null} />
 	{/if}
 
 	{#if !item.legacy_invoice_only}
@@ -278,10 +282,10 @@
 			<section class="card card-body gap-3">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><ClipboardList size={16} aria-hidden="true" /> {t('reg.card.registration_details')}</h2>
-					<span class="badge badge-sm {statusBadge(item.status)}">{t(`reg.status.${item.status}`)}</span>
+					<span class="flex flex-wrap justify-end gap-1"><span class="badge badge-sm {statusBadge(item.status)}">{t(`reg.status.${item.status}`)}</span>{#if item.invoice_held && item.status === 'confirmed'}<NotSentBadge />{/if}</span>
 				</div>
 				<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-					{#if item.invoice_number}<dt class="text-muted">{t('reg.sum.invoice')}</dt><dd class="text-right font-mono text-xs">{item.invoice_number}</dd>{/if}
+					{#if item.invoice_number}<dt class="text-muted">{t('reg.sum.invoice')}</dt><dd class="flex items-center justify-end gap-1 font-mono text-xs">{item.invoice_number}{#if item.number_editable}<InvoiceNumberEdit number={item.invoice_number} />{/if}</dd>{/if}
 					<dt class="text-muted">{t('reg.sum.contact')}</dt><dd class="text-right">{item.contact?.name ?? '–'}</dd>
 					{#if item.contact?.email}<dt class="text-muted">{t('reg.sum.email')}</dt><dd class="truncate text-right">{item.contact.email}</dd>{/if}
 					<dt class="text-muted">{t('reg.sum.season')}</dt><dd class="text-right">{item.season_name}</dd>
@@ -299,14 +303,18 @@
 				{#if editable}
 					<div class="grid gap-2">
 						<button class="btn btn-outline w-full gap-2" type="submit" form={formId} disabled={busy || !dirty}><Save size={16} /> {t('reg.save')}</button>
-						<button class="btn btn-primary w-full gap-2" type="button" disabled={busy || dirty} title={dirty ? t('reg.confirm_save_first') : ''} onclick={() => (confirmOpen = true)}><ReceiptText size={16} /> {t('reg.confirm')}</button>
+						<button class="btn btn-primary w-full gap-2" type="button" disabled={busy || dirty} title={dirty ? t('reg.confirm_save_first') : ''} onclick={() => (confirmOpen = true)}><ReceiptText size={16} /> {t(item.invoices_external ? 'reg.confirm_external' : 'reg.confirm')}</button>
 						{#if dirty}<p class="text-xs text-muted">{t('reg.confirm_save_first')}</p>{/if}
 					</div>
+				{/if}
+				{#if item.invoice_held && item.status === 'confirmed' && item.invoice_number}
+					<p class="text-xs text-muted">{t('invsend.hint')}</p>
+					<SendInvoice number={item.invoice_number} block />
 				{/if}
 				<ActionList>
 					{#if item.status === 'confirmed'}<ActionRow icon={FileDown} chevron href={invoicePdfHref(item.id)} download="{item.invoice_number ?? 'invoice'}.pdf">{t('reg.act.pdf')}</ActionRow>{/if}
 					<form method="POST" action="?/resendConfirmation" use:enhance={run()}><ActionRow icon={Mail} type="submit" disabled={busy || item.status === 'cancelled'}>{t('reg.act.resend_confirmation')}</ActionRow></form>
-					{#if item.status === 'confirmed'}<form method="POST" action="?/resendInvoice" use:enhance={run()}><ActionRow icon={MailCheck} type="submit" disabled={busy}>{t('reg.act.resend_invoice')}</ActionRow></form>{/if}
+					{#if item.status === 'confirmed' && !item.invoice_held}<form method="POST" action="?/resendInvoice" use:enhance={run()}><ActionRow icon={MailCheck} type="submit" disabled={busy}>{t('reg.act.resend_invoice')}</ActionRow></form>{/if}
 					<ActionRow icon={ExternalLink} chevron href={publicUrl}>{t('reg.act.status_page')}</ActionRow>
 					{#if item.status !== 'cancelled'}<ActionRow icon={Ban} danger disabled={busy} onclick={() => (cancelOpen = true)}>{t('reg.act.cancel')}</ActionRow>{/if}
 				</ActionList>
@@ -326,10 +334,14 @@
 			<span class="label-text-alt mt-1 block">{t('reg.confirm_due_help', { days: data.dueDays })}</span>
 			{#if item.installment_offsets.length}<p class="mt-1 text-xs text-muted">{t('installments.when', { days: item.installment_offsets.join(', ') })}</p>{/if}
 		</div>
-		<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="send" class="checkbox checkbox-sm mt-0.5" checked /> <span>{t('reg.confirm_send')}</span></label>
+		{#if item.invoices_external}
+			<p class="text-sm text-muted">{t('reg.confirm_external_note')}</p>
+		{:else}
+			<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="send" class="checkbox checkbox-sm mt-0.5" checked /> <span>{t('reg.confirm_send')}</span></label>
+		{/if}
 		<div class="modal-action mt-2 flex justify-end gap-2">
 			<button class="btn btn-outline" type="button" onclick={() => (confirmOpen = false)}>{t('common.cancel')}</button>
-			<button class="btn btn-primary gap-2" type="submit" disabled={busy}><Send size={16} /> {t('reg.confirm')}</button>
+			<button class="btn btn-primary gap-2" type="submit" disabled={busy}><Send size={16} /> {t(item.invoices_external ? 'reg.confirm_external' : 'reg.confirm')}</button>
 		</div>
 	</form>
 </Modal>

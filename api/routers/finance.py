@@ -140,7 +140,7 @@ def summary(
     discounted = ExpressionWrapper(Greatest(F("fee_amount") - F("early_payment_discount"), Value(ZERO)), output_field=MONEY)
     due = Case(When(early_payment_deadline__gte=today, early_payment_discount__gt=0, then=discounted), default=F("fee_amount"), output_field=MONEY)
     still_open = ExpressionWrapper(Greatest(due - F("amount_paid"), Value(ZERO)), output_field=MONEY)
-    late = Q(registration_details__batch__invoice_due_date__lt=today, registration_details__batch__installment_offsets=[])
+    late = Q(registration_details__batch__invoice_due_date__lt=today, registration_details__batch__installment_offsets=[], registration_details__batch__invoice_held=False)
     totals = lines.aggregate(
         invoiced=Coalesce(Sum(due), Value(ZERO), output_field=MONEY),
         received=Coalesce(Sum("amount_paid"), Value(ZERO), output_field=MONEY),
@@ -149,7 +149,7 @@ def summary(
     )
     overdue_count = lines.annotate(still_open=still_open).filter(late, still_open__gt=0).values("registration_details__batch").distinct().count()
     # Invoices paid in instalments are late by their schedule, not by the invoice date (the same rule as the "overdue" tab of the list).
-    plans = batches.exclude(installment_offsets=[]).filter(invoice_due_date__lt=today).prefetch_related("details__membership__payments")
+    plans = batches.exclude(installment_offsets=[]).filter(invoice_due_date__lt=today, invoice_held=False).prefetch_related("details__membership__payments")
     for batch in plans.iterator(chunk_size=100):
         late_rows = [row for row in installments.batch_schedule(batch, today=today)[0] if row["late"]]
         if late_rows:

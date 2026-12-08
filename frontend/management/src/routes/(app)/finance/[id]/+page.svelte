@@ -7,9 +7,12 @@
 	import ActionRow from '#lib/components/actions/ActionRow.svelte';
 	import PaymentDialog from '#lib/components/finance/PaymentDialog.svelte';
 	import InstallmentSchedule from '#lib/components/registration/InstallmentSchedule.svelte';
+	import InvoiceNumberEdit from '#lib/components/InvoiceNumberEdit.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { formatDay, parseIsoDate } from '#lib/events/types.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
+	import NotSentBadge from '#lib/components/NotSentBadge.svelte';
+	import SendInvoice from '#lib/components/SendInvoice.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { invoicePdfHref, paymentBadge, registrationHref, type InvoicePayment } from '#lib/registrations.ts';
 	import { money } from '#lib/shop.ts';
@@ -77,6 +80,7 @@
 <div class="grid gap-4">
 	{#if done === 'pay'}<Alert kind="success">{t('fin.paid_ok')}</Alert>{/if}
 	{#if done === 'deletePayment'}<Alert kind="success">{t('fin.deleted_ok')}</Alert>{/if}
+	{#if done === 'release'}<Alert kind="success">{t('invsend.done')}</Alert>{/if}
 	{#if done === 'resendInvoice'}<Alert kind={sentOk ? 'success' : 'warning'}>{sentOk ? t('fin.sent_ok') : t('fin.sent_failed')}</Alert>{/if}
 	{#if otherFailure}<Alert kind="error" title={t('fin.action_failed')}>{otherFailure}</Alert>{/if}
 	{#if item.early_bird}
@@ -86,7 +90,7 @@
 	{#if item.status === 'cancelled'}<Alert kind="warning">{t('fin.cancelled')}</Alert>{/if}
 
 	{#if item.legacy_invoice_history}
-		<LegacyInvoiceHistory invoice={item.legacy_invoice_history} invoiceNumber={item.invoice_number} downloadId={item.status === 'confirmed' && item.invoice_number ? item.id : null} />
+		<LegacyInvoiceHistory invoice={item.legacy_invoice_history} invoiceNumber={item.invoice_number} numberEditable={item.number_editable} downloadId={item.status === 'confirmed' && item.invoice_number ? item.id : null} />
 	{/if}
 
 	{#if !item.legacy_invoice_only}
@@ -194,10 +198,10 @@
 			<section class="card card-body gap-3">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><ReceiptText size={16} aria-hidden="true" /> {t('fin.card.summary')}</h2>
-					{#if item.payment_status}<span class="badge badge-sm {paymentBadge(item.payment_status)}">{t(`fin.status.${item.payment_status}`)}</span>{/if}
+					<span class="flex flex-wrap justify-end gap-1">{#if item.payment_status}<span class="badge badge-sm {paymentBadge(item.payment_status)}">{t(`fin.status.${item.payment_status}`)}</span>{/if}{#if item.invoice_held && confirmed}<NotSentBadge />{/if}</span>
 				</div>
 				<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-					<dt class="text-muted">{t('fin.sum.invoice')}</dt><dd class="text-right font-mono text-xs">{item.invoice_number ?? '–'}</dd>
+					<dt class="text-muted">{t('fin.sum.invoice')}</dt><dd class="flex items-center justify-end gap-1 font-mono text-xs">{item.invoice_number ?? '–'}{#if item.number_editable && item.invoice_number}<InvoiceNumberEdit number={item.invoice_number} />{/if}</dd>
 					<dt class="text-muted">{t('fin.sum.contact')}</dt><dd class="text-right">{item.contact?.name ?? '–'}</dd>
 					{#if item.next_installment}
 						<dt class="text-muted">{t('installments.next_due')}</dt><dd class="text-right {item.next_installment.late ? 'font-semibold text-error' : ''}">{formatDay(item.next_installment.due_date)}</dd>
@@ -213,12 +217,16 @@
 				{:else if confirmed}
 					<p class="text-xs font-semibold text-ok-text">{t('fin.fully_paid')}</p>
 				{/if}
+				{#if item.invoice_held && confirmed && item.invoice_number}
+					<p class="text-xs text-muted">{t('invsend.hint')}</p>
+					<SendInvoice number={item.invoice_number} block />
+				{/if}
 				<ActionList>
 					{#if item.next_installment?.late && item.contact?.email}
 						<ActionRow icon={Mail} href={`mailto:${encodeURIComponent(item.contact.email)}?subject=${encodeURIComponent(item.invoice_number ?? '')}`}>{t('installments.contact')}</ActionRow>
 					{/if}
 					{#if confirmed}<ActionRow icon={FileDown} chevron href={invoicePdfHref(item.id)} download="{item.invoice_number ?? 'invoice'}.pdf">{t('fin.act.pdf')}</ActionRow>{/if}
-					{#if confirmed}<form method="POST" action="?/resendInvoice" use:enhance={run()}><ActionRow icon={MailCheck} type="submit" disabled={busy}>{t('fin.act.resend')}</ActionRow></form>{/if}
+					{#if confirmed && !item.invoice_held}<form method="POST" action="?/resendInvoice" use:enhance={run()}><ActionRow icon={MailCheck} type="submit" disabled={busy}>{t('fin.act.resend')}</ActionRow></form>{/if}
 					<ActionRow icon={ReceiptText} chevron href={registrationHref(item.id)}>{t('fin.act.review')}</ActionRow>
 				</ActionList>
 			</section>

@@ -24,7 +24,8 @@
 		season_start: club.season_start,
 		season_duration_months: String(club.season_duration_months),
 		primary_color: club.primary_color,
-		secondary_color: club.secondary_color
+		secondary_color: club.secondary_color,
+		invoices_external: club.invoices_external
 	});
 	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 	const NUMERIC = ['season_duration_months'];
@@ -57,9 +58,9 @@
 		busy = true;
 		error = '';
 		fields = {};
-		const base = initial() as Record<string, string>;
-		const changes: Record<string, string | number | null> = {};
-		for (const [key, value] of Object.entries(f) as [string, string][]) if (value !== base[key]) changes[key] = key === 'sport_id' ? value || null : NUMERIC.includes(key) ? Number(value) : value.trim();
+		const base: Record<string, string | boolean> = initial();
+		const changes: Record<string, string | number | boolean | null> = {};
+		for (const [key, value] of Object.entries(f)) if (value !== base[key]) changes[key] = typeof value === 'boolean' ? value : key === 'sport_id' ? value || null : NUMERIC.includes(key) ? Number(value) : value.trim();
 		if (!Object.keys(changes).length) {
 			open = false;
 			busy = false;
@@ -85,7 +86,8 @@
 		['Contact email', club.contact_email],
 		['Website', club.website],
 		['Season', `starts ${MONTHS[Number(club.season_start.slice(5, 7)) - 1]} ${Number(club.season_start.slice(8, 10))}, lasts ${club.season_duration_months} month${club.season_duration_months === 1 ? '' : 's'}`],
-		['Address', [club.legal_address, [club.legal_zip_code, club.legal_city].filter(Boolean).join(' '), club.legal_country_name].filter(Boolean).join(', ')]
+		['Address', [club.legal_address, [club.legal_zip_code, club.legal_city].filter(Boolean).join(' '), club.legal_country_name].filter(Boolean).join(', ')],
+		['Invoices managed externally', club.invoices_external ? 'Yes' : 'No']
 	]);
 </script>
 
@@ -155,6 +157,11 @@
 			<ColorField label="Primary colour" bind:value={f.primary_color} error={fields.primary_color} help="Sidebar and navigation in the club's apps." />
 			<ColorField label="Secondary colour" bind:value={f.secondary_color} error={fields.secondary_color} help="Buttons, links and highlights in the club's apps." />
 		</div>
+		<label class="flex cursor-pointer items-start gap-3 text-sm">
+			<input type="checkbox" class="toggle mt-0.5" bind:checked={f.invoices_external} />
+			<span><span class="font-semibold text-ink">Invoices managed externally</span><br /><span class="text-muted">When on, the numbers of all invoices this club sends can be changed at any time. This does not affect RosterChief's own invoices to the club.</span></span>
+		</label>
+		{#if fields.invoices_external}<span class="block text-xs text-club-dark">{fields.invoices_external}</span>{/if}
 		<div class="modal-action mt-0">
 			<button type="button" class="btn btn-outline" onclick={() => (open = false)}>Cancel</button>
 			<button type="submit" class="btn btn-primary" disabled={busy}>Save changes</button>
