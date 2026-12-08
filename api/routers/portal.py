@@ -20,9 +20,9 @@ from events.models import Attendance, Event, EventAttachment, EventTask, GameTim
 from events.services import attachments as attachment_svc
 from events.services import attendance, follows, officiating_invitations, referees
 from events.services import lineup as lineup_svc
-from events.services.calendar import staff_rows
 from events.services import tasks as task_svc
 from events.services.attachments import ALLOWED_EXTENSIONS, MAX_ATTACHMENT_BYTES
+from events.services.calendar import staff_rows
 from formbuilder.models import FormSend, Submission
 from formbuilder.services import audience
 from formbuilder.services.submission import submit_form
