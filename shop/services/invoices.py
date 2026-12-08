@@ -51,7 +51,8 @@ def create_invoice(order, *, due_date: datetime.date | None = None) -> Invoice:
     if Invoice.objects.filter(order=order).exists():
         raise Conflict("This order already has an invoice.", code="invoice_exists")
     due = due_date or timezone.localdate() + datetime.timedelta(days=ShopSettings.current().invoice_due_days)
-    return Invoice.objects.create(order=order, due_date=due, billing_snapshot=billing_snapshot(order))
+    club = _club()
+    return Invoice.objects.create(order=order, due_date=due, billing_snapshot=billing_snapshot(order), held=bool(club and club.invoices_external))
 
 
 def ensure_invoice(order) -> Invoice:

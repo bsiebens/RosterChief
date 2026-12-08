@@ -25,6 +25,9 @@ from api.schemas_registrations import (
     SentOut,
     VoucherLookupOut,
 )
+from api.schemas_shop_orders import InvoiceNumberIn, InvoiceReleaseIn
+from club import invoice_numbers
+from formbuilder.services.management import Conflict
 from members.models import ClubMembership, FeePayment
 from members.services import access
 from members.services import members as member_services
@@ -70,7 +73,7 @@ def _item(b: RegistrationBatch, schedule=None) -> dict:
         "id": b.pk, "status": b.status, "contact": _person(b.contact), "season_name": b.season.name, "submitted_at": b.submitted_at, "people_count": len({line["membership_id"] for line in history["lines"]}) if history_only else len(b.details.all()),
         "total": history["total"] if history_only else invoicing.total(b), "invoice_number": b.invoice_number, "confirmed_at": b.confirmed_at, "invoice_due_date": b.invoice_due_date,
         "amount_due": totals["due"], "amount_paid": totals["paid"], "balance": totals["balance"], "payment_status": None if history_only else pay.status(b, totals, next_installment=upcoming),
-        "legacy_invoice_only": history_only, "installment_offsets": b.installment_offsets, "next_installment": upcoming,
+        "legacy_invoice_only": history_only, "invoice_held": b.invoice_held, "installment_offsets": b.installment_offsets, "next_installment": upcoming,
     }  # fmt: skip
 
 
@@ -115,6 +118,8 @@ def _detail(b: RegistrationBatch, numbers_dropped=(), *, vouchers_enabled=False)
         "status_path": f"/join/status/{b.status_token}", "numbers_dropped": list(numbers_dropped),
         "payments": _payment_rows(b) if b.confirmed_at else [], "vouchers_enabled": vouchers_enabled, "early_bird": pay.early_bird(b), "installments": schedule,
         "legacy_invoice_history": b.legacy_invoice_history or None,
+        "number_editable": bool(b.invoice_number) and invoice_numbers.externally_managed(),
+        "invoices_external": invoice_numbers.externally_managed(),
     }  # fmt: skip
 
 
@@ -149,7 +154,7 @@ def filtered_batches(status: str = "awaiting", q: str = "", payment: str = "all"
                 qs = qs.filter(n_started__gt=0)
             elif payment == "overdue":
                 today = timezone.localdate()
-                candidates = qs.filter(invoice_due_date__lt=today)
+                candidates = qs.filter(invoice_due_date__lt=today, invoice_held=False)
                 late_batches = [
                     batch.pk for batch in candidates.exclude(installment_offsets=[]).iterator(chunk_size=100)
                     if any(row["late"] for row in installments.batch_schedule(batch, today=today)[0])
@@ -194,6 +199,22 @@ def confirm(request, batch_id: uuid.UUID, payload: ConfirmIn):
     return _out(request, _batch(batch.pk), getattr(batch, "numbers_dropped", ()))
 
 
+@router.put("/{batch_id}/invoice-number", response=RegistrationDetail, summary="Change the invoice number (admin)", operation_id="update_registration_invoice_number")
+def update_invoice_number(request, batch_id: uuid.UUID, payload: InvoiceNumberIn):
+    """Only for clubs that manage their invoices externally (409 ``numbering_not_external`` otherwise); 422 on ``number`` when blank or taken."""
+    _gate(request)
+    invoice_numbers.change_registration_invoice_number(request.user, _batch(batch_id), payload.number)
+    return _out(request, _batch(batch_id))
+
+
+@router.post("/{batch_id}/release-invoice", response=RegistrationDetail, summary="Send a held invoice (admin)", operation_id="release_registration_invoice")
+def release_invoice(request, batch_id: uuid.UUID, payload: InvoiceReleaseIn):
+    """409 ``automatic_number`` (repeat with ``confirm_automatic``), ``already_sent`` or ``cancelled``."""
+    _gate(request)
+    invoice_numbers.release_registration_invoice(request.user, _batch(batch_id), confirm_automatic=payload.confirm_automatic)
+    return _out(request, _batch(batch_id))
+
+
 @router.post("/{batch_id}/cancel", response=RegistrationDetail, summary="Cancel the registration (admin)", operation_id="cancel_registration")
 def cancel(request, batch_id: uuid.UUID):
     _gate(request)
@@ -213,6 +234,8 @@ def resend_invoice(request, batch_id: uuid.UUID):
     batch = _batch(batch_id)
     if not batch.confirmed_at:
         raise HttpError(409, "The invoice is not confirmed yet.")
+    if batch.invoice_held:
+        raise Conflict("Send the invoice first.", code="not_sent")
     return {"sent": notifications.send_invoice(batch.pk)}
 
 

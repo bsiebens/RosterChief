@@ -83,7 +83,7 @@ def status(batch: RegistrationBatch, totals: dict, *, today: datetime.date | Non
         return ("partial" if totals["paid"] > 0 else "unpaid") if next_installment else "paid"
     if totals["balance"] <= 0:
         return "paid"
-    if batch.invoice_due_date and batch.invoice_due_date < (today or timezone.localdate()):
+    if batch.invoice_due_date and batch.invoice_due_date < (today or timezone.localdate()) and not batch.invoice_held:
         return "overdue"
     return "partial" if totals["paid"] > 0 else "unpaid"
 

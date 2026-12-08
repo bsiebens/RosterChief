@@ -31,6 +31,14 @@ TEXTS = {
             "button": "Follow your registration",
             "next": "On the status page you can see what is still needed and upload documents. Keep this email: the link is personal.",
         },
+        "confirmed": {
+            "subject": "{club}: your registration is confirmed",
+            "heading": "Your registration is confirmed",
+            "intro": "Your registration for {season} is confirmed. The invoice follows separately.",
+            "people": "Registered",
+            "button": "Follow your registration",
+            "next": "On the status page you can see what is still needed and upload documents. Keep this email: the link is personal.",
+        },
         "invoice": {
             "subject": "{club}: invoice {number}",
             "heading": "Your invoice",
@@ -62,6 +70,14 @@ TEXTS = {
             "button": "Volg je inschrijving",
             "next": "Op de statuspagina zie je wat nog nodig is en kan je documenten uploaden. Bewaar deze e-mail: de link is persoonlijk.",
         },
+        "confirmed": {
+            "subject": "{club}: je inschrijving is bevestigd",
+            "heading": "Je inschrijving is bevestigd",
+            "intro": "Je inschrijving voor {season} is bevestigd. De factuur volgt apart.",
+            "people": "Ingeschreven",
+            "button": "Volg je inschrijving",
+            "next": "Op de statuspagina zie je wat nog nodig is en kan je documenten uploaden. Bewaar deze e-mail: de link is persoonlijk.",
+        },
         "invoice": {
             "subject": "{club}: factuur {number}",
             "heading": "Je factuur",
@@ -89,6 +105,14 @@ TEXTS = {
             "subject": "{club} : nous avons reçu votre inscription",
             "heading": "Merci de votre inscription",
             "intro": "Nous avons reçu votre inscription pour {season}. Nous la vérifions et revenons vers vous avec la facture.",
+            "people": "Inscrits",
+            "button": "Suivre votre inscription",
+            "next": "Sur la page de suivi, vous voyez ce qu'il manque encore et pouvez téléverser des documents. Gardez cet e-mail : le lien est personnel.",
+        },
+        "confirmed": {
+            "subject": "{club} : votre inscription est confirmée",
+            "heading": "Votre inscription est confirmée",
+            "intro": "Votre inscription pour {season} est confirmée. La facture suit séparément.",
             "people": "Inscrits",
             "button": "Suivre votre inscription",
             "next": "Sur la page de suivi, vous voyez ce qu'il manque encore et pouvez téléverser des documents. Gardez cet e-mail : le lien est personnel.",
@@ -165,15 +189,24 @@ def _send(subject: str, text: str, html: str, to: str, attachment=None) -> bool:
 
 
 def send_confirmation(batch_id) -> bool:
+    return _send_status(batch_id, "confirmation")
+
+
+def send_confirmed_without_invoice(batch_id) -> bool:
+    """Staff confirmed the registration but the invoice is held: say so, without number or amounts."""
+    return _send_status(batch_id, "confirmed")
+
+
+def _send_status(batch_id, kind: str) -> bool:
     try:
         batch = RegistrationBatch.objects.select_related("contact", "season").get(pk=batch_id)
         club = _club()
         if club is None or batch.contact is None or not batch.contact.email:
             return False
         people = [f"{d.member} ({d.description})" if d.description else str(d.member) for d in batch.details.select_related("member")]
-        ctx = {**branding(club, _logo_url(club)), "lang": _lang(batch), "t": _t(batch, "confirmation", club), "people": people, "status_url": status_url(club, batch.status_token)}
+        ctx = {**branding(club, _logo_url(club)), "lang": _lang(batch), "t": _t(batch, kind, club), "people": people, "status_url": status_url(club, batch.status_token)}
         sent = _send(ctx["t"]["subject"], render_to_string("registration/email/confirmation.txt", ctx), render_to_string("registration/email/confirmation.html", ctx), batch.contact.email)
-        if sent:
+        if sent and kind == "confirmation":
             batch.confirmation_sent_at = timezone.now()
             batch.save(update_fields=["confirmation_sent_at", "modified"])
         return sent
@@ -251,7 +284,7 @@ def _send_confirmed(batch_id, *, attach: bool) -> bool:
     try:
         batch = RegistrationBatch.objects.select_related("contact", "season").get(pk=batch_id)
         club = _club()
-        if club is None or batch.contact is None or not batch.contact.email or not batch.invoice_number:
+        if club is None or batch.contact is None or not batch.contact.email or not batch.invoice_number or batch.invoice_held:
             return False
         t = _t(batch, "invoice", club, due=batch.invoice_due_date.strftime("%d/%m/%Y") if batch.invoice_due_date else "")
         base = invoice_context(batch, club, {"order_discount": t["order_discount"], "credit": t["credit"]})

@@ -44,6 +44,8 @@ class InvoiceRowOut(Schema):
     #: The id of the registration or order the row opens (its own screen: ``href``).
     id: uuid.UUID
     number: str | None
+    #: Issued but not sent to the member yet.
+    held: bool = False
     member: MemberRef | None
     summary: str
     status: str
@@ -140,7 +142,7 @@ def _order_row(order, today) -> dict:
         "member": {"id": order.purchaser_id, "name": str(order.purchaser)}, "summary": _order_summary(order, kind),
         "status": "open" if status == "sent" else status, "total": order.total, "amount_paid": paid, "amount_due": max(ZERO, order.total - paid),
         "due_date": invoice.due_date if invoice else order.due_date, "issued_at": invoice.issued_at if invoice else None,
-        "href": f"/finance/charges/{order.pk}" if kind == Kind.CHARGE else f"/shop/orders/{order.pk}",
+        "href": f"/finance/charges/{order.pk}" if kind == Kind.CHARGE else f"/shop/orders/{order.pk}", "held": bool(invoice and invoice.held),
     }  # fmt: skip
 
 
@@ -171,7 +173,7 @@ def _batch_row(batch) -> dict:
     return {
         "type": "registration", "id": batch.pk, "number": batch.invoice_number, "member": {"id": contact.pk, "name": str(contact)} if contact else None,
         "summary": batch.season.name, "status": status, "total": Decimal(str(item["total"])), "amount_paid": paid, "amount_due": max(ZERO, due),
-        "due_date": batch.invoice_due_date, "issued_at": batch.confirmed_at, "href": f"/finance/{batch.pk}",
+        "due_date": batch.invoice_due_date, "issued_at": batch.confirmed_at, "href": f"/finance/{batch.pk}", "held": batch.invoice_held,
     }  # fmt: skip
 
 

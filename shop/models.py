@@ -592,6 +592,9 @@ class Invoice(UUIDModel):
     issued_at = models.DateTimeField(_("issued at"), auto_now_add=True)
     due_date = models.DateField(_("due date"), blank=True, null=True)
     billing_snapshot = models.JSONField(_("billing snapshot"), blank=True, null=True)
+    #: Issued at a club that manages its invoices externally and not sent yet: the member cannot see it (``club.invoice_numbers``).
+    held = models.BooleanField(_("held"), default=False)
+    number_set_manually = models.BooleanField(_("number set manually"), default=False)
     #: Overdue reminders sent for a charge invoice, and when the last one went out.
     reminders_sent = models.PositiveSmallIntegerField(_("reminders sent"), default=0)
     last_reminder_at = models.DateTimeField(_("last reminder at"), blank=True, null=True)

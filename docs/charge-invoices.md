@@ -43,3 +43,13 @@ Prices entered *excluding* VAT, with VAT added on top, are not supported. Before
 - The release adds database migrations (`shop` 0012 to 0014): they run with the deploy like any other.
 - The new permission appears in the roles screen after the migration. The daily reminder job is created by the scheduler the first time it starts (like the other jobs).
 - Checked by the automated tests (`api/tests_charges.py`) and the full suite. The screens have not been looked at in a browser yet, and the PDF layout has not been reviewed by eye: send a test invoice to yourself first.
+
+## Clubs that manage invoices externally
+
+`Club.invoices_external` (control panel or club settings) applies to every invoice the club sends: registration, shop, charge, sponsor and tournament (not RosterChief's own invoices to the club). Rules live in `club/invoice_numbers.py`.
+
+- Numbers are still given automatically, and can be changed at any time by whoever manages that type of invoice. They stay unique across registration and shop invoices.
+- A new invoice is **held**: the member does not see it and gets no invoice email or reminder, and it is never overdue. Confirming a registration only mails that it is confirmed.
+- Staff **send** it from the invoice page. If the number was never replaced they are asked to confirm. The payment term starts then: the due date (and any instalments) moves on by the days the invoice was held. Early-payment discount deadlines do not move.
+- Invoices issued before the flag was switched on are not held. Held ones stay held if it is switched off, until sent.
+

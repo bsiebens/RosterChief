@@ -231,10 +231,11 @@ def _membership_rows(people, viewer):
     out = []
     for row in rows:
         batch = getattr(getattr(row, "registration_details", None), "batch", None)
-        invoice = batch if batch is not None and batch.invoice_number and batch.confirmed_at and not batch.cancelled_at else None
+        held = bool(batch and batch.invoice_held)  # not sent yet: no amounts or number for the family
+        invoice = batch if batch is not None and batch.invoice_number and batch.confirmed_at and not batch.cancelled_at and not held else None
         out.append({
             "member_id": row.member_id, "season": row.season.name, "status": row.status, "fee_status": row.fee_status,
-            "fee": str(row.fee_amount), "paid": str(row.amount_paid), "balance": str(membership_services.remaining_balance(row)),
+            "fee": None if held else str(row.fee_amount), "paid": str(row.amount_paid), "balance": None if held else str(membership_services.remaining_balance(row)),
             "invoice_id": invoice.pk if invoice and invoice.pk in allowed else None, "invoice_number": invoice.invoice_number if invoice else None,
             "requirements": [_requirement_item(item) for item in onboarding.checklist_for(row)],
         })

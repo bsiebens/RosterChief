@@ -32,7 +32,7 @@ def invoice_amounts(batch) -> list[tuple[datetime.date, Decimal]]:
     return [(due_date, amount) for index, due_date in enumerate(due_dates) if (amount := sum((part[index] for part in portions), ZERO)) > 0]
 
 
-def member_schedule(membership, due_dates: list[datetime.date], *, today: datetime.date) -> list[dict]:
+def member_schedule(membership, due_dates: list[datetime.date], *, today: datetime.date, held: bool = False) -> list[dict]:
     """Divide this person's fee into equal instalments. Each payment settles the oldest open amount first."""
     if not due_dates or membership.fee_status == ClubMembership.FeeStatus.WAIVED:
         return []
@@ -50,7 +50,7 @@ def member_schedule(membership, due_dates: list[datetime.date], *, today: dateti
     for due_date, amount in zip(due_dates, split_amount(total, len(due_dates)), strict=True):
         cumulative += amount
         remaining = min(amount, max(cumulative - paid, ZERO))
-        schedule.append({"due_date": due_date, "amount": amount, "remaining": remaining, "late": remaining > 0 and due_date < today})
+        schedule.append({"due_date": due_date, "amount": amount, "remaining": remaining, "late": remaining > 0 and due_date < today and not held})
     return schedule
 
 
@@ -60,13 +60,13 @@ def batch_schedule(batch, *, today: datetime.date | None = None) -> tuple[list[d
     if not due_dates:
         return [], {}
     today = today or timezone.localdate()
-    people = {detail.membership_id: member_schedule(detail.membership, due_dates, today=today) for detail in batch.details.all() if not detail.excluded}
+    people = {detail.membership_id: member_schedule(detail.membership, due_dates, today=today, held=batch.invoice_held) for detail in batch.details.all() if not detail.excluded}
     rows = []
     for index, due_date in enumerate(due_dates):
         amount = sum((schedule[index]["amount"] for schedule in people.values() if schedule), ZERO)
         remaining = sum((schedule[index]["remaining"] for schedule in people.values() if schedule), ZERO)
         if amount > 0:
-            rows.append({"due_date": due_date, "amount": amount, "remaining": remaining, "late": remaining > 0 and due_date < today})
+            rows.append({"due_date": due_date, "amount": amount, "remaining": remaining, "late": remaining > 0 and due_date < today and not batch.invoice_held})
     return rows, people
 
 
@@ -78,7 +78,7 @@ def membership_schedule(membership, *, today: datetime.date | None = None) -> li
     detail = getattr(membership, "registration_details", None)
     if detail is None or detail.excluded:
         return []
-    return member_schedule(membership, dates(detail.batch), today=today or timezone.localdate())
+    return member_schedule(membership, dates(detail.batch), today=today or timezone.localdate(), held=detail.batch.invoice_held)
 
 
 def membership_next(membership, *, today: datetime.date | None = None) -> dict | None:
@@ -140,7 +140,7 @@ def blocked_for_event(event, member, season, *, today: datetime.date | None = No
     if policy is None or event.kind not in policy.installment_block_kinds:
         return False
     detail = (
-        RegistrationDetails.objects.filter(member=member, membership__season=season, excluded=False, batch__confirmed_at__isnull=False, batch__cancelled_at__isnull=True)
+        RegistrationDetails.objects.filter(member=member, membership__season=season, excluded=False, batch__confirmed_at__isnull=False, batch__cancelled_at__isnull=True, batch__invoice_held=False)
         .exclude(batch__installment_offsets=[])
         .exclude(membership__status=ClubMembership.StatusChoices.CANCELLED)
         .select_related("batch", "membership")

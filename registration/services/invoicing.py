@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from django.db import transaction
 from django.utils import timezone
 
+from events.services.attendance import current_club
 from members.models import ClubMembership, Member
 from members.services import audit
 from members.services import memberships as fees
@@ -325,7 +326,9 @@ def confirm_invoice(actor, batch: RegistrationBatch, *, due_date: datetime.date 
     recompute(actor, batch)
     batch.invoice_number = _next_number(today)
     batch.confirmed_at = timezone.now()
-    batch.save(update_fields=["invoice_number", "invoice_due_date", "confirmed_at", "modified"])
+    club = current_club()
+    batch.invoice_held = bool(club and club.invoices_external)
+    batch.save(update_fields=["invoice_number", "invoice_held", "invoice_due_date", "confirmed_at", "modified"])
     batch.numbers_dropped = _place_requested_teams(actor, batch)  # read by the API response
     for d in batch.details.select_related("membership"):
         fees.sync_fee_status(d.membership)  # a fee of 0 (a volunteer, a credit line) is settled from now on
@@ -334,7 +337,11 @@ def confirm_invoice(actor, batch: RegistrationBatch, *, due_date: datetime.date 
     from registration.services import notifications
 
     # The registrant always hears that the registration is confirmed (one mail); ``send`` only decides whether the invoice PDF is attached to it.
-    transaction.on_commit(lambda: notifications.send_confirmed(batch.pk, with_invoice=send))
+    # A held invoice goes out later (``club.invoice_numbers``); the family only hears that the registration is confirmed.
+    if batch.invoice_held:
+        transaction.on_commit(lambda: notifications.send_confirmed_without_invoice(batch.pk))
+    else:
+        transaction.on_commit(lambda: notifications.send_confirmed(batch.pk, with_invoice=send))
     return batch
 
 

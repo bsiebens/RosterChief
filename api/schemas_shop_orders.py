@@ -432,6 +432,19 @@ class InvoiceItemOut(Schema):
     amount_due: Money
     payment_status: str
     is_overdue: bool
+    #: The club manages its invoices externally: the number can be changed.
+    number_editable: bool = False
+    #: Not sent yet: the member cannot see it.
+    held: bool = False
+
+
+class InvoiceNumberIn(Schema):
+    number: str
+
+
+class InvoiceReleaseIn(Schema):
+    #: Send although the invoice still has its automatic number.
+    confirm_automatic: bool = False
 
 
 class InvoiceLineOut(Schema):

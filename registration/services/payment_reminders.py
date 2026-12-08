@@ -58,7 +58,7 @@ def upcoming(today: datetime.date) -> dict[int, dict]:
     """Per lead time: how many registrations have a payment falling due exactly then that is not (fully) paid, the amount open and the due date."""
     found: dict[int, dict] = {}
     batches = (
-        RegistrationBatch.objects.filter(confirmed_at__isnull=False, cancelled_at__isnull=True, invoice_due_date__isnull=False)
+        RegistrationBatch.objects.filter(confirmed_at__isnull=False, cancelled_at__isnull=True, invoice_due_date__isnull=False, invoice_held=False)
         .select_related("season")
         .prefetch_related("details__membership__payments")
     )  # fmt: skip

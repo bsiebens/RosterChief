@@ -54,6 +54,9 @@ class RegistrationBatch(UUIDModel):
     cancelled_at = models.DateTimeField(_("cancelled at"), null=True, blank=True)
     confirmation_sent_at = models.DateTimeField(_("confirmation sent at"), null=True, blank=True)
     invoice_number = models.CharField(_("invoice number"), max_length=50, blank=True, unique=True, null=True)
+    #: Confirmed at a club that manages its invoices externally, invoice not sent yet: the family cannot see it (``club.invoice_numbers``).
+    invoice_held = models.BooleanField(_("invoice held"), default=False)
+    invoice_number_set_manually = models.BooleanField(_("invoice number set manually"), default=False)
     invoice_due_date = models.DateField(_("invoice due date"), null=True, blank=True)
     installment_offsets = models.JSONField(_("days between the first due date and later instalments"), default=list, blank=True)
     invoice_sent_at = models.DateTimeField(_("invoice sent at"), null=True, blank=True)

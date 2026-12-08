@@ -16,7 +16,8 @@ from ninja.errors import HttpError
 
 from api.auth import AUTHENTICATORS
 from api.routers.shop_orders import payment_out
-from api.schemas_shop_orders import Money, MoneyIn, PaymentIn, PaymentOut
+from api.schemas_shop_orders import InvoiceNumberIn, InvoiceReleaseIn, Money, MoneyIn, PaymentIn, PaymentOut
+from club import invoice_numbers
 from members.models import Member
 from members.services import access
 from members.services.errors import Invalid
@@ -96,6 +97,8 @@ class ChargeItemOut(Schema):
     issued_at: datetime.datetime | None
     created: datetime.datetime
     reminders_sent: int
+    #: Issued but not sent yet: the member cannot see it.
+    held: bool = False
 
 
 class ChargeSummaryOut(Schema):
@@ -136,6 +139,10 @@ class ChargeDetailOut(ChargeItemOut):
     can_cancel: bool
     can_remind: bool
     can_record_payment: bool
+    #: The club manages its invoices externally and this one was sent: the number can be changed.
+    number_editable: bool = False
+    #: The club manages its invoices externally: sending only issues the invoice, ``release`` sends it.
+    invoices_external: bool = False
     #: When the invoice is sent now, the member (and for a child the guardians) get it at this address.
     recipient_email: str
 
@@ -163,7 +170,7 @@ class ChargeSettingsIn(Schema):
 def open_filters(today: datetime.date):
     """(open, overdue) filters on orders that have an invoice: not paid, not cancelled; overdue is open and past the invoice's due date."""
     open_q = Q(invoice__isnull=False, payment_status__in=[Order.PaymentStatus.PENDING, Order.PaymentStatus.PARTIALLY_PAID]) & ~Q(fulfillment_status=Order.FulfillmentStatus.CANCELLED)
-    return open_q, open_q & Q(invoice__due_date__lt=today)
+    return open_q, open_q & Q(invoice__due_date__lt=today, invoice__held=False)
 
 
 def order_stats(base, today: datetime.date) -> dict:
@@ -218,7 +225,7 @@ def _item(order, today: datetime.date) -> dict:
         "id": order.pk, "status": svc.status_for(order, invoice, today), "number": invoice.number if invoice else None,
         "member": {"id": order.purchaser_id, "name": str(order.purchaser)}, "summary": _summary_text(order), "total": order.total,
         "amount_paid": paid, "amount_due": max(Decimal("0"), order.total - paid), "due_date": invoice.due_date if invoice else order.due_date,
-        "issued_at": invoice.issued_at if invoice else None, "created": order.created, "reminders_sent": invoice.reminders_sent if invoice else 0,
+        "issued_at": invoice.issued_at if invoice else None, "created": order.created, "reminders_sent": invoice.reminders_sent if invoice else 0, "held": bool(invoice and invoice.held),
     }  # fmt: skip
 
 
@@ -241,9 +248,11 @@ def _detail(order_id) -> dict:
         "last_reminder_at": invoice.last_reminder_at if invoice else None,
         "is_draft": draft,
         "can_cancel": not draft and not cancelled and item["amount_paid"] <= 0,
-        "can_remind": not draft and not cancelled and not paid_in_full,
+        "can_remind": not draft and not cancelled and not paid_in_full and not item["held"],
         "can_record_payment": not draft and not cancelled and not paid_in_full,
         "recipient_email": order.purchaser.contact_email,
+        "number_editable": invoice is not None and invoice_numbers.externally_managed(),
+        "invoices_external": invoice_numbers.externally_managed(),
     }
 
 
@@ -378,6 +387,28 @@ def delete(request, charge_id: uuid.UUID):
 def send(request, charge_id: uuid.UUID, payload: SendIn):
     _gate(request)
     svc.send(request.user, _get(charge_id), due_date=payload.due_date)
+    return _detail(charge_id)
+
+
+@router.put("/{charge_id}/number", response=ChargeDetailOut, summary="Change the invoice number", operation_id="update_charge_number")
+def update_number(request, charge_id: uuid.UUID, payload: InvoiceNumberIn):
+    """Only for clubs that manage their invoices externally (409 ``numbering_not_external`` otherwise); 422 on ``number`` when blank or taken."""
+    _gate(request)
+    invoice = _invoice(_get(charge_id))
+    if invoice is None:
+        raise HttpError(409, "Send the invoice first.")
+    invoice_numbers.change_invoice_number(request.user, invoice, payload.number)
+    return _detail(charge_id)
+
+
+@router.post("/{charge_id}/release", response=ChargeDetailOut, summary="Send a held invoice", operation_id="release_charge")
+def release(request, charge_id: uuid.UUID, payload: InvoiceReleaseIn):
+    """409 ``automatic_number`` (repeat with ``confirm_automatic``), ``already_sent`` or ``order_cancelled``."""
+    _gate(request)
+    invoice = _invoice(_get(charge_id))
+    if invoice is None:
+        raise HttpError(409, "Send the invoice first.")
+    invoice_numbers.release_invoice(request.user, invoice, confirm_automatic=payload.confirm_automatic)
     return _detail(charge_id)
 
 

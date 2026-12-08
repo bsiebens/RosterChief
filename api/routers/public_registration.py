@@ -212,7 +212,7 @@ def get_invoice_pdf(request, token: str):
     if (limited := _throttled(request, "status")) is not None:
         return limited
     batch = _batch(request, token)
-    if not batch.confirmed_at or batch.cancelled_at or not batch.invoice_number:
+    if not batch.confirmed_at or batch.cancelled_at or not batch.invoice_number or batch.invoice_held:
         raise HttpError(404, "Not found.")
     try:
         pdf = notifications.render_invoice_pdf(batch)
