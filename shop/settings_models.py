@@ -78,8 +78,8 @@ class ShopSettings(UUIDModel):
 
 
 class ShopNumberSequence(models.Model):
-    """The gapless counter behind the automatic numbers of one document type (``kind``: order, invoice, voucher, batch), one row
-    per scope (``"2026"``, ``"2026-11"`` or ``"all"``, see ``shop.services.numbering``). Independent of the pattern's text."""
+    """The gapless counter behind the automatic numbers of one document type (``kind``: order, invoice, voucher, batch, and
+    registration for the ``REG-`` invoices of ``registration.services.invoicing``), one row per scope (``"2026"``, ``"2026-11"`` or ``"all"``, see ``shop.services.numbering``). Independent of the pattern's text."""
 
     kind = models.CharField(_("kind"), max_length=20)
     scope = models.CharField(_("scope"), max_length=16)

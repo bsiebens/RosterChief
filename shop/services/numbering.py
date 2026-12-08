@@ -35,6 +35,16 @@ def _model(kind: str):
     return {"order": Order, "invoice": Invoice, "voucher": Voucher, "batch": ProductionBatch}[kind]
 
 
+def _taken(kind: str, number: str) -> bool:
+    if _model(kind).objects.filter(number=number).exists():
+        return True
+    if kind != "invoice":
+        return False
+    from registration.models import RegistrationBatch
+
+    return RegistrationBatch.objects.filter(invoice_number=number).exists()  # hand-typed: invoice numbers are unique across both
+
+
 def _kind(kind: str) -> str:
     if kind not in KINDS:
         raise Invalid("Unknown document type.", {"kind": ["Unknown document type."]})
@@ -110,11 +120,10 @@ def allocate(kind: str, on_date: datetime.date | None = None) -> str:
     on_date = on_date or timezone.localdate()
     pattern = pattern_for(kind)
     row = _row(_kind(kind), pattern, on_date, lock=True)
-    model = _model(kind)
     for _ in range(core.MAX_COLLISION_SKIPS):
         row.last_number += 1
         number = core.render(pattern, row.last_number, on_date)
-        if not model.objects.filter(number=number).exists():
+        if not _taken(kind, number):
             row.save(update_fields=["last_number"])
             return number
     raise RuntimeError("No free number was found for this pattern; change the pattern or the next number.")
@@ -128,11 +137,10 @@ def peek(kind: str, pattern: str | None = None, on_date: datetime.date | None = 
     scope = core.scope_key(pattern, on_date)
     row = ShopNumberSequence.objects.filter(kind=_kind(kind), scope=scope).first()
     seq = row.last_number if row else highest_issued(kind, pattern, on_date)
-    model = _model(kind)
     for _ in range(core.MAX_COLLISION_SKIPS):
         seq += 1
         number = core.render(pattern, seq, on_date)
-        if not model.objects.filter(number=number).exists():
+        if not _taken(kind, number):
             return number, seq
     raise Invalid("No free number was found for this pattern.", {"pattern": ["No free number was found for this pattern."]})
 
