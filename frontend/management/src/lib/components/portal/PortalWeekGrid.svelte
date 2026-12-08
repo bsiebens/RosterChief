@@ -89,6 +89,7 @@
 						{#if seg.height > 70}
 							<span class="mt-0.5 flex flex-wrap gap-1">
 								{#each seg.entry.attendance as row (row.id)}<span class="badge badge-xs border {statusStyle(row.status)}">{many ? `${firstName(row.member_id)} · ` : ''}{t(statusLabelKey(row.status))}</span>{/each}
+								{#each seg.entry.coaching as duty (duty.member_id)}<span class="badge badge-xs border border-line bg-subhead text-ink">{many ? `${firstName(duty.member_id)} · ` : ''}{duty.role}</span>{/each}
 							</span>
 						{/if}
 					</a>

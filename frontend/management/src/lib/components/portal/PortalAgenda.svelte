@@ -49,7 +49,7 @@
 						<div class="flex min-w-0 items-center gap-3">
 							<a class="min-w-0 flex-1 after:absolute after:inset-0 hover:text-brand focus:outline-none" href={href(event.event_id)} data-sveltekit-reset="false">
 								<span class="block truncate font-semibold text-ink {event.cancelled ? 'line-through' : ''}">{event.title}</span>
-								<span class="mt-0.5 flex flex-wrap items-center gap-1.5"><span class="badge badge-xs border {kindStyle(event.kind).chip}">{t(kindLabelKey(event.kind))}</span>{#if event.cancelled}<span class="badge badge-xs badge-error">{t('portal.cancelled')}</span>{/if}{#if entry.attendance[0]?.going_count != null}<span class="text-xs text-muted">{t('portal.n_going', { n: entry.attendance[0].going_count })}</span>{/if}</span>
+								<span class="mt-0.5 flex flex-wrap items-center gap-1.5"><span class="badge badge-xs border {kindStyle(event.kind).chip}">{t(kindLabelKey(event.kind))}</span>{#if event.cancelled}<span class="badge badge-xs badge-error">{t('portal.cancelled')}</span>{/if}{#if (entry.attendance[0] ?? entry.coaching[0])?.going_count != null}<span class="text-xs text-muted">{t('portal.n_going', { n: (entry.attendance[0] ?? entry.coaching[0]).going_count ?? 0 })}</span>{/if}</span>
 							</a>
 							{@render score(entry)}
 						</div>

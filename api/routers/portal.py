@@ -20,6 +20,7 @@ from events.models import Attendance, Event, EventAttachment, EventTask, GameTim
 from events.services import attachments as attachment_svc
 from events.services import attendance, follows, officiating_invitations, referees
 from events.services import lineup as lineup_svc
+from events.services.calendar import staff_rows
 from events.services import tasks as task_svc
 from events.services.attachments import ALLOWED_EXTENSIONS, MAX_ATTACHMENT_BYTES
 from formbuilder.models import FormSend, Submission
@@ -244,7 +245,8 @@ def portal_home(request):
         .order_by("event__start", "member_id", "id")
     )
     blockers = _blockers(events, now)
-    counts = _going_counts({row.event_id for row in events})
+    staffing = staff_rows(people, Event.objects.filter(start__range=(window_start, window_end)))
+    counts = _going_counts({row.event_id for row in events} | {row.event.pk for row in staffing})
     fees = ClubMembership.objects.filter(member_id__in=people).select_related("season", "registration_details__batch").prefetch_related("payments")
     invoices = invoice_access.downloadable_invoices(viewer)
     sends = list(
@@ -263,6 +265,11 @@ def portal_home(request):
             [_attendance(row, blockers.get(row.pk), counts) for row in events] + _requirement_rows(people, events, now),
             key=lambda row: (row["start"], str(row["member_id"])),
         ),
+        #: events someone is on the staff for without an answer of their own (coach, manager, ...)
+        "coaching": [
+            {**_event_display(row.event), "member_id": row.member_id, "role": row.role, "going_count": counts.get(row.event.pk, {}).get("going"), "invited_count": counts.get(row.event.pk, {}).get("invited")}
+            for row in sorted(staffing, key=lambda row: (row.event.start, str(row.member_id)))
+        ],
         "tasks": _open_tasks(viewer, people, events, now),
         "officiating": [
             {
@@ -452,13 +459,13 @@ def _open_tasks(viewer, people, rows, now):
 
 
 def _visible_event(request, event_id):
-    """The event if this person or one of their children has an answer or an officiating invitation on it, plus whether they are in its audience."""
+    """The event if this person or one of their children has an answer, a staff role or an officiating invitation on it, plus whether they are in its audience."""
     viewer = _viewer(request)
     event = Event.objects.select_related("location", "opponent").filter(pk=event_id).first()
     if event is None:
         raise HttpError(404, "Not found.")
     people = _people(viewer)
-    in_audience = Attendance.objects.filter(event=event, member_id__in=people).exists()
+    in_audience = Attendance.objects.filter(event=event, member_id__in=people).exists() or bool(staff_rows(people, Event.objects.filter(pk=event.pk)))
     if not in_audience and not any(offer.event.pk == event.pk for offer in officiating_invitations.opportunities(people, now=timezone.now())):
         raise HttpError(404, "Not found.")
     return viewer, people, event, in_audience

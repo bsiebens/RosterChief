@@ -1,6 +1,6 @@
 """The personal calendar link: one secret iCalendar feed per account (``CalendarFeed``), served without login at
 ``GET /api/v1/public/calendar/<token>.ics``. It holds the events of the signed-in person and of the children they manage (the same people
-the member app shows). The token is the opt-in: switching the link off removes it, replacing it makes the old link stop working at once.
+the member app shows), as player and as staff. The token is the opt-in: switching the link off removes it, replacing it makes the old link stop working at once.
 Every change is audited."""
 
 import datetime
@@ -9,7 +9,8 @@ import secrets
 from django.db import transaction
 from django.utils import timezone
 
-from events.models import ASSUMED_EVENT_DURATION, Attendance, CalendarFeed
+from events.models import ASSUMED_EVENT_DURATION, Attendance, CalendarFeed, Event
+from events.services.calendar import StaffRow, staff_rows
 from members.models import Member
 from members.services import audit
 
@@ -93,7 +94,7 @@ def _description(row, *, host: str) -> str:
     lines = []
     if event.gathering:
         lines.append(f"Gathering: {timezone.localtime(event.gathering):%H:%M}")
-    lines.append(f"Answer: {row.get_status_display()}")
+    lines.append(f"Role: {row.role}" if isinstance(row, StaffRow) else f"Answer: {row.get_status_display()}")
     if event.opponent_id:
         lines.append(f"Opponent: {event.opponent.name}")
     if event.cancelled:
@@ -129,13 +130,12 @@ def _vevent(row, viewer: Member, host: str) -> list[str]:
 
 
 def build_ics(viewer: Member, people: dict, *, club_name: str, host: str, now: datetime.datetime | None = None) -> str:
-    """The calendar of ``viewer`` and the managed children in ``people`` (``{member id: Member}``, viewer included)."""
+    """The calendar of ``viewer`` and the managed children in ``people`` (``{member id: Member}``, viewer included): the events they answer
+    and those they are on the staff for."""
     now = now or timezone.now()
-    rows = (
-        Attendance.objects.filter(member_id__in=people, event__start__range=(now - BACK, now + AHEAD))
-        .select_related("event__location", "event__opponent", "member")
-        .order_by("event__start", "member_id", "id")
-    )
+    window = (now - BACK, now + AHEAD)
+    answers = Attendance.objects.filter(member_id__in=people, event__start__range=window).select_related("event__location", "event__opponent", "member")
+    rows = sorted([*answers, *staff_rows(people, Event.objects.filter(start__range=window))], key=lambda row: (row.event.start, str(row.member_id), str(row.event.pk)))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN", f"X-WR-CALNAME:{_escape(club_name)}", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
     for row in rows:
         lines += _vevent(row, viewer, host)

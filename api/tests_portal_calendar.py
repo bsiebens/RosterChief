@@ -10,9 +10,10 @@ from django_tenants.utils import schema_context
 from club.models import Club, Domain
 from club.services import create_club, ensure_member_for_user
 from controlpanel.tests import PASSWORD, make_user
-from events.models import Attendance, Event, Location
+from events.models import Attendance, Event, Location, Season
 from events.services.calendar_feed import _fold
 from members.models import AuditEntry, Family, FamilyMembership, Member
+from teams.models import Position, StaffAssignment, Team
 
 Role = FamilyMembership.FamilyRole
 
@@ -83,6 +84,30 @@ class CalendarFeedTests(TestCase):
         token = self.call("put", "/portal/me/calendar-feed", self.parent).json()["url_token"]
         self.assertEqual(self.feed(token, host="testserver").status_code, 404)
         self.assertEqual(Client().put("/api/v1/portal/me/calendar-feed", HTTP_HOST=self.host).status_code, 401)
+
+    def test_coached_team_events_are_added_to_the_feed_and_home(self):
+        with schema_context(self.club.schema_name):
+            today = timezone.localdate()
+            season = Season.get_current() or Season.objects.create(start_date=today - datetime.timedelta(days=100), end_date=today + datetime.timedelta(days=100))
+            team = Team.objects.create(name="U12")
+            position = Position.objects.create(name="Head coach", staff_position=True)
+            StaffAssignment.objects.create(team=team, member=self.viewer, season=season, position=position)
+            coached = Event.objects.create(title="Coached practice", kind="training", start=timezone.now() + datetime.timedelta(days=6), season=season)
+            coached.teams.add(team)
+        token = self.call("put", "/portal/me/calendar-feed", self.parent).json()["url_token"]
+        text = self.feed(token).content.decode().replace("\r\n ", "")
+        self.assertEqual(text.count("BEGIN:VEVENT"), 4)  # the three answers plus the coached one
+        self.assertIn("SUMMARY:Coached practice\r\n", text)
+        self.assertIn("Role: Head coach", text)
+        home = self.call("get", "/portal/home", self.parent).json()
+        self.assertEqual([(row["title"], row["role"], row["member_id"]) for row in home["coaching"]], [("Coached practice", "Head coach", str(self.viewer.pk))])
+        self.assertEqual(self.call("get", f"/portal/events/{coached.pk}", self.parent).status_code, 200)
+        self.assertEqual(self.call("get", f"/portal/events/{coached.pk}", self.stranger).status_code, 404)
+        # Asked to answer it as well (they also play): the answer replaces the staff row.
+        with schema_context(self.club.schema_name):
+            Attendance.objects.get_or_create(event=coached, member=self.viewer)
+        self.assertEqual(self.call("get", "/portal/home", self.parent).json()["coaching"], [])
+        self.assertEqual(self.feed(token).content.decode().count("BEGIN:VEVENT"), 4)
 
     def test_feed_has_own_and_childrens_events_only(self):
         token = self.call("put", "/portal/me/calendar-feed", self.parent).json()["url_token"]

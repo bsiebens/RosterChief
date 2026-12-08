@@ -8,7 +8,7 @@
 	import { getLang, t } from '#lib/i18n.svelte.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { api } from '#lib/management-api.ts';
-	import type { CalendarEntry, EventExtras, FollowState, OfficiatingOpportunity, OpenTask, PortalEvent, PortalEventDisplay, PortalTask } from '#lib/portal.ts';
+	import type { CalendarEntry, CoachingDuty, EventExtras, FollowState, OfficiatingOpportunity, OpenTask, PortalEvent, PortalEventDisplay, PortalTask } from '#lib/portal.ts';
 	import { day, money } from '#lib/shop.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import AccountMenu from '#lib/components/AccountMenu.svelte';
@@ -120,6 +120,13 @@
 		const now = new Date();
 		const end = new Date(now);
 		end.setDate(end.getDate() + 14);
+		for (const duty of coaching) {
+			const start = new Date(duty.start);
+			if (duty.cancelled || start <= now || start >= end || nextEvents.some(([row]) => row.event_id === duty.event_id)) continue;
+			let item = items.find((entry) => entry.key === duty.event_id);
+			if (!item) items.push((item = { key: duty.event_id, event: duty, badges: [] }));
+			item.badges.push({ text: `${people.length > 1 ? `${firstName(duty.member_id)} · ` : ''}${duty.role}`, cls: 'border-line bg-subhead text-ink', status: 'duty', who: firstName(duty.member_id) });
+		}
 		for (const offer of offers) {
 			if (offer.status !== 'signed_up' && offer.status !== 'assigned') continue;
 			const start = new Date(offer.start);
@@ -150,22 +157,24 @@
 
 	const monthKey = $derived(dateKey(month).slice(0, 7));
 	const offers = $derived((data.home.officiating ?? []).filter((offer) => !selected || offer.member_id === selected));
+	const coaching = $derived((data.home.coaching ?? []).filter((duty) => !selected || duty.member_id === selected));
 	const officiatingInvites = $derived(offers.filter((offer) => offer.status === 'invited' && offer.signup_open));
-	function calendarEntries(rows: PortalEvent[], opportunities: OfficiatingOpportunity[]) {
+	function calendarEntries(rows: PortalEvent[], opportunities: OfficiatingOpportunity[], duties: CoachingDuty[]) {
 		const grouped = new Map<string, CalendarEntry>();
 		const groupFor = (event: PortalEventDisplay) => {
 			let group = grouped.get(event.event_id);
 			if (!group) {
-				group = { event, attendance: [], officiating: [] };
+				group = { event, attendance: [], officiating: [], coaching: [] };
 				grouped.set(event.event_id, group);
 			}
 			return group;
 		};
 		for (const row of rows) groupFor(row).attendance.push(row);
 		for (const offer of opportunities) groupFor(offer).officiating.push(offer);
+		for (const duty of duties) groupFor(duty).coaching.push(duty);
 		return [...grouped.values()].sort((a, b) => Date.parse(a.event.start) - Date.parse(b.event.start));
 	}
-	const calendar = $derived(calendarEntries(events, offers));
+	const calendar = $derived(calendarEntries(events, offers, coaching));
 	// The phone list can be narrowed to games, practices or the duties the family was asked to do.
 	let kindFilter = $state('all');
 	const listEntries = $derived(calendar.filter(({ event, officiating }) => kindFilter === 'all' || (kindFilter === 'crew' ? officiating.length > 0 : event.kind === kindFilter)));
@@ -190,7 +199,8 @@
 		if (!id) return undefined;
 		return calendarEntries(
 			data.home.events.filter((event) => event.event_id === id),
-			(data.home.officiating ?? []).filter((offer) => offer.event_id === id)
+			(data.home.officiating ?? []).filter((offer) => offer.event_id === id),
+			(data.home.coaching ?? []).filter((duty) => duty.event_id === id)
 		)[0];
 	});
 	const offerKey = (offer: OfficiatingOpportunity) => `${offer.event_id}-${offer.role}-${offer.member_id}`;
@@ -418,7 +428,12 @@
 	{/if}
 {/snippet}
 
+{#snippet staffLine(duty: CoachingDuty)}
+	<p class="flex min-h-9 items-center justify-between gap-3 py-1 text-sm"><span class="min-w-0 truncate font-semibold">{memberName(duty.member_id)}</span><span class="badge badge-sm badge-outline">{duty.role}</span></p>
+{/snippet}
+
 {#snippet replyStack(entry: CalendarEntry)}
+	{#each entry.coaching as duty (duty.member_id)}{@render staffLine(duty)}{/each}
 	{#each entry.attendance as row (row.id)}{@render rsvp(row, true)}{/each}
 	{#each entry.officiating as offer (offerKey(offer))}{@render officiating(offer)}{/each}
 {/snippet}
@@ -712,7 +727,7 @@
 <Sheet open={!!detail} title={detail?.event.title ?? calendarLabel} onclose={() => void goto(tab === 'calendar' ? calendarLink : '/member', { reset: false, replace: true })}>
 	{#if detail}
 		{@const event = detail.event}
-		{@const audience = detail.attendance.length > 0}
+		{@const audience = detail.attendance.length > 0 || detail.coaching.length > 0}
 		<div class="grid gap-4 p-3 pt-0">
 			<div class="overflow-hidden rounded-box"><EventHero {event} {background} {crest} /></div>
 			<div class="card card-body">
@@ -780,7 +795,12 @@
 					{/if}
 				</div>
 			{/if}
-			{#if audience}
+			{#if detail.coaching.length}
+				<section class="card card-body py-2">
+					<div class="divide-y divide-rule">{#each detail.coaching as duty (duty.member_id)}{@render staffLine(duty)}{/each}</div>
+				</section>
+			{/if}
+			{#if detail.attendance.length}
 				<section class="card card-body">
 					<h2 class="card-title"><UserRound size={16} aria-hidden="true" />{t('portal.reply')}</h2>
 					<div class="divide-y divide-rule">{#each detail.attendance as row (row.id)}{@render rsvp(row, false, false, phone)}{/each}</div>
@@ -791,7 +811,7 @@
 					<div class="divide-y divide-rule">{#each detail.officiating as offer (offerKey(offer))}{@render officiating(offer)}{/each}</div>
 				</section>
 			{/if}
-			<!-- A request to referee or officiate is only that: line-up, tasks and files are for the people invited to play. -->
+			<!-- A request to referee or officiate is only that: line-up, tasks and files are for the people invited to play and their staff. -->
 			{#if audience && extras?.roster?.length}
 				{@const roster = extras.roster}
 				<section class="card card-body" id="who-going">

@@ -8,10 +8,12 @@ through.
 """
 
 import datetime
+from dataclasses import dataclass
 
 from django.db.models import Exists, OuterRef, Prefetch, Q
 
-from events.models import Event
+from events.models import Attendance, Event
+from events.services.attendance import _season_resolver
 from members.models import GroupMembership, Member
 from teams.models import StaffAssignment, TeamMembership
 
@@ -60,3 +62,39 @@ def audience_q(member) -> Q:
     invited = Event.invited_members.through.objects.filter(event_id=OuterRef("pk"), member_id=member_id)
     excluded = Event.excluded_members.through.objects.filter(event_id=OuterRef("pk"), member_id=member_id)
     return (Q(club_wide=True) | Exists(on_roster) | Exists(on_staff) | Exists(in_group) | Exists(invited)) & ~Exists(excluded)
+
+
+@dataclass
+class StaffRow:
+    """An event someone is on the staff for (coach, manager, ...) without being asked to answer it."""
+
+    event: Event
+    member: Member
+    role: str
+
+    @property
+    def member_id(self):
+        return self.member.pk
+
+
+def staff_rows(member_ids, events) -> list[StaffRow]:
+    """One row per event in ``events`` (a queryset) and person of ``member_ids`` who is on the staff of one of its teams in the event's season.
+
+    Staff get no attendance row, so the member app and the calendar feed add these to the answers. Left out: people who have an
+    attendance row for the event (they also play, or were invited) and people the event excludes. A fixed number of queries."""
+    assignments = list(StaffAssignment.objects.filter(member_id__in=list(member_ids)).select_related("member", "position").order_by("position__ordering", "position__name"))
+    if not assignments:
+        return []
+    events = list(events.filter(teams__in={a.team_id for a in assignments}).select_related("location", "opponent").prefetch_related("teams", "excluded_members").distinct())
+    answered = set(Attendance.objects.filter(event__in=events, member_id__in=list(member_ids)).values_list("event_id", "member_id"))
+    season_of = _season_resolver()
+    rows = []
+    for event in events:
+        season_id = season_of(event)
+        team_ids = {team.pk for team in event.teams.all()}
+        skip = {member.pk for member in event.excluded_members.all()} | {member_id for event_id, member_id in answered if event_id == event.pk}
+        for a in assignments:
+            if a.season_id == season_id and a.team_id in team_ids and a.member_id not in skip:
+                rows.append(StaffRow(event, a.member, a.position.name))
+                skip.add(a.member_id)
+    return rows

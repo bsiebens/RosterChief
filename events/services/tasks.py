@@ -3,7 +3,7 @@
 Who may do what
 * **See** an event's tasks and who claimed them (``can_view_event_extras``, shared with attachments): everyone who got
   into the management app (``access.can_access_management``), and the event's audience: an account whose own member,
-  or a child in a family where that member is a parent/guardian, has an attendance row on the event.
+  or a child in a family where that member is a parent/guardian, has an attendance row on the event or is on the staff of one of its teams.
 * **Create, edit, delete** tasks (``can_manage_tasks``): ``access.can_manage_attendance`` -- settings holders and
   managers (a management position) of any of the event's teams. Assistant staff without a management position and
   managers of other teams only see them.
@@ -30,6 +30,7 @@ from django.db import transaction
 
 from events.models import Attendance, Event, EventTask, EventTaskClaim
 from events.services.attendance import current_club
+from events.services.calendar import staff_rows
 from members.models import FamilyMembership, Member
 from members.services import access, audit
 from members.services.errors import Invalid, NotAllowed
@@ -62,13 +63,13 @@ def people_of(actor) -> set:
 
 def can_view_event_extras(user, event: Event) -> bool:
     """May ``user`` see ``event``'s tasks and attachments? Everyone in the management app, plus the event's audience
-    (their own member or one of their children has an attendance row on it)."""
+    (their own member or one of their children has an attendance row on it or is on its staff)."""
     if user is None or not user.is_authenticated or not user.is_active:
         return False
     if access.can_access_management(user):
         return True
     people = people_of(user)
-    return bool(people) and Attendance.objects.filter(event=event, member_id__in=people).exists()
+    return bool(people) and (Attendance.objects.filter(event=event, member_id__in=people).exists() or bool(staff_rows(people, Event.objects.filter(pk=event.pk))))
 
 
 def can_manage_tasks(user, event: Event) -> bool:
