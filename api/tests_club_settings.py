@@ -120,6 +120,14 @@ class ClubSettingsApiTests(TestCase):
         self.assertEqual(len(self.audit("club.settings_updated")), 1)
         self.assertEqual(self.club_now().primary_color, "#1e40af")
 
+    def test_invoices_managed_externally_is_a_switch(self):
+        self.assertFalse(self.admin("get", "").json()["invoices_external"])
+        r = self.admin("patch", "", {"invoices_external": True})
+        self.assertEqual((r.status_code, r.json()["invoices_external"]), (200, True), r.content)
+        self.assertTrue(self.club_now().invoices_external)
+        self.assertEqual(self.audit("club.settings_updated")[-1].changes["invoices_external"], {"from": False, "to": True})
+        self.assertFalse(self.admin("patch", "", {"invoices_external": False}).json()["invoices_external"])
+
     def test_empty_string_clears_a_colour(self):
         self.admin("patch", "", {"primary_color": "#1e40af", "primary_text_color": "#ffffff"})
         r = self.admin("patch", "", {"primary_color": "", "primary_text_color": ""})

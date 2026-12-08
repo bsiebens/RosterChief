@@ -18,10 +18,12 @@ from members.services.members import MAX_PHOTO_BYTES, PHOTO_FORMATS
 TEXT_FIELDS = ("name", "legal_name", "contact_email", "website", "legal_address", "legal_zip_code", "legal_city", "legal_country", "vat_id", "payment_instructions")
 COLOR_FIELDS = ("primary_color", "secondary_color", "primary_text_color", "secondary_text_color")
 FIELDS = TEXT_FIELDS + COLOR_FIELDS
+BOOL_FIELDS = ("invoices_external",)
 
 
 def settings_out(club: Club) -> dict:
     data = {name: str(getattr(club, name) or "") for name in FIELDS}
+    data.update({name: getattr(club, name) for name in BOOL_FIELDS})
     data["logo_url"] = club.logo.url if club.logo else None
     data["event_background_url"] = club.event_background.url if club.event_background else None
     return data
@@ -60,6 +62,11 @@ def update_settings(actor, club: Club, values: dict) -> Club:
     changes = audit.diff(club, {k: str(v) if v is not None else "" for k, v in new.items()}) if new else {}
     # diff() compares to the stored value; CountryField values are Country objects, compare as strings
     changes = {k: c for k, c in changes.items() if str(c["from"] or "") != str(c["to"] or "")}
+    for name in BOOL_FIELDS:
+        value = values.get(name)
+        if value is not None and value != getattr(club, name):
+            new[name] = value
+            changes[name] = {"from": getattr(club, name), "to": value}
     if not changes:
         return club
     for name in changes:

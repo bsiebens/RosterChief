@@ -49,7 +49,7 @@ EXCLUDED_FIELDS = {"shop.shopsettings": {"credentials_encrypted"}}
 CLUB_FIELDS = {
     "name", "legal_name", "contact_email", "website", "legal_address", "legal_zip_code", "legal_city", "legal_country",
     "vat_id", "payment_instructions", "logo", "event_background", "primary_color", "secondary_color", "primary_text_color",
-    "secondary_text_color", "shop_enabled", "season_start", "season_duration_months",
+    "secondary_text_color", "shop_enabled", "invoices_external", "season_start", "season_duration_months",
 }
 IMAGE_EXTENSIONS = {"AVIF": ".avif", "GIF": ".gif", "JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "BMP": ".bmp", "TIFF": ".tif"}
 SVG_NAMESPACE = "{http://www.w3.org/2000/svg}"

@@ -131,6 +131,7 @@ class ClubDetailOut(ClubListOut):
     season_duration_months: int
     primary_color: str  # "#rrggbb" or "" when the club uses the theme default
     secondary_color: str
+    invoices_external: bool
     domains: list[str]
     admins: list[ClubAdminOut]
 
@@ -152,6 +153,7 @@ class ClubDetailOut(ClubListOut):
             season_duration_months=club.season_duration_months,
             primary_color=club.primary_color,
             secondary_color=club.secondary_color,
+            invoices_external=club.invoices_external,
             domains=domains,
             admins=[ClubAdminOut.of(u, club) for u in admins],
         )
@@ -188,6 +190,7 @@ class ClubUpdateIn(Schema):
     season_duration_months: int | None = None
     primary_color: str | None = None  # "#rrggbb"; "" resets to the theme default
     secondary_color: str | None = None
+    invoices_external: bool | None = None
 
 
 class ClubDeleteIn(Schema):

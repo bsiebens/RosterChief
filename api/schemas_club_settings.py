@@ -23,6 +23,7 @@ class ClubSettingsOut(Schema):
     secondary_color: str
     primary_text_color: str
     secondary_text_color: str
+    invoices_external: bool
 
 
 class ClubSettingsPatch(Schema):
@@ -42,6 +43,7 @@ class ClubSettingsPatch(Schema):
     secondary_color: str | None = None
     primary_text_color: str | None = None
     secondary_text_color: str | None = None
+    invoices_external: bool | None = None
 
 
 class PreviewOut(Schema):
