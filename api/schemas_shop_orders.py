@@ -291,6 +291,11 @@ class SettingsOut(Schema):
     #: The anonymous public web store, independent of ``shop_open`` (members).
     public_shop_open: bool = False
     public_closed_message: str = ""
+    #: Websites (https://www.myclub.be) that may embed the public store and order from it; empty: only the club's own /store.
+    embed_origins: list[str] = []
+    #: Unpaid public orders are cancelled after this many days (stock released); null: never.
+    public_unpaid_expiry_days: int | None = None
+    public_terms_url: str = ""
     pickup_instructions: str
     club_payment_instructions: str
     numbering: list[NumberingOut]
@@ -312,6 +317,10 @@ class SettingsIn(Schema):
     closed_message: str | None = Field(None, max_length=2000)
     public_shop_open: bool | None = None
     public_closed_message: str | None = Field(None, max_length=2000)
+    embed_origins: list[str] | None = Field(None, max_length=50)
+    #: 0 or null switches the expiry off.
+    public_unpaid_expiry_days: int | None = Field(None, ge=0, le=365)
+    public_terms_url: str | None = Field(None, max_length=200)
     pickup_instructions: str | None = Field(None, max_length=2000)
     #: Per document type (``order``, ``invoice``, ``voucher``, ``batch``): a new pattern and/or the next sequence value.
     numbering: dict[str, NumberingIn] | None = None

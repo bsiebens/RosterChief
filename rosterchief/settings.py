@@ -106,6 +106,7 @@ MIDDLEWARE = [
     "controlpanel.middleware.MaintenanceMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "api.legacy.middleware.PublicApiCorsMiddleware",
+    "shop.middleware.PublicStoreCorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
