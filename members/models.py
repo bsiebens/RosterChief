@@ -104,6 +104,8 @@ class Member(UUIDModel):
     staff_photo = MemberPhotoField(_("staff picture"), upload_to=member_photo_path, storage=get_private_storage, blank=True)
     photo_public_consent = models.BooleanField(_("show the player and staff pictures on the public website/API"), default=False)
     #: Opt-in by the person themself: the other parents / guardians in their family see their events (read-only) in their calendar.
+    #: Own calendar link only: entries start at the meet-up time (when the event has one) instead of the real start.
+    calendar_from_gathering = models.BooleanField(_("start my calendar entries at the gathering time"), default=False)
     share_calendar = models.BooleanField(_("show my events in the calendar of the other parents in my family"), default=False)
 
     date_of_birth = models.DateField(_("date of birth"), null=True, blank=True)

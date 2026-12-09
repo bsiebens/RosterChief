@@ -93,12 +93,14 @@ def _answer(row) -> str:
     return row.role if isinstance(row, StaffRow) else row.get_status_display()
 
 
-def _description(rows: list, *, host: str) -> str:
+def _description(rows: list, *, host: str, from_gathering: bool = False) -> str:
     """One event, whoever of the family is part of it: the meet-up time, then the answer (or staff role) of each person."""
     event = rows[0].event
     lines = []
     if event.gathering:
         lines.append(f"Gathering: {timezone.localtime(event.gathering):%H:%M}")
+        if from_gathering and event.gathering < event.start:
+            lines.append(f"Start: {timezone.localtime(event.start):%H:%M}")
     if len(rows) == 1:
         lines.append(f"Role: {rows[0].role}" if isinstance(rows[0], StaffRow) else f"Answer: {rows[0].get_status_display()}")
     else:
@@ -115,8 +117,11 @@ def _description(rows: list, *, host: str) -> str:
 
 def _vevent(rows: list, viewer: Member, host: str, *, alarm: bool = True) -> list[str]:
     """One VEVENT for an event and everyone (``rows``: the viewer, their children, co-parents) who is part of it. The title carries
-    names only when the viewer is not part of it themself."""
+    names only when the viewer is not part of it themself. With the viewer's ``calendar_from_gathering`` the entry begins at the meet-up time
+    (the real start goes in the description); the reminder stays an hour before that."""
     event = rows[0].event
+    from_gathering = viewer.calendar_from_gathering and event.gathering is not None and event.gathering < event.start
+    begin = event.gathering if from_gathering else event.start
     end = event.end if event.end and event.end > event.start else event.start + ASSUMED_EVENT_DURATION
     title = event.title if any(row.member_id == viewer.pk for row in rows) else f"{event.title} ({', '.join(row.member.first_name for row in rows)})"
     lines = [
@@ -124,16 +129,16 @@ def _vevent(rows: list, viewer: Member, host: str, *, alarm: bool = True) -> lis
         f"UID:{event.pk}@{host}",
         f"DTSTAMP:{_utc(event.modified)}",
         f"LAST-MODIFIED:{_utc(event.modified)}",
-        f"DTSTART:{_utc(event.start)}",
+        f"DTSTART:{_utc(begin)}",
         f"DTEND:{_utc(end)}",
         f"SUMMARY:{_escape(title)}",
     ]
     if place := _location(event.location):
         lines.append(f"LOCATION:{_escape(place)}")
-    lines.append(f"DESCRIPTION:{_escape(_description(rows, host=host))}")
+    lines.append(f"DESCRIPTION:{_escape(_description(rows, host=host, from_gathering=viewer.calendar_from_gathering))}")
     lines.append(f"STATUS:{'CANCELLED' if event.cancelled else 'CONFIRMED'}")
     if alarm and not event.cancelled:
-        before = ALARM + (event.start - event.gathering if event.gathering and event.gathering < event.start else datetime.timedelta())
+        before = ALARM + (event.start - event.gathering if event.gathering and event.gathering < event.start and not from_gathering else datetime.timedelta())
         lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_escape(event.title)}", f"TRIGGER:-PT{int(before.total_seconds() // 60)}M", "END:VALARM"]
     lines.append("END:VEVENT")
     return lines

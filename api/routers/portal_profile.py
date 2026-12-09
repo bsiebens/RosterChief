@@ -44,6 +44,7 @@ class ProfileIn(Schema):
     emergency_phone: str | None = None
     photo_public_consent: bool | None = None
     share_calendar: bool | None = None
+    calendar_from_gathering: bool | None = None
 
 
 def _person(viewer, member):
@@ -52,6 +53,7 @@ def _person(viewer, member):
     return {
         #: only offered to the person themself, and only when there is another parent to share with
         "share_calendar": member.share_calendar if partners else None, "co_parents": partners,
+        "calendar_from_gathering": member.calendar_from_gathering if member.pk == viewer.pk else None,
         "id": member.pk, "is_self": member.pk == viewer.pk, "name": str(member), "first_name": member.first_name, "last_name": member.last_name,
         "email": member.email or "", "date_of_birth": member.date_of_birth, "phone": str(member.phone) if member.phone else "",
         "emergency_phone": str(member.emergency_phone) if member.emergency_phone else "", "photo_consent": member.photo_public_consent, "photo_url": member.photo_url,
@@ -81,10 +83,11 @@ def profile(request):
 def update_profile(request, member_id: UUID, payload: ProfileIn):
     viewer, member = _own(request, member_id)
     values = dict(payload.dict(exclude_unset=True).items())
-    if values.get("share_calendar") is None:
-        values.pop("share_calendar", None)
-    elif member.pk != viewer.pk:
-        raise HttpError(403, "Only the person themself can share their calendar.")
+    for key in ("share_calendar", "calendar_from_gathering"):
+        if values.get(key) is None:
+            values.pop(key, None)
+        elif member.pk != viewer.pk:
+            raise HttpError(403, "Only the person themself can change their own calendar settings.")
     for key in ("phone", "emergency_phone"):
         if key in values:
             values[key] = values[key].strip() or None
