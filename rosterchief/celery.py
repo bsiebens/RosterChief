@@ -44,6 +44,7 @@ app.conf.beat_schedule = {
     "events-refresh-standings": {"task": "events.refresh_standings", "schedule": crontab(hour=4, minute=30)},
     "members-send-requirement-reminders": {"task": "members.send_requirement_reminders", "schedule": crontab(hour=7, minute=30)},  # daily: documents expiring / expired / missing
     "registration-send-payment-reminders": {"task": "registration.send_payment_reminders", "schedule": crontab(hour=8, minute=15)},  # daily: payments falling due in 10 / 5 days, for the people who handle payments
+    "shop-expire-unpaid-public-orders": {"task": "shop.expire_unpaid_public_orders", "schedule": crontab(hour=3, minute=40)},  # daily: unpaid public store orders past the club's expiry
     "shop-send-charge-reminders": {"task": "shop.send_charge_reminders", "schedule": crontab(hour=8, minute=0)},  # daily: overdue charge invoices
     "tournaments-send-due-alerts": {"task": "tournaments.send_due_alerts", "schedule": crontab()},  # every minute: games and blocks starting within 5 minutes
     "tournaments-invoice-due-balances": {"task": "tournaments.invoice_due_balances", "schedule": crontab(hour=7, minute=0)},  # daily: balance invoices of guest teams a week before the tournament

@@ -17,7 +17,7 @@ from api.schemas_shop_orders import MarkPaidIn, NumberingPreviewIn, NumberingPre
 from formbuilder.services.management import Conflict
 from members.services.errors import Invalid
 from shop.models import Payment
-from shop.services import defaults, numbering, payment_providers, payments
+from shop.services import defaults, embed, numbering, payment_providers, payments
 from shop.services import orders as order_svc
 from shop.settings_models import ShopSettings
 
@@ -93,6 +93,9 @@ def _settings_out(user) -> dict:
         "closed_message": s.closed_message,
         "public_shop_open": s.public_shop_open,
         "public_closed_message": s.public_closed_message,
+        "embed_origins": s.embed_origins or [],
+        "public_unpaid_expiry_days": s.public_unpaid_expiry_days,
+        "public_terms_url": s.public_terms_url,
         "pickup_instructions": s.pickup_instructions,
         "club_payment_instructions": defaults.payment_instructions(),
         "numbering": [numbering.status(kind) for kind in numbering.KINDS],
@@ -183,6 +186,15 @@ def put_settings(request, payload: SettingsIn):
         s.public_shop_open = data["public_shop_open"]
     if data.get("public_closed_message") is not None:
         s.public_closed_message = data["public_closed_message"].strip()
+    if data.get("embed_origins") is not None:
+        s.embed_origins = embed.clean_origins(data["embed_origins"])
+    if "public_unpaid_expiry_days" in data:
+        s.public_unpaid_expiry_days = data["public_unpaid_expiry_days"] or None
+    if data.get("public_terms_url") is not None:
+        url = data["public_terms_url"].strip()
+        if url and not url.lower().startswith(("http://", "https://")):
+            raise Invalid("Enter a web address.", {"public_terms_url": ["Enter a web address starting with https://."]})
+        s.public_terms_url = url
     if "invoice_due_days" in data and data["invoice_due_days"] is not None:
         s.invoice_due_days = data["invoice_due_days"]
     if data.get("vat_mode") is not None and data["vat_mode"] != s.vat_mode:

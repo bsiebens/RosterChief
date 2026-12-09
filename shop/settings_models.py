@@ -29,6 +29,12 @@ class ShopSettings(UUIDModel):
     shop_open = models.BooleanField(_("shop open"), default=True, help_text=_("Closed: members cannot place orders (staff can still create orders for them; payments on existing orders keep working)."))
     public_shop_open = models.BooleanField(_("public web store open"), default=False, help_text=_("Open: anyone can order from the public web store without an account. Independent of the members' shop switch."))
     public_closed_message = models.TextField(_("public store closed message"), blank=True, help_text=_("Shown on the public web store while it is closed."))
+    embed_origins = models.JSONField(
+        _("websites allowed to order"), default=list, blank=True,
+        help_text=_("Websites (https://www.myclub.be) that embed the public store: only these may order, pay and send buyers back. Reading products works from anywhere."),
+    )  # fmt: skip
+    public_unpaid_expiry_days = models.PositiveSmallIntegerField(_("cancel unpaid public orders after (days)"), null=True, blank=True, help_text=_("Empty: never. Unpaid public orders are then cancelled and their stock released."))
+    public_terms_url = models.URLField(_("terms and conditions link"), blank=True, help_text=_("Shown to buyers by websites that embed the public store."))
     pickup_instructions = models.TextField(_("default pickup instructions"), blank=True, help_text=_("Used when an order is marked ready for pickup without instructions of its own."))
     order_number_pattern = models.CharField(_("order number pattern"), max_length=40, default="ORD-{YYYY}-{NNNNN}")
     invoice_number_pattern = models.CharField(_("invoice number pattern"), max_length=40, default="INV-{YYYY}-{NNNNN}")

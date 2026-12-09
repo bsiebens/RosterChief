@@ -2,14 +2,23 @@
 	import { TriangleAlert, ArrowRight, CircleCheck } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import type { Overview } from '#lib/overview.ts';
+	import type { ShopStatus } from '#lib/shop-orders.ts';
 
-	let { overview, noTypeCount = null, shopClosed = false, shopHref = '/shop', registrationClosed = false }: { overview: Overview; noTypeCount?: number | null; shopClosed?: boolean; shopHref?: string; registrationClosed?: boolean } = $props();
+	let { overview, noTypeCount = null, shopStatus = null, shopHref = '/shop', registrationClosed = false }: { overview: Overview; noTypeCount?: number | null; shopStatus?: ShopStatus | null; shopHref?: string; registrationClosed?: boolean } = $props();
 	const k = $derived(overview.kpis!);
+	// One shop item for both ways to order: members and the public store.
+	const shopIssue = $derived.by(() => {
+		if (!shopStatus) return null;
+		const members = !shopStatus.open;
+		const visitors = !shopStatus.public_open;
+		const which = members && visitors ? 'both' : members ? 'members' : visitors ? 'public' : null;
+		return which ? { title: t(`overview.attention.shop_closed_${which}`), sub: t(`overview.attention.shop_closed_${which}_sub`) } : null;
+	});
 	const plural = (n: number, key: string) => t(n === 1 ? `overview.attention.${key}_one` : `overview.attention.${key}`, { n });
 	const items = $derived(
 		[
-			// The shop being closed for members is the most visible issue: red, first.
-			...(shopClosed ? [{ n: 1, key: 'shop_closed', title: t('overview.attention.shop_closed'), sub: t('overview.attention.shop_closed_sub'), href: shopHref, action: t('overview.attention.shop_action'), tint: 'bg-danger' }] : []),
+			// The shop being closed (for members, the public store or both) is the most visible issue: red, first.
+			...(shopIssue ? [{ n: 1, key: 'shop_closed', title: shopIssue.title, sub: shopIssue.sub, href: shopHref, action: t('overview.attention.shop_action'), tint: 'bg-danger' }] : []),
 			...(registrationClosed ? [{ n: 1, key: 'registration_closed', title: t('overview.attention.registration_closed'), sub: t('overview.attention.registration_closed_sub'), href: '/settings/registration', action: t('overview.attention.shop_action'), tint: 'bg-danger' }] : []),
 			{ n: k.teams_without_coach, key: 'no_coach', href: '/teams?coach=none', action: t('overview.attention.assign'), tint: 'bg-warn' },
 			{ n: k.awaiting_approval, key: 'awaiting', href: '/members?kind=member&status=pending', action: t('overview.attention.review'), tint: 'bg-warn' },

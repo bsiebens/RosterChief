@@ -42,7 +42,7 @@
 			<KpiBar overview={o} />
 			<div class="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:items-stretch">
 				<div class="grid min-w-0 gap-4">
-					<NeedsAttention overview={o} noTypeCount={data.noTypeCount} shopClosed={data.shopClosed} registrationClosed={data.registrationClosed} shopHref={data.me?.can_manage_shop_orders ? '/shop/settings' : '/shop'} />
+					<NeedsAttention overview={o} noTypeCount={data.noTypeCount} shopStatus={data.shopStatus ?? null} registrationClosed={data.registrationClosed} shopHref={data.me?.can_manage_shop_orders ? '/shop/settings' : '/shop'} />
 					<SignupsChart months={o.signups} />
 					{#if o.fees}
 						<div class="grid gap-4 md:grid-cols-2">

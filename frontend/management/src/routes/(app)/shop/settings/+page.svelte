@@ -25,6 +25,12 @@
 	// svelte-ignore state_referenced_locally
 	let publicClosed = $state(data.settings.public_closed_message);
 	// svelte-ignore state_referenced_locally
+	let embedOrigins = $state(data.settings.embed_origins.join('\n'));
+	// svelte-ignore state_referenced_locally
+	let expiryDays = $state(data.settings.public_unpaid_expiry_days == null ? '' : String(data.settings.public_unpaid_expiry_days));
+	// svelte-ignore state_referenced_locally
+	let termsUrl = $state(data.settings.public_terms_url);
+	// svelte-ignore state_referenced_locally
 	let provider = $state(data.settings.payment_provider);
 	// svelte-ignore state_referenced_locally
 	let dueDays = $state(String(data.settings.invoice_due_days));
@@ -43,6 +49,9 @@
 			closedMessage = stored.closed_message;
 			publicOpen = stored.public_shop_open;
 			publicClosed = stored.public_closed_message;
+			embedOrigins = stored.embed_origins.join('\n');
+			expiryDays = stored.public_unpaid_expiry_days == null ? '' : String(stored.public_unpaid_expiry_days);
+			termsUrl = stored.public_terms_url;
 			provider = stored.payment_provider;
 			dueDays = String(stored.invoice_due_days);
 			vatMode = stored.vat_mode;
@@ -53,14 +62,19 @@
 	});
 
 	const info = $derived(s.providers.find((p) => p.key === provider) ?? null);
+	const originList = $derived(embedOrigins.split('\n').map((o) => o.trim()).filter(Boolean));
+	const expiryValue = $derived(expiryDays.trim() === '' ? null : Number(expiryDays));
 	const entered = $derived(Object.fromEntries(Object.entries(creds).filter(([, v]) => v.trim())));
-	const dirty = $derived(Object.keys(numberingChanges).length > 0 || shopOpen !== s.shop_open || closedMessage.trim() !== s.closed_message || publicOpen !== s.public_shop_open || publicClosed.trim() !== s.public_closed_message || provider !== s.payment_provider || Number(dueDays) !== s.invoice_due_days || vatMode !== s.vat_mode || pickupText.trim() !== s.pickup_instructions || Object.keys(entered).length > 0 || clear);
+	const dirty = $derived(Object.keys(numberingChanges).length > 0 || shopOpen !== s.shop_open || closedMessage.trim() !== s.closed_message || publicOpen !== s.public_shop_open || publicClosed.trim() !== s.public_closed_message || originList.join('\n') !== s.embed_origins.join('\n') || expiryValue !== s.public_unpaid_expiry_days || termsUrl.trim() !== s.public_terms_url || provider !== s.payment_provider || Number(dueDays) !== s.invoice_due_days || vatMode !== s.vat_mode || pickupText.trim() !== s.pickup_instructions || Object.keys(entered).length > 0 || clear);
 	const payload = $derived(
 		JSON.stringify({
 			shop_open: shopOpen,
 			closed_message: closedMessage.trim(),
 			public_shop_open: publicOpen,
 			public_closed_message: publicClosed.trim(),
+			embed_origins: originList,
+			public_unpaid_expiry_days: expiryValue,
+			public_terms_url: termsUrl.trim(),
 			payment_provider: provider,
 			invoice_due_days: Number(dueDays) || 0,
 			vat_mode: vatMode,
