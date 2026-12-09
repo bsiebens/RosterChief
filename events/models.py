@@ -773,7 +773,7 @@ class StatsRefresh(UUIDModel):
 
 class CalendarFeed(UUIDModel):
     """An account's secret calendar link (``/public/calendar/<token>.ics``) to subscribe to from Google, Apple or Outlook calendar.
-    One per login in this club: it carries that person's events and those of the children they manage. No row means the link is off."""
+    One per login in this club: it carries that person's events, those of the children they manage and of co-parents who share their calendar. No row means the link is off."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_feed", verbose_name=_("user"))
     token = models.CharField(_("token"), max_length=64, unique=True, editable=False)

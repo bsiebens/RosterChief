@@ -8,7 +8,7 @@
 	import { getLang, t } from '#lib/i18n.svelte.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { api } from '#lib/management-api.ts';
-	import type { CalendarEntry, CoachingDuty, EventExtras, FollowState, OfficiatingOpportunity, OpenTask, PortalEvent, PortalEventDisplay, PortalTask } from '#lib/portal.ts';
+	import type { CalendarEntry, CoachingDuty, EventExtras, FollowState, OfficiatingOpportunity, OpenTask, PortalEvent, PortalEventDisplay, PortalTask, SharedEvent } from '#lib/portal.ts';
 	import { day, money } from '#lib/shop.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import AccountMenu from '#lib/components/AccountMenu.svelte';
@@ -70,7 +70,9 @@
 	const greeting = $derived(t(hour < 12 ? 'portal.greeting_morning' : hour < 18 ? 'portal.greeting_afternoon' : 'portal.greeting_evening', { name: viewer?.first_name || viewer?.name || '' }));
 	const title = $derived(tab === 'home' ? greeting : t(labels[tab] ?? labels.home));
 	const events = $derived(data.home.events.filter((event) => !selected || event.member_id === selected));
-	const memberName = (id: string) => people.find((person) => person.id === id)?.name ?? '';
+	/** The family plus the co-parents who share their calendar, for the names on calendar rows. */
+	const everyone = $derived([...people, ...(data.home?.shared?.people ?? [])]);
+	const memberName = (id: string) => everyone.find((person) => person.id === id)?.name ?? '';
 	const crest = $derived(data.branding?.logo_url);
 	const background = $derived(data.home.event_background);
 	const canReply = (event: PortalEvent) => !event.cancelled && event.blocked !== 'not_invited' && Date.parse(event.start) > Date.now() && (event.status === 'selected' || event.status === 'present' || !event.deadline || Date.parse(event.deadline) >= Date.now());
@@ -158,13 +160,14 @@
 	const monthKey = $derived(dateKey(month).slice(0, 7));
 	const offers = $derived((data.home.officiating ?? []).filter((offer) => !selected || offer.member_id === selected));
 	const coaching = $derived((data.home.coaching ?? []).filter((duty) => !selected || duty.member_id === selected));
+	const shared = $derived((data.home.shared?.events ?? []).filter((row) => !selected || row.member_id === selected));
 	const officiatingInvites = $derived(offers.filter((offer) => offer.status === 'invited' && offer.signup_open));
-	function calendarEntries(rows: PortalEvent[], opportunities: OfficiatingOpportunity[], duties: CoachingDuty[]) {
+	function calendarEntries(rows: PortalEvent[], opportunities: OfficiatingOpportunity[], duties: CoachingDuty[], others: SharedEvent[]) {
 		const grouped = new Map<string, CalendarEntry>();
 		const groupFor = (event: PortalEventDisplay) => {
 			let group = grouped.get(event.event_id);
 			if (!group) {
-				group = { event, attendance: [], officiating: [], coaching: [] };
+				group = { event, attendance: [], officiating: [], coaching: [], shared: [] };
 				grouped.set(event.event_id, group);
 			}
 			return group;
@@ -172,9 +175,10 @@
 		for (const row of rows) groupFor(row).attendance.push(row);
 		for (const offer of opportunities) groupFor(offer).officiating.push(offer);
 		for (const duty of duties) groupFor(duty).coaching.push(duty);
+		for (const row of others) groupFor(row).shared.push(row);
 		return [...grouped.values()].sort((a, b) => Date.parse(a.event.start) - Date.parse(b.event.start));
 	}
-	const calendar = $derived(calendarEntries(events, offers, coaching));
+	const calendar = $derived(calendarEntries(events, offers, coaching, shared));
 	// The phone list can be narrowed to games, practices or the duties the family was asked to do.
 	let kindFilter = $state('all');
 	const listEntries = $derived(calendar.filter(({ event, officiating }) => kindFilter === 'all' || (kindFilter === 'crew' ? officiating.length > 0 : event.kind === kindFilter)));
@@ -200,14 +204,15 @@
 		return calendarEntries(
 			data.home.events.filter((event) => event.event_id === id),
 			(data.home.officiating ?? []).filter((offer) => offer.event_id === id),
-			(data.home.coaching ?? []).filter((duty) => duty.event_id === id)
+			(data.home.coaching ?? []).filter((duty) => duty.event_id === id),
+			(data.home.shared?.events ?? []).filter((row) => row.event_id === id)
 		)[0];
 	});
 	const offerKey = (offer: OfficiatingOpportunity) => `${offer.event_id}-${offer.role}-${offer.member_id}`;
 
 	const profiles = $derived(new Map((data.profile ?? []).map((person) => [person.id, person])));
 	const teamsOf = (id: string) => (profiles.get(id)?.teams ?? []).map((team) => `${team.name}${team.jersey_number !== null ? ` · #${team.jersey_number}` : ''}`).join(', ');
-	const firstName = (id: string) => people.find((person) => person.id === id)?.first_name || memberName(id);
+	const firstName = (id: string) => everyone.find((person) => person.id === id)?.first_name || memberName(id);
 	const filteredFees = $derived(data.home.fees.filter((fee) => !selected || fee.member_id === selected));
 	const openFees = $derived(filteredFees.filter((fee) => Number(fee.balance) > 0));
 	const filteredForms = $derived(data.home.forms.filter((form) => !selected || form.member_id === selected));
@@ -432,10 +437,15 @@
 	<p class="flex min-h-9 items-center justify-between gap-3 py-1 text-sm"><span class="min-w-0 truncate font-semibold">{memberName(duty.member_id)}</span><span class="badge badge-sm badge-outline">{duty.role}</span></p>
 {/snippet}
 
+{#snippet sharedLine(row: SharedEvent)}
+	<p class="flex min-h-9 items-center justify-between gap-3 py-1 text-sm text-muted"><span class="min-w-0 truncate">{memberName(row.member_id)}</span><span class="badge badge-sm badge-outline">{row.role ?? t(statusLabelKey(row.status ?? ''))}</span></p>
+{/snippet}
+
 {#snippet replyStack(entry: CalendarEntry)}
 	{#each entry.coaching as duty (duty.member_id)}{@render staffLine(duty)}{/each}
 	{#each entry.attendance as row (row.id)}{@render rsvp(row, true)}{/each}
 	{#each entry.officiating as offer (offerKey(offer))}{@render officiating(offer)}{/each}
+	{#each entry.shared as row (row.member_id)}{@render sharedLine(row)}{/each}
 {/snippet}
 
 {#snippet eventRow(entry: CalendarEntry, tile = true)}
@@ -621,7 +631,7 @@
 				<MonthPicker bind:month bind:selected={pickedDay} events={eventDays} />
 				<p class="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted max-md:hidden">{#each kindsPresent as kind (kind)}<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full {kindStyle(kind).dot}"></span>{t(kindLabelKey(kind))}</span>{/each}</p>
 			</div>
-			<div class="md:hidden"><MobileAgenda entries={agenda} href={eventLink} {people} {firstName} kind="all" switchHref={viewLink('list')} switchMonth={false} chips={false} past focusKey={`${month.getFullYear()}-${month.getMonth()}-${pickedDay}`} /></div>
+			<div class="md:hidden"><MobileAgenda entries={agenda} href={eventLink} people={everyone} {firstName} kind="all" switchHref={viewLink('list')} switchMonth={false} chips={false} past focusKey={`${month.getFullYear()}-${month.getMonth()}-${pickedDay}`} /></div>
 			<section class="card card-body hidden min-w-0 md:block">
 				<h2 class="card-title"><CalendarDays size={16} aria-hidden="true" />{pickedDay ? formatLongDay(new Date(`${pickedDay}T12:00:00`)) : t('portal.schedule')}</h2>
 				<div class="divide-y divide-rule">
@@ -639,7 +649,7 @@
 					<button type="button" class="btn btn-outline btn-square" aria-label={t('portal.week_next')} onclick={() => moveWeek(1)}><ChevronRight size={16} aria-hidden="true" /></button>
 				</div>
 			</div>
-			<div class="hidden lg:block"><PortalWeekGrid days={weekDays} entries={calendar} href={eventLink} {firstName} many={people.length > 1} /></div>
+			<div class="hidden lg:block"><PortalWeekGrid days={weekDays} entries={calendar} href={eventLink} {firstName} many={everyone.length > 1} /></div>
 			<div class="card card-body divide-y divide-rule lg:hidden">
 				{#each weekDays as day (dateKey(day))}
 					{@const dayEntries = calendar.filter(({ event }) => dateKey(new Date(event.start)) === dateKey(day))}
@@ -655,7 +665,7 @@
 			</div>
 		</section>
 	{:else}
-		<div class="md:hidden"><MobileAgenda entries={calendar} href={eventLink} {people} {firstName} bind:kind={kindFilter} switchHref={viewLink('month')} past /></div>
+		<div class="md:hidden"><MobileAgenda entries={calendar} href={eventLink} people={everyone} {firstName} bind:kind={kindFilter} switchHref={viewLink('month')} past /></div>
 		<div class="hidden md:block"><PortalAgenda entries={calendar} href={eventLink} replies={replyStack} score={scoreMark} /></div>
 	{/if}
 {:else if tab === 'news'}
@@ -798,6 +808,11 @@
 			{#if detail.coaching.length}
 				<section class="card card-body py-2">
 					<div class="divide-y divide-rule">{#each detail.coaching as duty (duty.member_id)}{@render staffLine(duty)}{/each}</div>
+				</section>
+			{/if}
+			{#if detail.shared.length}
+				<section class="card card-body py-2">
+					<div class="divide-y divide-rule">{#each detail.shared as row (row.member_id)}{@render sharedLine(row)}{/each}</div>
 				</section>
 			{/if}
 			{#if detail.attendance.length}

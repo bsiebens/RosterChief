@@ -70,7 +70,7 @@ def update_member(actor, member: Member, **values) -> Member:
     return member
 
 
-SELF_EDITABLE_FIELDS = ("first_name", "last_name", "phone", "emergency_phone", "date_of_birth", "photo_public_consent")
+SELF_EDITABLE_FIELDS = ("first_name", "last_name", "phone", "emergency_phone", "date_of_birth", "photo_public_consent", "share_calendar")
 
 
 @transaction.atomic

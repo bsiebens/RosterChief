@@ -27,6 +27,10 @@ export const load: PageServerLoad = async ({ url, fetch, parent }) => {
 };
 
 export const actions: Actions = {
+	publicStoreAll: async ({ fetch }) => {
+		const res = await api<{ added: number }>('POST', '/shop/products/public-store', { f: fetch });
+		return res.ok ? { done: 'public_store_all', added: res.data?.added ?? 0 } : failed('publicStoreAll', res);
+	},
 	delete: async ({ request, fetch }) => {
 		const id = String((await request.formData()).get('id') ?? '');
 		const res = await api('DELETE', `/shop/products/${id}`, { f: fetch });

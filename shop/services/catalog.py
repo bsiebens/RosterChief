@@ -206,6 +206,12 @@ def update_product(actor, product, **fields) -> Product:
     return product
 
 
+def add_all_to_public_store(actor) -> int:
+    """Put every product the public store can actually show (active, public merchandise) in it; returns how many were added."""
+    access.require_manage_shop_products(actor)
+    return Product.objects.filter(product_type=Product.ProductType.MERCHANDISE, is_active=True, is_public=True, show_in_public_store=False).update(show_in_public_store=True, modified=timezone.now())
+
+
 def delete_product(actor, product) -> None:
     access.require_manage_shop_products(actor)
     if product.order_lines.exists():
