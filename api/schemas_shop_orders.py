@@ -324,6 +324,9 @@ class SettingsIn(Schema):
 class ShopStatusOut(Schema):
     open: bool
     message: str
+    #: The public web store has its own switch and message.
+    public_open: bool = False
+    public_message: str = ""
 
 
 class WebhookOut(Schema):

@@ -56,7 +56,7 @@
 					<NewsCard items={data.news ?? []} pending={data.newsPending ?? 0} />
 				</div>
 			</div>
-			<SummaryCards cards={o.cards!} {showShop} shop={data.shop ?? null} />
+			<SummaryCards cards={o.cards!} {showShop} shop={data.shop ?? null} shopStatus={data.shopStatus ?? null} />
 		</div>
 	{:else}
 		<div class="card">

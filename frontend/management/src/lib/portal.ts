@@ -102,6 +102,8 @@ export type CoachHome = {
 export type ProfilePerson = {
 	/** Null when not offered: someone else's profile, or no other parent in the family. */
 	share_calendar: boolean | null;
+	/** Own profile only (null for the children): start calendar entries at the gathering time. */
+	calendar_from_gathering: boolean | null;
 	co_parents: string[];
 	id: string;
 	is_self: boolean;

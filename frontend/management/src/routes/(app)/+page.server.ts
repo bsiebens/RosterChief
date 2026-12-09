@@ -4,7 +4,7 @@ import { APP_COOKIE } from '#lib/landing.ts';
 import type { EventRow } from '#lib/events/types.ts';
 import type { NewsListItem } from '#lib/news.ts';
 import type { Overview } from '#lib/overview.ts';
-import type { ShopStats } from '#lib/shop-orders.ts';
+import type { ShopStats, ShopStatus } from '#lib/shop-orders.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, fetch, parent, cookies, request }) => {
@@ -12,7 +12,7 @@ export const load: PageServerLoad = async ({ locals, url, fetch, parent, cookies
 		// One club: no picker needed, go straight to its host (never to ourselves).
 		const only = locals.myClubs.length === 1 ? locals.myClubs[0] : null;
 		if (only && new URL(only.url).hostname !== url.hostname) redirect(303, `/go/${only.slug}`);
-		return { overview: null as Overview | null, noTypeCount: null as number | null, upcoming: [] as EventRow[], news: [] as NewsListItem[], newsPending: 0, shop: null as ShopStats | null, shopClosed: false, registrationClosed: false };
+		return { overview: null as Overview | null, noTypeCount: null as number | null, upcoming: [] as EventRow[], news: [] as NewsListItem[], newsPending: 0, shop: null as ShopStats | null, shopStatus: null as ShopStatus | null, shopClosed: false, registrationClosed: false };
 	}
 	// A failure here (no permission, backend hiccup) just hides the part that needed it.
 	const { me } = (await parent()) as { me?: { member_id?: string | null; has_member_portal_role?: boolean; can_manage_members: boolean; can_add_news?: boolean; can_publish_news?: boolean; features?: string[]; can_manage_shop_products?: boolean; can_manage_shop_inventory?: boolean; can_manage_shop_orders?: boolean; can_manage_shop_discounts?: boolean; can_manage_shop_invoices?: boolean } };
@@ -41,11 +41,11 @@ export const load: PageServerLoad = async ({ locals, url, fetch, parent, cookies
 		me?.can_publish_news ? api<{ count: number }>('GET', '/news', { query: { status: 'pending_review', limit: 1 }, f: fetch }) : Promise.resolve(null),
 		shopOn ? api<ShopStats>('GET', '/shop/stats', { f: fetch }) : Promise.resolve(null),
 		// Whether the shop is closed for members: an item for "needs attention" (public status endpoint, readable with any shop permission).
-		shopOn ? api<{ open: boolean; message: string }>('GET', '/public/shop/status', { f: fetch }) : Promise.resolve(null),
+		shopOn ? api<ShopStatus>('GET', '/public/shop/status', { f: fetch }) : Promise.resolve(null),
 		// Whether public registration is switched off: an item for "needs attention" for member managers (they own the settings page).
 		me?.can_manage_members ? api<{ is_open: boolean }>('GET', '/registration/settings', { f: fetch }) : Promise.resolve(null)
 	]);
 	const now = Date.now();
 	const upcoming = (events.ok ? (events.data ?? []) : []).filter((e) => !e.cancelled && new Date(e.end ?? e.start).getTime() >= now).slice(0, 12);
-	return { shopClosed: !!shopStatus?.ok && shopStatus.data?.open === false, registrationClosed: !!registration?.ok && registration.data?.is_open === false, shop: shopStats?.ok ? (shopStats.data ?? null) : null, upcoming, news: news?.ok ? (news.data?.results ?? []) : [], newsPending: pending?.ok ? (pending.data?.count ?? 0) : 0, overview: overview.ok ? (overview.data ?? null) : null, noTypeCount: noType?.ok && noType.data ? noType.data.count : null };
+	return { shopStatus: shopStatus?.ok ? (shopStatus.data ?? null) : null, shopClosed: !!shopStatus?.ok && shopStatus.data?.open === false, registrationClosed: !!registration?.ok && registration.data?.is_open === false, shop: shopStats?.ok ? (shopStats.data ?? null) : null, upcoming, news: news?.ok ? (news.data?.results ?? []) : [], newsPending: pending?.ok ? (pending.data?.count ?? 0) : 0, overview: overview.ok ? (overview.data ?? null) : null, noTypeCount: noType?.ok && noType.data ? noType.data.count : null };
 };

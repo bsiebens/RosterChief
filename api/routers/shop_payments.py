@@ -194,13 +194,13 @@ def put_settings(request, payload: SettingsIn):
     return _settings_out(request.user)
 
 
-@public_router.get("/status", auth=None, response=ShopStatusOut, summary="Whether the shop is open for members", operation_id="shop_public_status")
+@public_router.get("/status", auth=None, response=ShopStatusOut, summary="Whether the shop is open for members and for the public store", operation_id="shop_public_status")
 def public_status(request):
     """For the storefront: ``open`` and, while closed, the club's message. 404 when the club has no shop."""
     if request.tenant.schema_name == get_public_schema_name() or not request.features.has("shop"):
         raise HttpError(404, "Not found.")
     s = ShopSettings.current()
-    return {"open": s.shop_open, "message": "" if s.shop_open else s.closed_message}
+    return {"open": s.shop_open, "message": "" if s.shop_open else s.closed_message, "public_open": s.public_shop_open, "public_message": "" if s.public_shop_open else s.public_closed_message}
 
 
 @public_router.post("/payments/webhook/{provider}", auth=None, response=WebhookOut, summary="Payment provider webhook", operation_id="shop_payment_webhook")

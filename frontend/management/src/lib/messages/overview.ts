@@ -88,6 +88,9 @@ export default {
 		'overview.row.upcoming': 'Upcoming',
 		'overview.row.this_season': 'This season',
 		'overview.row.orders': 'Orders',
+		'overview.row.shop_open': 'Open for',
+		'overview.shop.members': 'Members',
+		'overview.shop.public': 'Public store',
 		'overview.row.revenue': 'Revenue',
 		'overview.row.outstanding': 'Outstanding',
 		'overview.row.orders_unpaid': 'Orders unpaid'
@@ -181,6 +184,9 @@ export default {
 		'overview.row.upcoming': 'Komend',
 		'overview.row.this_season': 'Dit seizoen',
 		'overview.row.orders': 'Bestellingen',
+		'overview.row.shop_open': 'Open voor',
+		'overview.shop.members': 'Leden',
+		'overview.shop.public': 'Openbare winkel',
 		'overview.row.revenue': 'Omzet',
 		'overview.row.outstanding': 'Openstaand',
 		'overview.row.orders_unpaid': 'Onbetaalde bestellingen'
@@ -274,6 +280,9 @@ export default {
 		'overview.row.upcoming': 'À venir',
 		'overview.row.this_season': 'Cette saison',
 		'overview.row.orders': 'Commandes',
+		'overview.row.shop_open': 'Ouvert à',
+		'overview.shop.members': 'Membres',
+		'overview.shop.public': 'Boutique publique',
 		'overview.row.revenue': 'Chiffre d’affaires',
 		'overview.row.outstanding': 'En souffrance',
 		'overview.row.orders_unpaid': 'Commandes impayées'
