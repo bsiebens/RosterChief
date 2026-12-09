@@ -89,12 +89,20 @@ def _location(location) -> str:
     return f"{location.name}, {place}" if place else location.name
 
 
-def _description(row, *, host: str) -> str:
-    event = row.event
+def _answer(row) -> str:
+    return row.role if isinstance(row, StaffRow) else row.get_status_display()
+
+
+def _description(rows: list, *, host: str) -> str:
+    """One event, whoever of the family is part of it: the meet-up time, then the answer (or staff role) of each person."""
+    event = rows[0].event
     lines = []
     if event.gathering:
         lines.append(f"Gathering: {timezone.localtime(event.gathering):%H:%M}")
-    lines.append(f"Role: {row.role}" if isinstance(row, StaffRow) else f"Answer: {row.get_status_display()}")
+    if len(rows) == 1:
+        lines.append(f"Role: {rows[0].role}" if isinstance(rows[0], StaffRow) else f"Answer: {rows[0].get_status_display()}")
+    else:
+        lines += [f"{row.member.first_name}: {_answer(row)}" for row in rows]
     if event.opponent_id:
         lines.append(f"Opponent: {event.opponent.name}")
     if event.cancelled:
@@ -105,13 +113,15 @@ def _description(row, *, host: str) -> str:
     return "\n".join(lines)
 
 
-def _vevent(row, viewer: Member, host: str, *, alarm: bool = True) -> list[str]:
-    event = row.event
+def _vevent(rows: list, viewer: Member, host: str, *, alarm: bool = True) -> list[str]:
+    """One VEVENT for an event and everyone (``rows``: the viewer, their children, co-parents) who is part of it. The title carries
+    names only when the viewer is not part of it themself."""
+    event = rows[0].event
     end = event.end if event.end and event.end > event.start else event.start + ASSUMED_EVENT_DURATION
-    title = event.title if row.member_id == viewer.pk else f"{event.title} ({row.member.first_name})"
+    title = event.title if any(row.member_id == viewer.pk for row in rows) else f"{event.title} ({', '.join(row.member.first_name for row in rows)})"
     lines = [
         "BEGIN:VEVENT",
-        f"UID:{event.pk}-{row.member_id}@{host}",
+        f"UID:{event.pk}@{host}",
         f"DTSTAMP:{_utc(event.modified)}",
         f"LAST-MODIFIED:{_utc(event.modified)}",
         f"DTSTART:{_utc(event.start)}",
@@ -120,7 +130,7 @@ def _vevent(row, viewer: Member, host: str, *, alarm: bool = True) -> list[str]:
     ]
     if place := _location(event.location):
         lines.append(f"LOCATION:{_escape(place)}")
-    lines.append(f"DESCRIPTION:{_escape(_description(row, host=host))}")
+    lines.append(f"DESCRIPTION:{_escape(_description(rows, host=host))}")
     lines.append(f"STATUS:{'CANCELLED' if event.cancelled else 'CONFIRMED'}")
     if alarm and not event.cancelled:
         before = ALARM + (event.start - event.gathering if event.gathering and event.gathering < event.start else datetime.timedelta())
@@ -131,12 +141,16 @@ def _vevent(row, viewer: Member, host: str, *, alarm: bool = True) -> list[str]:
 
 def build_ics(viewer: Member, people: dict, *, club_name: str, host: str, now: datetime.datetime | None = None) -> str:
     """The calendar of ``viewer`` and the managed children in ``people`` (``{member id: Member}``, viewer included): the events they answer
-    and those they are on the staff for. Co-parents who share their calendar are added too, without a reminder: it is not the viewer's event."""
+    and those they are on the staff for. An event several of them are part of is one entry, listing each person's answer. Co-parents who share their calendar are added too; an event only they are part of has no reminder."""
     now = now or timezone.now()
     partners = shared_with(viewer)
     rows = calendar_rows([*people, *partners], (now - BACK, now + AHEAD))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN", f"X-WR-CALNAME:{_escape(club_name)}", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
-    for row in rows:
-        lines += _vevent(row, viewer, host, alarm=row.member_id not in partners)
+    by_event: dict = {}
+    for row in rows:  # one entry per event, however many of the family are part of it
+        by_event.setdefault(row.event.pk, []).append(row)
+    for group in by_event.values():
+        group.sort(key=lambda row: (row.member_id != viewer.pk, row.member.first_name))  # the viewer first, then the others by name
+        lines += _vevent(group, viewer, host, alarm=any(row.member_id not in partners for row in group))
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"

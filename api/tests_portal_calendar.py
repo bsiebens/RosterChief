@@ -109,6 +109,32 @@ class CalendarFeedTests(TestCase):
         self.assertEqual(self.call("get", "/portal/home", self.parent).json()["coaching"], [])
         self.assertEqual(self.feed(token).content.decode().count("BEGIN:VEVENT"), 4)
 
+    def test_one_entry_per_event_for_the_whole_family(self):
+        with schema_context(self.club.schema_name):
+            second = Member.objects.create(first_name="Lotte", last_name="Player")
+            FamilyMembership.objects.create(family=Family.objects.get(name="Family"), member=second, role=Role.CHILD)
+            start = timezone.now() + datetime.timedelta(days=8)
+            event = Event.objects.create(title="Family cup", kind="game", start=start, gathering=start - datetime.timedelta(minutes=45), end=start + datetime.timedelta(hours=2))
+            for member, status in ((self.viewer, "present"), (self.child, "no_response"), (second, "absent")):
+                Attendance.objects.update_or_create(event=event, member=member, defaults={"status": status})
+            kids = Event.objects.create(title="Kids only", kind="training", start=start + datetime.timedelta(days=1))
+            for member in (self.child, second):
+                Attendance.objects.update_or_create(event=kids, member=member)
+        token = self.call("put", "/portal/me/calendar-feed", self.parent).json()["url_token"]
+        text = self.feed(token).content.decode().replace("\r\n ", "")
+        self.assertEqual(text.count("SUMMARY:Family cup"), 1)
+        self.assertEqual(text.count(f"UID:{event.pk}@"), 1)
+        block = next(part for part in text.split("BEGIN:VEVENT") if "Family cup" in part)
+        self.assertIn("SUMMARY:Family cup\r\n", block)  # the viewer is part of it: no names in the title
+        self.assertIn("Gathering: ", block)
+        description = block.split("DESCRIPTION:")[1].split("\r\n")[0]
+        self.assertIn(f"{self.viewer.first_name}: Present", description)
+        self.assertIn("Kiddo: No response", description)
+        self.assertIn("Lotte: Absent", description)
+        self.assertEqual(block.count("BEGIN:VALARM"), 1)
+        self.assertIn("TRIGGER:-PT105M", block)  # an hour before the 45-minute-early gathering
+        self.assertIn("SUMMARY:Kids only (Kiddo\\, Lotte)", text)  # only children: their names say whose it is
+
     def test_co_parent_events_only_when_they_share(self):
         partner_user = make_user("partner@feed.test")
         self.club.add_user(partner_user)
@@ -163,7 +189,7 @@ class CalendarFeedTests(TestCase):
         self.assertEqual(text.count("BEGIN:VALARM"), 2)  # none for the cancelled one
         self.assertNotIn("Not for this family", text)
         self.assertNotIn("Long ago", text)
-        self.assertIn(f"UID:{self.kid_event.pk}-{self.child.pk}@", text)
+        self.assertIn(f"UID:{self.kid_event.pk}@", text)
         kid = text.split("SUMMARY:Kid game (Kiddo)")[0].split("BEGIN:VEVENT")[-1]
         start = next(line for line in kid.split("\r\n") if line.startswith("DTSTART:"))[8:]
         end = next(line for line in kid.split("\r\n") if line.startswith("DTEND:"))[6:]
