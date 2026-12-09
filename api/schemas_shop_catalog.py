@@ -156,6 +156,10 @@ class AttachmentTitleIn(Schema):
     title: str = Field(max_length=255)
 
 
+class PublicStoreAddedOut(Schema):
+    added: int
+
+
 class ProductListOut(Schema):
     count: int
     results: list[ProductItem]

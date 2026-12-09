@@ -109,6 +109,39 @@ class CalendarFeedTests(TestCase):
         self.assertEqual(self.call("get", "/portal/home", self.parent).json()["coaching"], [])
         self.assertEqual(self.feed(token).content.decode().count("BEGIN:VEVENT"), 4)
 
+    def test_co_parent_events_only_when_they_share(self):
+        partner_user = make_user("partner@feed.test")
+        self.club.add_user(partner_user)
+        partner = ensure_member_for_user(self.club, partner_user)
+        with schema_context(self.club.schema_name):
+            FamilyMembership.objects.create(family=Family.objects.get(name="Family"), member=partner, role=Role.PARENT)
+            game = Event.objects.create(title="Partner game", kind="game", start=timezone.now() + datetime.timedelta(days=6))
+            answer, _ = Attendance.objects.get_or_create(event=game, member=partner)
+        token = self.call("put", "/portal/me/calendar-feed", self.parent).json()["url_token"]
+
+        def patch(member, user, value):
+            return Client().patch(f"/api/v1/portal/me/profile/{member.pk}", data={"share_calendar": value}, content_type="application/json", HTTP_HOST=self.host, HTTP_X_SESSION_TOKEN=self.token(user))
+
+        # Off by default.
+        self.assertNotIn("Partner game", self.feed(token).content.decode())
+        self.assertEqual(self.call("get", "/portal/home", self.parent).json()["shared"], {"people": [], "events": []})
+        # Nobody can switch it on for someone else.
+        self.assertEqual(patch(partner, self.parent, True).status_code, 404)
+        self.assertEqual(patch(self.child, self.parent, True).status_code, 403)
+
+        self.assertEqual(patch(partner, partner_user, True).status_code, 200)
+        text = self.feed(token).content.decode().replace("\r\n ", "")
+        block = next(part for part in text.split("BEGIN:VEVENT") if "Partner game" in part)
+        self.assertIn(f"SUMMARY:Partner game ({partner.first_name})", block)
+        self.assertNotIn("BEGIN:VALARM", block)
+        home = self.call("get", "/portal/home", self.parent).json()
+        self.assertEqual([(row["title"], row["status"]) for row in home["shared"]["events"]], [("Partner game", "no_response")])
+        # Calendar only: not one of the family's answers, no details, no replying.
+        self.assertNotIn("Partner game", [row["title"] for row in home["events"]])
+        self.assertEqual(self.call("get", f"/portal/events/{game.pk}", self.parent).status_code, 404)
+        reply = Client().post(f"/api/v1/portal/attendance/{answer.pk}", data={"status": "present"}, content_type="application/json", HTTP_HOST=self.host, HTTP_X_SESSION_TOKEN=self.token(self.parent))
+        self.assertEqual(reply.status_code, 404)
+
     def test_feed_has_own_and_childrens_events_only(self):
         token = self.call("put", "/portal/me/calendar-feed", self.parent).json()["url_token"]
         response = self.feed(token)

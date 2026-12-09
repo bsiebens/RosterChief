@@ -14,7 +14,7 @@ from django.db.models import Exists, OuterRef, Prefetch, Q
 
 from events.models import Attendance, Event
 from events.services.attendance import _season_resolver
-from members.models import GroupMembership, Member
+from members.models import FamilyMembership, GroupMembership, Member
 from teams.models import StaffAssignment, TeamMembership
 
 
@@ -98,3 +98,22 @@ def staff_rows(member_ids, events) -> list[StaffRow]:
                 rows.append(StaffRow(event, a.member, a.position.name))
                 skip.add(a.member_id)
     return rows
+
+
+def co_parents(member: Member):
+    """The other parents / guardians of the families ``member`` is a parent / guardian in (queryset)."""
+    families = FamilyMembership.objects.filter(member=member, role__in=FamilyMembership.GUARDIAN_ROLES).values("family_id")
+    others = FamilyMembership.objects.filter(family_id__in=families, role__in=FamilyMembership.GUARDIAN_ROLES).values("member_id")
+    return Member.objects.filter(pk__in=others).exclude(pk=member.pk).order_by("first_name", "last_name")
+
+
+def shared_with(viewer: Member) -> dict:
+    """``{member id: Member}``: the co-parents who chose to show their events to ``viewer``. For calendars only: it gives no
+    right to answer for them or to see anything else of theirs, so they are never part of the people ``viewer`` manages."""
+    return {member.pk: member for member in co_parents(viewer).filter(share_calendar=True)}
+
+
+def calendar_rows(people, window) -> list:
+    """Attendance rows and staff rows of ``people`` (member ids) for the events starting inside ``window``, by start."""
+    answers = Attendance.objects.filter(member_id__in=list(people), event__start__range=window).select_related("event__location", "event__opponent", "member")
+    return sorted([*answers, *staff_rows(people, Event.objects.filter(start__range=window))], key=lambda row: (row.event.start, str(row.member_id), str(row.event.pk)))

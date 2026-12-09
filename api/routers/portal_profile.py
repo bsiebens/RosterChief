@@ -17,6 +17,7 @@ from api.schemas_analytics import MemberGameStatsOut
 from api.schemas_member_stats import AttendanceStats, GoalieStats, OfficiatingStats, PlayerStats, PublicPlayerStatsOut
 from events.models import Event, EventFollow, Season
 from events.services import follows, game_stats, member_stats
+from events.services.calendar import co_parents
 from formbuilder.models import FormSend
 from formbuilder.services import audience
 from members.models import ClubMembership, MemberRequirementStatus
@@ -42,11 +43,15 @@ class ProfileIn(Schema):
     phone: str | None = None
     emergency_phone: str | None = None
     photo_public_consent: bool | None = None
+    share_calendar: bool | None = None
 
 
 def _person(viewer, member):
     teams = TeamMembership.objects.filter(member=member, season__end_date__gte=timezone.localdate()).select_related("team", "season").order_by("team__name")
+    partners = [other.first_name for other in co_parents(member)] if member.pk == viewer.pk else []
     return {
+        #: only offered to the person themself, and only when there is another parent to share with
+        "share_calendar": member.share_calendar if partners else None, "co_parents": partners,
         "id": member.pk, "is_self": member.pk == viewer.pk, "name": str(member), "first_name": member.first_name, "last_name": member.last_name,
         "email": member.email or "", "date_of_birth": member.date_of_birth, "phone": str(member.phone) if member.phone else "",
         "emergency_phone": str(member.emergency_phone) if member.emergency_phone else "", "photo_consent": member.photo_public_consent, "photo_url": member.photo_url,
@@ -76,6 +81,10 @@ def profile(request):
 def update_profile(request, member_id: UUID, payload: ProfileIn):
     viewer, member = _own(request, member_id)
     values = dict(payload.dict(exclude_unset=True).items())
+    if values.get("share_calendar") is None:
+        values.pop("share_calendar", None)
+    elif member.pk != viewer.pk:
+        raise HttpError(403, "Only the person themself can share their calendar.")
     for key in ("phone", "emergency_phone"):
         if key in values:
             values[key] = values[key].strip() or None

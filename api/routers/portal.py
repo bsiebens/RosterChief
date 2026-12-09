@@ -22,7 +22,7 @@ from events.services import attendance, follows, officiating_invitations, refere
 from events.services import lineup as lineup_svc
 from events.services import tasks as task_svc
 from events.services.attachments import ALLOWED_EXTENSIONS, MAX_ATTACHMENT_BYTES
-from events.services.calendar import staff_rows
+from events.services.calendar import StaffRow, calendar_rows, shared_with, staff_rows
 from formbuilder.models import FormSend, Submission
 from formbuilder.services import audience
 from formbuilder.services.submission import submit_form
@@ -153,6 +153,18 @@ def _attendance(row, blocked=None, counts=None):
     return {**_event_display(row.event), "id": row.pk, "member_id": row.member_id, "status": row.status, "note": row.note, "blocked": code, "blocked_detail": detail, "going_count": entry.get("going"), "invited_count": entry.get("invited")}
 
 
+def _shared_calendar(viewer, window) -> dict:
+    """The events of the co-parents who share their calendar with ``viewer``: read-only, with their answer or staff role and nothing else (no note, no reason)."""
+    partners = shared_with(viewer)
+    return {
+        "people": [{"id": member.pk, "name": str(member), "first_name": member.first_name, "photo_url": member.photo_url} for member in partners.values()],
+        "events": [
+            {**_event_display(row.event), "member_id": row.member_id, "status": None if isinstance(row, StaffRow) else row.status, "role": row.role if isinstance(row, StaffRow) else None}
+            for row in (calendar_rows(partners, window) if partners else [])
+        ],
+    }
+
+
 def _requirement_rows(people, rows, now):
     """Answers that do not exist because an open requirement keeps someone out of an event they belong to.
 
@@ -270,6 +282,7 @@ def portal_home(request):
             {**_event_display(row.event), "member_id": row.member_id, "role": row.role, "going_count": counts.get(row.event.pk, {}).get("going"), "invited_count": counts.get(row.event.pk, {}).get("invited")}
             for row in sorted(staffing, key=lambda row: (row.event.start, str(row.member_id)))
         ],
+        "shared": _shared_calendar(viewer, (window_start, window_end)),
         "tasks": _open_tasks(viewer, people, events, now),
         "officiating": [
             {

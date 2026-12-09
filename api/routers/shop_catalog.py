@@ -9,7 +9,7 @@ from ninja.errors import HttpError
 
 from api.auth import AUTHENTICATORS
 from api.routers.shop_common import access, gate
-from api.schemas_shop_catalog import AttachmentTitleIn, CategoryIn, CategoryListOut, CategoryOut, ImageAltIn, ImageOrderIn, ProductDetail, ProductIn, ProductListOut, ProductPatch, VariantIn, VariantOut, VariantPatch
+from api.schemas_shop_catalog import AttachmentTitleIn, CategoryIn, CategoryListOut, CategoryOut, ImageAltIn, ImageOrderIn, ProductDetail, ProductIn, ProductListOut, ProductPatch, PublicStoreAddedOut, VariantIn, VariantOut, VariantPatch
 from shop.models import Product, ProductCategory, ProductVariant
 from shop.services import catalog as svc
 from shop.services import inventory
@@ -191,6 +191,12 @@ def list_products(
     rows = list(qs[offset : offset + limit])
     levels = _levels(rows)
     return {"count": count, "results": [_item(p, levels) for p in rows]}
+
+
+@router.post("/products/public-store", response=PublicStoreAddedOut, summary="Put all active, public merchandise in the public store", operation_id="add_all_shop_products_to_public_store")
+def add_all_to_public_store(request):
+    _write(request)
+    return {"added": svc.add_all_to_public_store(request.user)}
 
 
 @router.post("/products", response={201: ProductDetail}, summary="Create a product", operation_id="create_shop_product")

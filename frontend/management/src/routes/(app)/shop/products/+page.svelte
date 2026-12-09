@@ -2,7 +2,7 @@
 		import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { FolderTree, Package, Pencil, Plus, Tags, Trash2, Lock, ChevronRight } from '@lucide/svelte';
+	import { FolderTree, Package, Pencil, Plus, Store, Tags, Trash2, Lock, ChevronRight } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import FilterTabs from '#lib/components/FilterTabs.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -35,6 +35,8 @@
 	let busy = $state(false);
 	let target = $state<ProductItem | null>(null);
 	let delOpen = $state(false);
+	let storeOpen = $state(false);
+	const added = $derived(form && 'added' in form ? Number(form.added) : 0);
 	const deleted = $derived(page.url.searchParams.get('deleted') === '1');
 	const done = $derived(form && 'done' in form ? String(form.done) : '');
 	const blocked = $derived(!!form && 'code' in form && ['has_orders', 'has_stock_history'].includes(String(form.code)) && form.op === 'delete');
@@ -57,7 +59,13 @@
 </script>
 
 {#snippet actions()}
+	<button class="btn btn-outline gap-2" type="button" onclick={() => (storeOpen = true)}><Store size={16} /> {t('shop.product.store_all')}</button>
 	<a class="btn btn-primary gap-2" href="/shop/products/new"><Plus size={16} /> {t('shop.product.add')}</a>
+{/snippet}
+
+{#snippet offerBadges(p: ProductItem)}
+	{#if p.show_in_public_store}<span class="badge badge-sm badge-info">{t('shop.product.in_public_store')}</span>{/if}
+	{#if p.personalization_enabled}<span class="badge badge-sm badge-outline">{t('shop.product.personalised')}</span>{/if}
 {/snippet}
 
 <svelte:head><title>{pageTitle(t('shop.product.title'))}</title></svelte:head>
@@ -76,6 +84,7 @@
 	<div class="grid items-start gap-5 px-6 py-4 xl:grid-cols-3">
 		<div class="grid gap-4 xl:col-span-2">
 			{#if deleted || done === 'delete'}<Alert kind="success">{t('shop.product.deleted')}</Alert>{/if}
+			{#if done === 'public_store_all'}<Alert kind="success">{added ? t('shop.product.store_all_done', { n: added }) : t('shop.product.store_all_none')}</Alert>{/if}
 			{#if done === 'deactivate'}<Alert kind="success">{t('shop.product.deactivated')}</Alert>{/if}
 			{#if failure}<Alert kind="error" title={t('shop.action_failed')}>{failure}</Alert>{/if}
 			{#if blocked && form && 'id' in form}
@@ -99,7 +108,7 @@
 			{:else}
 				<div class="card overflow-x-auto">
 					<table class="table">
-						<thead><tr><th>{t('shop.col.product')}</th><th class="hidden lg:table-cell">{t('shop.product.f.category')}</th><th class="text-right">{t('shop.col.price')}</th><th>{t('shop.col.stock')}</th><th><span class="sr-only">{t('shop.col.actions')}</span></th></tr></thead>
+						<thead><tr><th>{t('shop.col.product')}</th><th class="hidden lg:table-cell">{t('shop.product.f.category')}</th><th class="hidden md:table-cell">{t('shop.col.options')}</th><th class="text-right">{t('shop.col.price')}</th><th>{t('shop.col.stock')}</th><th><span class="sr-only">{t('shop.col.actions')}</span></th></tr></thead>
 						<tbody>
 							{#each data.rows as p (p.id)}
 								<tr class="hover:bg-paper">
@@ -111,13 +120,14 @@
 												<div class="mt-0.5 flex flex-wrap items-center gap-2">
 													{#if !p.is_active}<span class="badge badge-sm badge-warning">{t('shop.inactive')}</span>{/if}
 													{#if !p.is_public}<span class="badge badge-sm">{t('shop.product.private')}</span>{/if}
-													{#if p.show_in_public_store}<span class="badge badge-sm badge-info">{t('shop.product.in_public_store')}</span>{/if}
+													<span class="contents md:hidden">{@render offerBadges(p)}</span>
 													{#if p.variant_count}<span class="text-xs text-muted">{t('shop.product.variants_n', { n: p.variant_count })}</span>{/if}
 												</div>
 											</div>
 										</div>
 									</td>
 									<td class="hidden text-sm lg:table-cell">{#if p.category?.system_key}<span class="inline-flex items-center gap-1" title={t('shop.cat.system_reason')}><Lock size={11} class="text-muted" aria-hidden="true" />{p.category.name}</span>{:else}{p.category?.name ?? t('common.none')}{/if}</td>
+									<td class="hidden md:table-cell"><div class="flex flex-wrap gap-1.5">{@render offerBadges(p)}</div></td>
 									<td class="text-right font-mono text-sm whitespace-nowrap">{money(p.price)}</td>
 									<td>
 										{#if p.inventory_managed || p.ordering_closed}<span class="badge badge-sm {p.in_stock ? 'badge-success' : 'badge-error'}">{p.in_stock ? t('shop.in_stock') : t('shop.out_of_stock')}</span>{:else if !p.next_ordering_window}<span class="text-xs text-muted">{t('shop.not_tracked')}</span>{/if}
@@ -171,6 +181,16 @@
 		</aside>
 	</div>
 </div>
+
+<Modal bind:open={storeOpen} title={t('shop.product.store_all')}>
+	<form method="POST" action="?/publicStoreAll" class="grid gap-3" use:enhance={() => { busy = true; return async ({ update }) => { await update({ reset: false }); busy = false; storeOpen = false; }; }}>
+		<p>{t('shop.product.store_all_body')}</p>
+		<div class="modal-action mt-2 flex justify-end gap-2">
+			<button class="btn btn-outline" type="button" onclick={() => (storeOpen = false)}>{t('common.cancel')}</button>
+			<button class="btn btn-primary gap-2" type="submit" disabled={busy}><Store size={16} /> {t('shop.product.store_all')}</button>
+		</div>
+	</form>
+</Modal>
 
 <Modal bind:open={delOpen} title={t('shop.product.delete.title')}>
 	<form method="POST" action="?/delete" class="grid gap-3" use:enhance={() => { busy = true; return async ({ update }) => { await update({ reset: false }); busy = false; delOpen = false; }; }}>

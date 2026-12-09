@@ -15,7 +15,7 @@ from controlpanel.tests import login_session
 from features.entitlements import Entitlements
 from members.models import Member
 from shop.models import Discount, InventoryMovement, Order, Product, ProductVariant
-from shop.services import inventory
+from shop.services import catalog, inventory
 from shop.settings_models import ShopSettings
 from shop.tests import ShopClubMixin
 
@@ -76,6 +76,16 @@ class PublicStoreTests(ShopClubMixin, TestCase):
         self.assertEqual([p["name"] for p in body["products"]], ["Jersey"])
         self.assertEqual(body["products"][0]["variants"][0]["name"], "M")
         self.assertNotIn("viewer_id", body)
+
+    def test_add_all_only_flags_what_the_store_can_show(self):
+        hidden = self.merch("Hidden")
+        others = [self.merch("Inactive", is_active=False), self.merch("Private", is_public=False), self.merch("Member", product_type=Product.ProductType.MEMBERSHIP)]
+        user = self.club.owner
+        self.assertEqual(catalog.add_all_to_public_store(user), 1)  # the jersey was already in
+        hidden.refresh_from_db()
+        self.assertTrue(hidden.show_in_public_store)
+        self.assertFalse(Product.objects.filter(pk__in=[p.pk for p in others], show_in_public_store=True).exists())
+        self.assertEqual(catalog.add_all_to_public_store(user), 0)
 
     def test_open_flags_are_independent(self):
         settings = ShopSettings.current()

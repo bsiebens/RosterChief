@@ -1,6 +1,6 @@
 """The personal calendar link: one secret iCalendar feed per account (``CalendarFeed``), served without login at
 ``GET /api/v1/public/calendar/<token>.ics``. It holds the events of the signed-in person and of the children they manage (the same people
-the member app shows), as player and as staff. The token is the opt-in: switching the link off removes it, replacing it makes the old link stop working at once.
+the member app shows), as player and as staff, plus those of co-parents who share their calendar. The token is the opt-in: switching the link off removes it, replacing it makes the old link stop working at once.
 Every change is audited."""
 
 import datetime
@@ -9,8 +9,8 @@ import secrets
 from django.db import transaction
 from django.utils import timezone
 
-from events.models import ASSUMED_EVENT_DURATION, Attendance, CalendarFeed, Event
-from events.services.calendar import StaffRow, staff_rows
+from events.models import ASSUMED_EVENT_DURATION, CalendarFeed
+from events.services.calendar import StaffRow, calendar_rows, shared_with
 from members.models import Member
 from members.services import audit
 
@@ -105,7 +105,7 @@ def _description(row, *, host: str) -> str:
     return "\n".join(lines)
 
 
-def _vevent(row, viewer: Member, host: str) -> list[str]:
+def _vevent(row, viewer: Member, host: str, *, alarm: bool = True) -> list[str]:
     event = row.event
     end = event.end if event.end and event.end > event.start else event.start + ASSUMED_EVENT_DURATION
     title = event.title if row.member_id == viewer.pk else f"{event.title} ({row.member.first_name})"
@@ -122,7 +122,7 @@ def _vevent(row, viewer: Member, host: str) -> list[str]:
         lines.append(f"LOCATION:{_escape(place)}")
     lines.append(f"DESCRIPTION:{_escape(_description(row, host=host))}")
     lines.append(f"STATUS:{'CANCELLED' if event.cancelled else 'CONFIRMED'}")
-    if not event.cancelled:
+    if alarm and not event.cancelled:
         before = ALARM + (event.start - event.gathering if event.gathering and event.gathering < event.start else datetime.timedelta())
         lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_escape(event.title)}", f"TRIGGER:-PT{int(before.total_seconds() // 60)}M", "END:VALARM"]
     lines.append("END:VEVENT")
@@ -131,13 +131,12 @@ def _vevent(row, viewer: Member, host: str) -> list[str]:
 
 def build_ics(viewer: Member, people: dict, *, club_name: str, host: str, now: datetime.datetime | None = None) -> str:
     """The calendar of ``viewer`` and the managed children in ``people`` (``{member id: Member}``, viewer included): the events they answer
-    and those they are on the staff for."""
+    and those they are on the staff for. Co-parents who share their calendar are added too, without a reminder: it is not the viewer's event."""
     now = now or timezone.now()
-    window = (now - BACK, now + AHEAD)
-    answers = Attendance.objects.filter(member_id__in=people, event__start__range=window).select_related("event__location", "event__opponent", "member")
-    rows = sorted([*answers, *staff_rows(people, Event.objects.filter(start__range=window))], key=lambda row: (row.event.start, str(row.member_id), str(row.event.pk)))
+    partners = shared_with(viewer)
+    rows = calendar_rows([*people, *partners], (now - BACK, now + AHEAD))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN", f"X-WR-CALNAME:{_escape(club_name)}", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
     for row in rows:
-        lines += _vevent(row, viewer, host)
+        lines += _vevent(row, viewer, host, alarm=row.member_id not in partners)
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"

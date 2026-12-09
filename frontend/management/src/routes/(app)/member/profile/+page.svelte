@@ -40,7 +40,7 @@
 	let saved = $state('');
 	let errors = $state<Record<string, Record<string, string>>>({});
 	let messages = $state<Record<string, string>>({});
-	const fields = ['first_name', 'last_name', 'date_of_birth', 'phone', 'emergency_phone', 'photo_consent'] as const;
+	const fields = ['first_name', 'last_name', 'date_of_birth', 'phone', 'emergency_phone', 'photo_consent', 'share_calendar'] as const;
 	const dirty = (person: ProfilePerson) => fields.some((key) => (drafts[person.id]?.[key] ?? '') !== (person[key] ?? ''));
 	const reset = (person: ProfilePerson) => {
 		drafts[person.id] = { ...person };
@@ -57,7 +57,7 @@
 		errors[person.id] = {};
 		messages[person.id] = '';
 		const result = await api<ProfilePerson>('PATCH', `/portal/me/profile/${person.id}`, {
-			body: { first_name: d.first_name, last_name: d.last_name, date_of_birth: d.date_of_birth || null, phone: d.phone, emergency_phone: d.emergency_phone, photo_public_consent: d.photo_consent }
+			body: { first_name: d.first_name, last_name: d.last_name, date_of_birth: d.date_of_birth || null, phone: d.phone, emergency_phone: d.emergency_phone, photo_public_consent: d.photo_consent, share_calendar: d.share_calendar }
 		});
 		busy = '';
 		if (result.ok) {
@@ -117,6 +117,9 @@
 					<div class="grid content-start gap-1"><span class="text-sm font-semibold text-ink">{t('portal.email')}</span><div class="input flex items-center bg-subhead text-muted">{person.email || t('portal.email_managed')}</div></div>
 				</div>
 				<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="checkbox mt-0.5" bind:checked={d.photo_consent} /><span>{t('portal.photo_consent')}</span></label>
+				{#if person.share_calendar !== null}
+					<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="checkbox mt-0.5" checked={!!d.share_calendar} onchange={(e) => (drafts[person.id].share_calendar = e.currentTarget.checked)} /><span><b class="block text-ink">{t('portal.share_calendar')}</b><span class="block text-muted">{t('portal.share_calendar_help', { names: person.co_parents.join(', ') })}</span></span></label>
+				{/if}
 				{#if person.teams.length}
 					<div>
 						<h3 class="mb-1.5 font-mono text-[11px] tracking-[.14em] text-muted uppercase">{t('portal.teams')}</h3>
@@ -172,8 +175,11 @@
 
 		<section class="grid gap-2">
 			<h2 class="font-display text-lg font-extrabold tracking-[.02em] text-ink uppercase">{t('portal.permissions')}</h2>
-			<div class="card overflow-hidden">
+			<div class="card divide-y divide-rule overflow-hidden">
 				<label class="flex min-h-16 items-center gap-3 px-4 py-2"><span class="min-w-0 flex-1"><b class="block text-ink">{t('portal.photo_consent_short')}</b><span class="block text-sm text-muted">{draft(person).photo_consent ? t('portal.allowed') : t('portal.not_allowed')}</span></span><input type="checkbox" class="toggle" checked={draft(person).photo_consent} disabled={busy === person.id} onchange={(e) => { drafts[person.id].photo_consent = e.currentTarget.checked; void save(person); }} /></label>
+				{#if person.share_calendar !== null}
+					<label class="flex min-h-16 items-center gap-3 px-4 py-2"><span class="min-w-0 flex-1"><b class="block text-ink">{t('portal.share_calendar')}</b><span class="block text-sm text-muted">{t('portal.share_calendar_help', { names: person.co_parents.join(', ') })}</span></span><input type="checkbox" class="toggle shrink-0" checked={!!draft(person).share_calendar} disabled={busy === person.id} onchange={(e) => { drafts[person.id].share_calendar = e.currentTarget.checked; void save(person); }} /></label>
+				{/if}
 			</div>
 		</section>
 	{/each}
