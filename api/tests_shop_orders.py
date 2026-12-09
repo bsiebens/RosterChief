@@ -201,13 +201,13 @@ class ShopOrdersApiTests(ShopClubMixin, TestCase):
         public = lambda: Client().get(BASE + "/public/shop/status", HTTP_HOST=self.host)  # noqa: E731
         settings = self.call("get", "/shop/settings").json()
         self.assertEqual((settings["shop_open"], settings["closed_message"]), (True, ""))
-        self.assertEqual(public().json(), {"open": True, "message": ""})
+        self.assertEqual(public().json(), {"open": True, "message": "", "public_open": False, "public_message": ""})
         connection.set_tenant(self.club)
         order_service.ensure_shop_open()  # open: no error
 
         r = self.call("put", "/shop/settings", data={"shop_open": False, "closed_message": "  Back after the summer break.  "})
         self.assertEqual((r.status_code, r.json()["shop_open"], r.json()["closed_message"]), (200, False, "Back after the summer break."))
-        self.assertEqual(public().json(), {"open": False, "message": "Back after the summer break."})
+        self.assertEqual(public().json(), {"open": False, "message": "Back after the summer break.", "public_open": False, "public_message": ""})
         connection.set_tenant(self.club)
         with self.assertRaises(Conflict) as caught:
             order_service.ensure_shop_open()
@@ -219,7 +219,12 @@ class ShopOrdersApiTests(ShopClubMixin, TestCase):
         self.assertFalse(self.call("put", "/shop/settings", data={"invoice_due_days": 30}).json()["shop_open"])
         # reopening clears the public message
         self.call("put", "/shop/settings", data={"shop_open": True})
-        self.assertEqual(public().json(), {"open": True, "message": ""})
+        self.assertEqual(public().json(), {"open": True, "message": "", "public_open": False, "public_message": ""})
+        # the public store has its own switch and message
+        self.call("put", "/shop/settings", data={"public_shop_open": False, "public_closed_message": "Back in spring"})
+        self.assertEqual(public().json()["public_message"], "Back in spring")
+        self.call("put", "/shop/settings", data={"public_shop_open": True})
+        self.assertEqual(public().json(), {"open": True, "message": "", "public_open": True, "public_message": ""})
         # the status is public but only exists for clubs with the shop feature
         self.assertEqual(Client().get(BASE + "/public/shop/status", HTTP_HOST="testserver").status_code, 404)
 
