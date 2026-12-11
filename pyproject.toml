@@ -1,6 +1,6 @@
 [project]
 name = "RosterChief"
-version = "1.2.7"
+version = "1.2.8"
 requires-python = ">=3.14"
 dependencies = [
     "beautifulsoup4>=4.15.0",
