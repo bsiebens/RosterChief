@@ -1,5 +1,6 @@
 import { dev } from '$app/env';
 import type { RequestEvent } from '@sveltejs/kit';
+import { CORS_RESPONSE_HEADERS, corsRequestHeaders } from './cors.ts';
 import { hostFetch } from './http.ts';
 
 /**
@@ -82,6 +83,7 @@ export async function proxy(event: RequestEvent): Promise<Response> {
 		const value = request.headers.get(name);
 		if (value) headers.set(name, value);
 	}
+	for (const [name, value] of corsRequestHeaders(request, url)) headers.set(name, value);
 	const isMedia = url.pathname.startsWith(MEDIA_PREFIX);
 	if (isMedia && !['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 });
 	const token = cookies.get(SESSION_COOKIE);
@@ -135,7 +137,7 @@ export async function proxy(event: RequestEvent): Promise<Response> {
 	const out = new Headers();
 	for (const name of [
 		'content-type', 'content-length', 'cache-control', 'etag', 'last-modified', 'www-authenticate', 'retry-after',
-		'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers',
+		...CORS_RESPONSE_HEADERS,
 		'content-security-policy', 'x-content-type-options', 'vary',
 		// Member pictures: Django asks Caddy to send the file from disk (DJANGO_PRIVATE_MEDIA_ACCEL); Caddy removes the header before the browser sees it.
 		'x-accel-redirect'

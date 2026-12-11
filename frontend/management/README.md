@@ -16,7 +16,7 @@ npm run dev        # port 5174
 - A club: <http://acme.localhost:5174> (browsers resolve `*.localhost` to 127.0.0.1).
 - The bare domain / club picker: <http://localhost:5174>.
 
-`npm run check` type-checks, `npm run build` makes the Node server (`node build`).
+`npm run check` type-checks, `npm test` runs the Node tests (`src/**/*.test.ts`), `npm run build` makes the Node server (`node build`).
 
 ## How hostnames work
 

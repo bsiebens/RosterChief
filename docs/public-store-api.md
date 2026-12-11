@@ -13,6 +13,8 @@ A club can embed its store on its own website (any domain) by calling this API s
 
 Flow: `status` (open? terms, contact, currency) -> `products` (names, prices, **absolute** picture addresses, gallery, variants, availability) -> `POST orders` (with a `checkout_id` UUID kept for retries; the response has the order `token` and, when the club takes online payments, a `payment_url` to send the buyer to) -> `GET orders/{token}` to show the status. Prices in the cart (`unit_price`) are only a staleness check: the server prices the order and answers 409 `cart_changed` when something moved.
 
+In production these requests pass through the management app's proxy (`frontend/management/src/lib/server/cors.ts`): it forwards `Origin` and the preflight headers to Django for `/api/v1/public/store` only, and only when the `Origin` is not the page's own.
+
 Embedders must keep the hidden `website` field out of their own forms' data (it is the honeypot) and must not call the API from a server for many buyers (rate limits are per client address).
 
 ## Switches
