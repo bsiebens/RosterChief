@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { beforeNavigate } from '$app/navigation';
-	import { Check, Copy, CreditCard, Globe, FileText, PackageCheck, ReceiptText, Settings2, Store, Webhook, KeyRound, Save } from '@lucide/svelte';
+	import { Check, Code, Copy, CreditCard, Globe, FileText, PackageCheck, ReceiptText, Settings2, Store, Webhook, KeyRound, Save } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import ShopNumbering from '#lib/components/shop/ShopNumbering.svelte';
@@ -41,25 +41,32 @@
 	let numberingChanges = $state<NumberingChanges>({});
 	let creds = $state<Record<string, string>>({});
 	let clear = $state(false);
+	let discards = $state(0); // remounts the numbering card, which keeps its own inputs
+	function reset(stored: typeof data.settings) {
+		shopOpen = stored.shop_open;
+		closedMessage = stored.closed_message;
+		publicOpen = stored.public_shop_open;
+		publicClosed = stored.public_closed_message;
+		embedOrigins = stored.embed_origins.join('\n');
+		expiryDays = stored.public_unpaid_expiry_days == null ? '' : String(stored.public_unpaid_expiry_days);
+		termsUrl = stored.public_terms_url;
+		provider = stored.payment_provider;
+		dueDays = String(stored.invoice_due_days);
+		vatMode = stored.vat_mode;
+		pickupText = stored.pickup_instructions;
+		creds = {};
+		clear = false;
+	}
 	// The stored settings came back after a save: start from them again (secrets are never returned, so the inputs empty).
 	$effect(() => {
 		const stored = data.settings;
-		untrack(() => {
-			shopOpen = stored.shop_open;
-			closedMessage = stored.closed_message;
-			publicOpen = stored.public_shop_open;
-			publicClosed = stored.public_closed_message;
-			embedOrigins = stored.embed_origins.join('\n');
-			expiryDays = stored.public_unpaid_expiry_days == null ? '' : String(stored.public_unpaid_expiry_days);
-			termsUrl = stored.public_terms_url;
-			provider = stored.payment_provider;
-			dueDays = String(stored.invoice_due_days);
-			vatMode = stored.vat_mode;
-			pickupText = stored.pickup_instructions;
-			creds = {};
-			clear = false;
-		});
+		untrack(() => reset(stored));
 	});
+	function discard() {
+		reset(data.settings);
+		numberingChanges = {};
+		discards += 1;
+	}
 
 	const info = $derived(s.providers.find((p) => p.key === provider) ?? null);
 	const originList = $derived(embedOrigins.split('\n').map((o) => o.trim()).filter(Boolean));
@@ -97,6 +104,7 @@
 	const errs = $derived(form && 'fields' in form ? ((form.fields as Record<string, string>) ?? {}) : {});
 	const done = $derived(form && 'done' in form);
 	const errorText = $derived(form && 'status' in form && form.status ? String(form.message || t('shop.err.failed')) : '');
+	const websiteError = $derived(Boolean(errs.embed_origins || errs.public_unpaid_expiry_days || errs.public_terms_url));
 	const webhook = (key: string) => `${page.url.origin}/api/v1/public/shop/payments/webhook/${key}`;
 
 	const storeUrl = $derived(`${page.url.origin}/store`);
@@ -126,7 +134,7 @@
 			id={formId}
 			method="POST"
 			action="?/save"
-			class="grid content-start gap-5 xl:col-span-2"
+			class="grid content-start gap-5 lg:grid-cols-2 xl:col-span-2"
 			use:enhance={() => {
 				busy = true;
 				leaving = true;
@@ -137,7 +145,7 @@
 				};
 			}}>
 			<input type="hidden" name="payload" value={payload} />
-			<section class="card card-body gap-3">
+			<section class="card card-body content-start gap-3">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><Store size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.availability')}</h2>
 					<span class="badge {s.shop_open ? 'badge-success' : 'badge-warning'}">{s.shop_open ? t('shop.set.status_open') : t('shop.set.status_closed')}</span>
@@ -149,13 +157,15 @@
 						<span class="text-xs text-muted">{t('shop.set.open_help')}</span>
 					</span>
 				</label>
-				<div class="form-control w-full">
-					<label class="label" for="{formId}-closed"><span class="label-text">{t('shop.set.closed_message')}</span></label>
-					<textarea id="{formId}-closed" class="textarea textarea-bordered min-h-20 w-full" maxlength="2000" bind:value={closedMessage} aria-describedby="{formId}-closed-help"></textarea>
-					<span id="{formId}-closed-help" class="label-text-alt mt-1 block {errs.closed_message ? 'text-error' : ''}">{errs.closed_message || t('shop.set.closed_message_help')}</span>
-				</div>
+				{#if !shopOpen || errs.closed_message}
+					<div class="form-control w-full">
+						<label class="label" for="{formId}-closed"><span class="label-text">{t('shop.set.closed_message')}</span></label>
+						<textarea id="{formId}-closed" class="textarea textarea-bordered min-h-20 w-full" maxlength="2000" bind:value={closedMessage} aria-describedby="{formId}-closed-help"></textarea>
+						<span id="{formId}-closed-help" class="label-text-alt mt-1 block {errs.closed_message ? 'text-error' : ''}">{errs.closed_message || t('shop.set.closed_message_help')}</span>
+					</div>
+				{/if}
 			</section>
-			<section class="card card-body card-hl gap-3">
+			<section class="card card-body card-hl content-start gap-3">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><Globe size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.public')}</h2>
 					<span class="badge {s.public_shop_open ? 'badge-success' : 'badge-warning'}">{s.public_shop_open ? t('shop.set.status_open') : t('shop.set.status_closed')}</span>
@@ -168,38 +178,27 @@
 						<span class="text-xs text-muted">{t('shop.set.public_open_help')}</span>
 					</span>
 				</label>
-				<div class="form-control w-full">
-					<label class="label" for="{formId}-pclosed"><span class="label-text">{t('shop.set.public_closed_message')}</span></label>
-					<textarea id="{formId}-pclosed" class="textarea textarea-bordered min-h-20 w-full" maxlength="2000" bind:value={publicClosed} aria-describedby="{formId}-pclosed-help"></textarea>
-					<span id="{formId}-pclosed-help" class="label-text-alt mt-1 block {errs.public_closed_message ? 'text-error' : ''}">{errs.public_closed_message || t('shop.set.public_closed_message_help')}</span>
-				</div>
-				<div class="grid gap-1">
-					<label class="label" for="{formId}-plink"><span class="label-text">{t('shop.set.public_link')}</span></label>
-					<div class="flex items-center gap-2">
-						<input id="{formId}-plink" class="input input-bordered input-sm min-w-0 flex-1 font-mono text-xs" readonly value={storeUrl} onfocus={(e) => e.currentTarget.select()} />
-						<button class="btn btn-outline btn-sm gap-1" type="button" onclick={copyLink}>{#if copied}<Check size={14} /> {t('shop.set.copied')}{:else}<Copy size={14} /> {t('shop.set.copy')}{/if}</button>
+				{#if !publicOpen || errs.public_closed_message}
+					<div class="form-control w-full">
+						<label class="label" for="{formId}-pclosed"><span class="label-text">{t('shop.set.public_closed_message')}</span></label>
+						<textarea id="{formId}-pclosed" class="textarea textarea-bordered min-h-20 w-full" maxlength="2000" bind:value={publicClosed} aria-describedby="{formId}-pclosed-help"></textarea>
+						<span id="{formId}-pclosed-help" class="label-text-alt mt-1 block {errs.public_closed_message ? 'text-error' : ''}">{errs.public_closed_message || t('shop.set.public_closed_message_help')}</span>
 					</div>
-				</div>
-				<div class="form-control w-full">
-					<label class="label" for="{formId}-origins"><span class="label-text">{t('shop.set.embed_origins')}</span></label>
-					<textarea id="{formId}-origins" class="textarea textarea-bordered min-h-20 w-full font-mono text-xs" placeholder="https://www.example.com" spellcheck="false" autocapitalize="off" bind:value={embedOrigins} aria-describedby="{formId}-origins-help"></textarea>
-					<span id="{formId}-origins-help" class="label-text-alt mt-1 block {errs.embed_origins ? 'text-error' : ''}">{errs.embed_origins || t('shop.set.embed_origins_help')}</span>
-				</div>
-				<div class="form-control w-full">
-					<label class="label" for="{formId}-expiry"><span class="label-text">{t('shop.set.unpaid_expiry')}</span></label>
-					<input id="{formId}-expiry" class="input input-bordered w-32" type="text" inputmode="numeric" bind:value={expiryDays} aria-describedby="{formId}-expiry-help" />
-					<span id="{formId}-expiry-help" class="label-text-alt mt-1 block {errs.public_unpaid_expiry_days ? 'text-error' : ''}">{errs.public_unpaid_expiry_days || t('shop.set.unpaid_expiry_help')}</span>
-				</div>
-				<div class="form-control w-full">
-					<label class="label" for="{formId}-terms"><span class="label-text">{t('shop.set.terms_url')}</span></label>
-					<input id="{formId}-terms" class="input input-bordered w-full" type="url" maxlength="200" bind:value={termsUrl} aria-describedby="{formId}-terms-help" />
-					<span id="{formId}-terms-help" class="label-text-alt mt-1 block {errs.public_terms_url ? 'text-error' : ''}">{errs.public_terms_url || t('shop.set.terms_url_help')}</span>
-				</div>
+				{/if}
+				{#if publicOpen}
+					<div class="grid gap-1">
+						<label class="label" for="{formId}-plink"><span class="label-text">{t('shop.set.public_link')}</span></label>
+						<div class="flex items-center gap-2">
+							<input id="{formId}-plink" class="input input-bordered input-sm min-w-0 flex-1 font-mono text-xs" readonly value={storeUrl} onfocus={(e) => e.currentTarget.select()} />
+							<button class="btn btn-outline btn-sm gap-1" type="button" onclick={copyLink}>{#if copied}<Check size={14} /> {t('shop.set.copied')}{:else}<Copy size={14} /> {t('shop.set.copy')}{/if}</button>
+						</div>
+					</div>
+				{/if}
 			</section>
-			<section class="card card-body card-hl gap-3">
+			<section class="card card-body card-hl content-start gap-3 {publicOpen || websiteError ? '' : 'lg:col-span-2'}">
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><CreditCard size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.payments')}</h2>
 				<p class="text-xs text-muted">{t('shop.set.payments_help')}</p>
-				<div class="grid items-start gap-3 md:grid-cols-2">
+				<div class="grid gap-3">
 					<div class="form-control w-full">
 						<label class="label" for="{formId}-prov"><span class="label-text">{t('shop.set.provider')}</span></label>
 						<select id="{formId}-prov" class="select select-bordered w-full" bind:value={provider}>
@@ -209,14 +208,11 @@
 						{#if errs.payment_provider}<span class="mt-1 block text-xs text-error">{errs.payment_provider}</span>{/if}
 						{#if info}<span class="label-text-alt mt-1 block">{info.supports_refunds ? t('shop.set.refunds_yes') : t('shop.set.refunds_no')}</span>{/if}
 					</div>
-					<div class="form-control">
-						<div class="label" aria-hidden="true"><span class="label-text">&nbsp;</span></div>
-						<div class="flex h-9 items-center"><span class="badge {s.credentials_configured ? 'badge-success' : 'badge-warning'} gap-1"><KeyRound size={12} aria-hidden="true" /> {s.credentials_configured ? t('shop.set.configured') : t('shop.set.not_configured')}</span></div>
-					</div>
+					<div><span class="badge {s.credentials_configured ? 'badge-success' : 'badge-warning'} gap-1"><KeyRound size={12} aria-hidden="true" /> {s.credentials_configured ? t('shop.set.configured') : t('shop.set.not_configured')}</span></div>
 				</div>
 				{#if info && info.credential_fields.length}
 					<h3 class="mt-2 font-display text-xs font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><KeyRound size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.credentials')}</h3>
-					<div class="grid gap-3 md:grid-cols-2">
+					<div class="grid gap-3">
 						{#each info.credential_fields as f (f)}
 							<Field label={f} type="password" autocomplete="new-password" bind:value={() => creds[f] ?? '', (v) => (creds[f] = v)} placeholder={s.credentials_configured && provider === s.payment_provider ? t('shop.set.keep') : ''} disabled={clear} error={errs[`credentials.${f}`] ?? errs.credentials} />
 						{/each}
@@ -227,7 +223,28 @@
 					{/if}
 				{/if}
 			</section>
-			<section class="card card-body card-hl gap-3">
+			{#if publicOpen || websiteError}
+				<section class="card card-body card-hl content-start gap-3">
+					<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><Code size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.website')}</h2>
+					<p class="text-xs text-muted">{t('shop.set.website_help')}</p>
+					<div class="form-control w-full">
+						<label class="label" for="{formId}-origins"><span class="label-text">{t('shop.set.embed_origins')}</span></label>
+						<textarea id="{formId}-origins" class="textarea textarea-bordered min-h-20 w-full font-mono text-xs" placeholder="https://www.example.com" spellcheck="false" autocapitalize="off" bind:value={embedOrigins} aria-describedby="{formId}-origins-help"></textarea>
+						<span id="{formId}-origins-help" class="label-text-alt mt-1 block {errs.embed_origins ? 'text-error' : ''}">{errs.embed_origins || t('shop.set.embed_origins_help')}</span>
+					</div>
+					<div class="form-control w-full">
+						<label class="label" for="{formId}-expiry"><span class="label-text">{t('shop.set.unpaid_expiry')}</span></label>
+						<input id="{formId}-expiry" class="input input-bordered w-32" type="text" inputmode="numeric" bind:value={expiryDays} aria-describedby="{formId}-expiry-help" />
+						<span id="{formId}-expiry-help" class="label-text-alt mt-1 block {errs.public_unpaid_expiry_days ? 'text-error' : ''}">{errs.public_unpaid_expiry_days || t('shop.set.unpaid_expiry_help')}</span>
+					</div>
+					<div class="form-control w-full">
+						<label class="label" for="{formId}-terms"><span class="label-text">{t('shop.set.terms_url')}</span></label>
+						<input id="{formId}-terms" class="input input-bordered w-full" type="url" maxlength="200" bind:value={termsUrl} aria-describedby="{formId}-terms-help" />
+						<span id="{formId}-terms-help" class="label-text-alt mt-1 block {errs.public_terms_url ? 'text-error' : ''}">{errs.public_terms_url || t('shop.set.terms_url_help')}</span>
+					</div>
+				</section>
+			{/if}
+			<section class="card card-body card-hl content-start gap-3">
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><PackageCheck size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.pickup')}</h2>
 				<div class="form-control w-full">
 					<label class="label" for="{formId}-pickup"><span class="label-text">{t('shop.set.pickup_label')}</span></label>
@@ -240,10 +257,9 @@
 					<p class="text-xs text-muted">{t('shop.set.payment_text_help')}{#if data.me.can_manage_settings}<a class="link ml-1" href="/settings">{t('shop.set.payment_text_link')}</a>{/if}</p>
 				</div>
 			</section>
-			<ShopNumbering rows={s.numbering} placeholders={s.numbering_placeholders} errors={errs} canEditInvoice={s.can_edit_invoice_numbering} bind:changes={numberingChanges} />
-			<section class="card card-body card-hl gap-3">
+			<section class="card card-body card-hl content-start gap-3">
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><ReceiptText size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.invoices')}</h2>
-				<div class="grid gap-3 md:grid-cols-2 md:items-start">
+				<div class="grid gap-3">
 					<Field label={t('shop.set.due_days')} type="number" min="0" max="365" bind:value={dueDays} error={errs.invoice_due_days} help={t('shop.set.due_days_help')} />
 					<div class="form-control w-full">
 						<label class="label" for="set-vat"><span class="label-text">{t('shop.set.vat')}</span></label>
@@ -255,6 +271,11 @@
 					</div>
 				</div>
 			</section>
+			<div class="min-w-0 lg:col-span-2">
+				{#key discards}
+					<ShopNumbering rows={s.numbering} placeholders={s.numbering_placeholders} errors={errs} canEditInvoice={s.can_edit_invoice_numbering} bind:changes={numberingChanges} />
+				{/key}
+			</div>
 		</form>
 
 		<aside class="grid content-start gap-5 xl:sticky xl:top-20">
@@ -262,6 +283,7 @@
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><Settings2 size={16} class="shrink-0" aria-hidden="true" /> {t('shop.card.actions')}</h2>
 				{#if dirty}<p class="text-xs font-semibold text-warn-text">{t('shop.unsaved')}</p>{/if}
 				<button class="btn btn-primary gap-2" type="submit" form={formId} disabled={busy || !dirty}><Save size={16} /> {t('common.save')}</button>
+				{#if dirty}<button class="btn btn-outline" type="button" onclick={discard} disabled={busy}>{t('shop.set.discard')}</button>{/if}
 			</section>
 			{#if info}
 				<section class="card card-body card-hl gap-2">
