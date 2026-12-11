@@ -180,6 +180,21 @@
 						<button class="btn btn-outline btn-sm gap-1" type="button" onclick={copyLink}>{#if copied}<Check size={14} /> {t('shop.set.copied')}{:else}<Copy size={14} /> {t('shop.set.copy')}{/if}</button>
 					</div>
 				</div>
+				<div class="form-control w-full">
+					<label class="label" for="{formId}-origins"><span class="label-text">{t('shop.set.embed_origins')}</span></label>
+					<textarea id="{formId}-origins" class="textarea textarea-bordered min-h-20 w-full font-mono text-xs" placeholder="https://www.example.com" spellcheck="false" autocapitalize="off" bind:value={embedOrigins} aria-describedby="{formId}-origins-help"></textarea>
+					<span id="{formId}-origins-help" class="label-text-alt mt-1 block {errs.embed_origins ? 'text-error' : ''}">{errs.embed_origins || t('shop.set.embed_origins_help')}</span>
+				</div>
+				<div class="form-control w-full">
+					<label class="label" for="{formId}-expiry"><span class="label-text">{t('shop.set.unpaid_expiry')}</span></label>
+					<input id="{formId}-expiry" class="input input-bordered w-32" type="text" inputmode="numeric" bind:value={expiryDays} aria-describedby="{formId}-expiry-help" />
+					<span id="{formId}-expiry-help" class="label-text-alt mt-1 block {errs.public_unpaid_expiry_days ? 'text-error' : ''}">{errs.public_unpaid_expiry_days || t('shop.set.unpaid_expiry_help')}</span>
+				</div>
+				<div class="form-control w-full">
+					<label class="label" for="{formId}-terms"><span class="label-text">{t('shop.set.terms_url')}</span></label>
+					<input id="{formId}-terms" class="input input-bordered w-full" type="url" maxlength="200" bind:value={termsUrl} aria-describedby="{formId}-terms-help" />
+					<span id="{formId}-terms-help" class="label-text-alt mt-1 block {errs.public_terms_url ? 'text-error' : ''}">{errs.public_terms_url || t('shop.set.terms_url_help')}</span>
+				</div>
 			</section>
 			<section class="card card-body card-hl gap-3">
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><CreditCard size={16} class="shrink-0" aria-hidden="true" /> {t('shop.set.card.payments')}</h2>
