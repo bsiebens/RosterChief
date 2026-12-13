@@ -251,7 +251,8 @@ class TournamentApiTests(TournamentApiCase):
             TeamMembership.objects.create(team=self.club_team, member=player, season=self.season)
             position = Position.objects.create(name="Head coach", short_name="HC", staff_position=True)
             StaffAssignment.objects.create(team=self.club_team, member=coach, season=self.season, position=position)
-        body = {"name": "Lineup Cup", "status": "draft", "home_team_id": str(self.club_team.pk), "days": [{"date": "2026-12-12", "starts_at": "09:00", "ends_at": "17:00"}]}
+        # upcoming, whatever day the suite runs: nobody can be picked for a game that is over
+        body = {"name": "Lineup Cup", "status": "draft", "home_team_id": str(self.club_team.pk), "days": [{"date": (timezone.localdate() + datetime.timedelta(days=30)).isoformat(), "starts_at": "09:00", "ends_at": "17:00"}]}
         tid = self.as_("manage", "post", "", body).json()["id"]
         team = TournamentTeam.objects.get(tournament_id=tid, team=self.club_team)
         self.assertEqual(list(team.roster_entries.values_list("member_id", "role", "position_label")), [(coach.pk, "staff", "Head coach")])  # staff copied on creation
