@@ -274,6 +274,25 @@ class ClubSettingsApiTests(TestCase):
         for key in previews.SHOP_KEYS:
             self.assertEqual(self.admin("get", f"/previews/{key}/html").status_code, 404)
 
+    def test_a_club_without_official_invoices_sends_payment_slips(self):
+        self.with_shop()
+        r = self.admin("patch", "", {"official_invoices": False})
+        self.assertEqual((r.status_code, r.json()["official_invoices"]), (200, False), r.content)
+
+        html = self.admin("get", "/previews/shop_invoice/html").content.decode()
+        self.assertIn("Payment slip", html)
+        self.assertIn("This is not an official invoice.", html)
+        self.assertNotIn(">Invoice<", html)
+        titles = {i["key"]: i["title"] for i in self.admin("get", "/previews").json()}
+        self.assertEqual(titles["shop_invoice"], "Shop: order payment slip")
+        ready = self.admin("get", "/previews/shop_order_ready/html?lang=nl").content.decode()
+        self.assertIn("De betaalnota zit als bijlage", ready)
+
+        self.admin("patch", "", {"official_invoices": True})
+        html = self.admin("get", "/previews/shop_invoice/html").content.decode()
+        self.assertIn(">Invoice<", html)
+        self.assertNotIn("not an official invoice", html)
+
     def test_shop_previews_listed_and_rendered_with_the_shop_feature(self):
         from urllib.parse import unquote
 

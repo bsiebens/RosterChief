@@ -13,6 +13,7 @@ from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from club.wording import uses_payment_slips
 from formbuilder.services.management import Conflict
 from rosterchief.storage import drop_cached_invoice_pdf, read_cached_invoice_pdf, write_cached_invoice_pdf
 from shop.models import Invoice, Order
@@ -62,15 +63,18 @@ def ensure_invoice(order) -> Invoice:
     return existing if existing is not None else create_invoice(order)
 
 
-def _cache_name(invoice) -> str:
+def _cache_name(invoice, slip: bool | None = None) -> str:
+    """A payment slip and an invoice are cached apart, so switching the club setting never serves the other one."""
     club = _club()
-    return f"{club.schema_name if club else 'public'}/shop/{invoice.pk}.pdf"
+    slip = uses_payment_slips(club) if slip is None else slip
+    return f"{club.schema_name if club else 'public'}/shop/{invoice.pk}{'.slip' if slip else ''}.pdf"
 
 
 def invalidate_cache(order) -> None:
     invoice = Invoice.objects.filter(order=order).first()
     if invoice is not None:
-        drop_cached_invoice_pdf(_cache_name(invoice))
+        for slip in (False, True):
+            drop_cached_invoice_pdf(_cache_name(invoice, slip))
 
 
 def vat_rows(order, snapshot) -> list[dict]:
@@ -182,6 +186,7 @@ def render_pdf(invoice) -> bytes:
             "snapshot": invoice.billing_snapshot or {},
             "vat_rows": vat_rows(order, invoice.billing_snapshot),
             "logo_data_uri": _logo_uri(club),
+            "slip": uses_payment_slips(club),
             "qr_data_uri": None if order.kind == Order.Kind.CHARGE else _qr_uri(order),  # the QR is for scanning an order at pickup
         },
     )

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import './layout.css';
-	import { setLang } from '#lib/i18n.svelte.ts';
+	import { setLang, setPaymentSlips } from '#lib/i18n.svelte.ts';
 	import { onMount } from 'svelte';
 	import { startPwa } from '#lib/pwa.svelte.ts';
 
@@ -10,8 +10,11 @@
 	// Once for the render in progress (also on the server), then again whenever the language changes.
 	// svelte-ignore state_referenced_locally
 	setLang(data.lang);
+	// svelte-ignore state_referenced_locally
+	setPaymentSlips(data.branding?.official_invoices === false);
 	$effect.pre(() => {
 		setLang(data.lang);
+		setPaymentSlips(data.branding?.official_invoices === false);
 	});
 </script>
 

@@ -23,6 +23,7 @@ export function cleanBranding(raw: any): Branding {
 		slug: String(raw?.slug ?? ''),
 		name: String(raw?.name ?? ''),
 		is_platform: raw?.is_platform === true,
+		official_invoices: raw?.official_invoices !== false,
 		logo_url: safeLogo(raw?.logo_url),
 		icons: cleanIcons(raw?.icons),
 		primary_color: safeColor(raw?.primary_color),

@@ -77,6 +77,8 @@ export type Branding = {
 	slug: string;
 	name: string;
 	is_platform: boolean;
+	/** False: the club calls its documents payment slips, not invoices (`lib/wording.ts`). */
+	official_invoices: boolean;
 	logo_url: string | null;
 	/** Browser icons the backend generated from the logo (site-relative); empty without a logo. */
 	icons: { ico?: string; png_32?: string; png_192?: string; png_512?: string; apple_touch?: string };

@@ -3,11 +3,20 @@ from ninja import NinjaAPI
 
 from authorization.middleware import MFA_REQUIRED_MESSAGE
 from authorization.services import ProtectedRoleError
+from club.wording import relabel
 from features.entitlements import LimitExceeded, UnknownFeature
 from formbuilder.services.management import Conflict
 from members.services.errors import Invalid, NotAllowed
 
 from .auth import MFARequired, NoManagementAccess
+
+
+def _relabelled(errors):
+    if isinstance(errors, dict):
+        return {key: _relabelled(value) for key, value in errors.items()}
+    if isinstance(errors, list):
+        return [_relabelled(value) for value in errors]
+    return relabel(errors) if isinstance(errors, str) else errors
 
 
 def register_error_handlers(api: NinjaAPI) -> None:
@@ -38,8 +47,8 @@ def register_error_handlers(api: NinjaAPI) -> None:
 
     @api.exception_handler(Invalid)
     def invalid(request: HttpRequest, exc: Invalid):
-        return api.create_response(request, {"detail": str(exc), "code": getattr(exc, "code", "invalid"), "errors": exc.errors or {}}, status=422)
+        return api.create_response(request, {"detail": relabel(str(exc)), "code": getattr(exc, "code", "invalid"), "errors": _relabelled(exc.errors or {})}, status=422)
 
     @api.exception_handler(Conflict)
     def conflict(request: HttpRequest, exc: Conflict):
-        return api.create_response(request, {"detail": str(exc), "code": exc.code}, status=409)
+        return api.create_response(request, {"detail": relabel(str(exc)), "code": exc.code}, status=409)

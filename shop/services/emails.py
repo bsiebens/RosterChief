@@ -19,6 +19,7 @@ from decimal import Decimal
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
+from club.wording import relabel
 from rosterchief.mail import send_message
 
 logger = logging.getLogger(__name__)
@@ -260,8 +261,8 @@ def build_context(
     lang = lang if lang in TEXTS else "en"
     texts = TEXTS[lang]
     values = {"club": club.name, "number": number, "name": name, "child": on_behalf_of, "due_date": due_date, "invoice_number": invoice_number}
-    t = {k: v.format(**values) for k, v in texts.items() if isinstance(v, str)}
-    t.update({k: v.format(**values) for k, v in texts[kind].items()})
+    t = {k: relabel(v, lang, club).format(**values) for k, v in texts.items() if isinstance(v, str)}
+    t.update({k: relabel(v, lang, club).format(**values) for k, v in texts[kind].items()})
     return {
         **branding(club, _logo_url(club) if logo_url is None else logo_url),
         "lang": lang,

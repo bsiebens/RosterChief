@@ -18,7 +18,7 @@ from members.services.members import MAX_PHOTO_BYTES, PHOTO_FORMATS
 TEXT_FIELDS = ("name", "legal_name", "contact_email", "website", "legal_address", "legal_zip_code", "legal_city", "legal_country", "vat_id", "payment_instructions")
 COLOR_FIELDS = ("primary_color", "secondary_color", "primary_text_color", "secondary_text_color")
 FIELDS = TEXT_FIELDS + COLOR_FIELDS
-BOOL_FIELDS = ("invoices_external",)
+BOOL_FIELDS = ("invoices_external", "official_invoices")
 
 
 def settings_out(club: Club) -> dict:

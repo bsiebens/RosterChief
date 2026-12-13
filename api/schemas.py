@@ -13,6 +13,8 @@ class BrandingOut(Schema):
     slug: str
     name: str
     is_platform: bool
+    #: False: the club calls its documents payment slips, not invoices (``club.wording``).
+    official_invoices: bool = True
     logo_url: str | None = None
     #: Browser icons generated from the logo: keys ico, png_32, png_192, png_512, apple_touch (site-relative URLs). Empty without a logo.
     icons: dict[str, str] = {}

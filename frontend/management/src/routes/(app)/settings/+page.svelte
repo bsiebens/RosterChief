@@ -226,6 +226,11 @@
 
 				{#snippet invoicingBody()}
 					<label class="flex items-start gap-3">
+						<input type="checkbox" class="toggle mt-0.5" name="official_invoices" checked={s.official_invoices} />
+						<span class="grid gap-0.5"><span class="text-sm font-semibold text-ink">{t('settings.f.official_invoices')}</span><span class="text-xs text-muted">{t('settings.f.official_invoices_help')}</span></span>
+					</label>
+					{#if fe('official_invoices')}<span class="block text-xs text-error">{fe('official_invoices')}</span>{/if}
+					<label class="flex items-start gap-3">
 						<input type="checkbox" class="toggle mt-0.5" name="invoices_external" checked={s.invoices_external} />
 						<span class="grid gap-0.5"><span class="text-sm font-semibold text-ink">{t('settings.f.invoices_external')}</span><span class="text-xs text-muted">{t('settings.f.invoices_external_help')}</span></span>
 					</label>

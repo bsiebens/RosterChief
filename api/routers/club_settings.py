@@ -12,6 +12,7 @@ from ninja.errors import HttpError
 from api.schemas_club_settings import ClubSettingsOut, ClubSettingsPatch, PreviewOut
 from club import previews
 from club import services_settings as svc
+from club.wording import relabel
 from members.services import access
 
 router = Router()
@@ -75,7 +76,7 @@ def list_previews(request):
     _club(request)
     has_referees = request.features.has("referee_officials")
     has_shop = request.features.has("shop")
-    return [p.__dict__ for p in previews.PREVIEWS if (has_referees or p.key not in previews.PAYMENT_FORM_KINDS) and (has_shop or p.key not in previews.SHOP_KEYS)]
+    return [{**p.__dict__, "title": relabel(p.title), "description": relabel(p.description)} for p in previews.PREVIEWS if (has_referees or p.key not in previews.PAYMENT_FORM_KINDS) and (has_shop or p.key not in previews.SHOP_KEYS)]
 
 
 def _preview(request, key: str) -> previews.Preview:

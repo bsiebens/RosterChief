@@ -18,6 +18,7 @@ from api.auth import AUTHENTICATORS
 from api.routers.shop_orders import payment_out
 from api.schemas_shop_orders import InvoiceNumberIn, InvoiceReleaseIn, Money, MoneyIn, PaymentIn, PaymentOut
 from club import invoice_numbers
+from club.wording import relabel
 from members.models import Member
 from members.services import access
 from members.services.errors import Invalid
@@ -396,7 +397,7 @@ def update_number(request, charge_id: uuid.UUID, payload: InvoiceNumberIn):
     _gate(request)
     invoice = _invoice(_get(charge_id))
     if invoice is None:
-        raise HttpError(409, "Send the invoice first.")
+        raise HttpError(409, relabel("Send the invoice first."))
     invoice_numbers.change_invoice_number(request.user, invoice, payload.number)
     return _detail(charge_id)
 
@@ -407,7 +408,7 @@ def release(request, charge_id: uuid.UUID, payload: InvoiceReleaseIn):
     _gate(request)
     invoice = _invoice(_get(charge_id))
     if invoice is None:
-        raise HttpError(409, "Send the invoice first.")
+        raise HttpError(409, relabel("Send the invoice first."))
     invoice_numbers.release_invoice(request.user, invoice, confirm_automatic=payload.confirm_automatic)
     return _detail(charge_id)
 
@@ -425,7 +426,7 @@ def remind(request, charge_id: uuid.UUID):
     order = _get(charge_id)
     invoice = _invoice(order)
     if invoice is None:
-        raise HttpError(409, "Send the invoice first.")
+        raise HttpError(409, relabel("Send the invoice first."))
     svc.send_reminder(invoice)
     return _detail(charge_id)
 
@@ -456,7 +457,7 @@ def pdf(request, charge_id: uuid.UUID):
     _gate(request)
     invoice = _invoice(_get(charge_id))
     if invoice is None:
-        raise HttpError(409, "Send the invoice first.")
+        raise HttpError(409, relabel("Send the invoice first."))
     try:
         data = invoices.render_pdf(invoice)
     except invoices.PDFUnavailable:

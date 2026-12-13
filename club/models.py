@@ -104,6 +104,7 @@ class Club(TenantBase):
 
     shop_enabled = models.BooleanField(_("shop enabled"), default=False, help_text=_("Shop status that controls when orders are accepted and the shop can be browsed by members. When closed items can be managed."))
     invoices_external = models.BooleanField(_("invoices managed externally"), default=False, help_text=_("The club keeps its invoicing in another system: the numbers of its invoices can be changed at any time."))
+    official_invoices = models.BooleanField(_("issue official invoices"), default=True, help_text=_("Off: what the club sends is called a payment slip and says it is not an official invoice."))
     season_start = models.DateField(_("season start"), default=datetime.date(2000, 8, 1), help_text=_("Which day of the year a season begins — only the month and day are used, the year is ignored."))
     season_duration_months = models.PositiveSmallIntegerField(_("season duration (months)"), default=12, validators=[MinValueValidator(1), MaxValueValidator(24)], help_text=_("How many months a season lasts, counted from its start date."))
 
