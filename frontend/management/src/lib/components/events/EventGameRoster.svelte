@@ -23,6 +23,15 @@
 	let linking = $state<string | null>(null); // the player key whose picker is open
 	let picked = $state('');
 	let note = $state<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null);
+	// A result notice goes away by itself; an error stays until the next action.
+	$effect(() => {
+		if (!note || note.kind === 'error') return;
+		const current = note;
+		const timer = setTimeout(() => {
+			if (note === current) note = null;
+		}, 6000);
+		return () => clearTimeout(timer);
+	});
 	const unlinked = $derived(lineup.ours.filter((p) => !p.member_id).length);
 
 	async function run(call: () => Promise<{ ok: boolean; message?: string }>) {
@@ -68,14 +77,14 @@
 		</div>
 	</header>
 	{#if canMatch && ours && unlinked}
-		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs text-muted">
-			<span>{t('events.roster.unlinked', { n: unlinked })}</span>
+		<div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-muted">
+			<span>{t(unlinked === 1 ? 'events.roster.unlinked_one' : 'events.roster.unlinked', { n: unlinked })}</span>
 			<button class="btn btn-outline btn-sm gap-1" type="button" onclick={autoMatch} disabled={busy}><Wand2 size={14} aria-hidden="true" /> {t('events.roster.auto')}</button>
 		</div>
 	{/if}
-	{#if note}<div class="px-4 pt-3"><Alert kind={note.kind}>{note.text}</Alert></div>{/if}
+	{#if note}<div class="px-4 pt-1 pb-3"><Alert kind={note.kind}>{note.text}</Alert></div>{/if}
 	{#if list.length}
-		<table class="table table-fixed">
+		<table class="table table-fixed border-t border-line">
 			<thead>
 				<tr>
 					<th class="w-12">{t('events.roster.pos')}</th>

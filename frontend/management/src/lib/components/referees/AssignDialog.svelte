@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AlertTriangle, Search, UserPlus } from '@lucide/svelte';
+	import { AlertTriangle, LoaderCircle, Search, UserPlus } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { api } from '#lib/management-api.ts';
@@ -21,6 +21,7 @@
 	let mode = $state<'member' | 'external'>('member');
 	let candidates = $state<Candidate[] | null>(null);
 	let failed = $state(false);
+	let loading = $state(false); // a lookup is under way (the first one, or a search)
 	let q = $state('');
 	let picked = $state('');
 	let externalName = $state('');
@@ -36,6 +37,7 @@
 		mode = 'member';
 		candidates = null;
 		failed = false;
+		loading = false;
 		q = '';
 		picked = preselect;
 		externalName = '';
@@ -47,10 +49,12 @@
 
 	/** The eligible people, plus (with a search) any other member matching it: anyone can be assigned by hand. */
 	function load(id: string, k: RefKind, search: string) {
+		loading = true;
 		api<Candidate[]>('GET', `/referee-management/games/${id}/candidates`, { query: { kind: k, q: search } }).then((res) => {
 			if (!open || game?.id !== id || search !== q.trim()) return;
 			candidates = res.data ?? [];
 			failed = !res.ok;
+			loading = false;
 		});
 	}
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -104,9 +108,10 @@
 					<div class="relative">
 						<span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"><Search size={14} /></span>
 						<input type="search" class="input w-full pl-9" aria-label={t('referees.assign.search')} placeholder={t('referees.assign.search')} bind:value={q} oninput={onSearch} />
+						{#if loading && candidates !== null}<span class="pointer-events-none absolute top-1/2 right-9 -translate-y-1/2 text-dim" role="status" aria-label={t('referees.assign.loading')}><LoaderCircle size={16} class="animate-spin" aria-hidden="true" /></span>{/if}
 					</div>
 					{#if candidates === null}
-						<p class="text-sm text-muted">{t('referees.assign.loading')}</p>
+						<p class="flex items-center gap-2 py-6 text-sm text-muted" role="status"><LoaderCircle size={18} class="shrink-0 animate-spin" aria-hidden="true" /> {t('referees.assign.loading')}</p>
 					{:else if failed}
 						<Alert kind="error">{t('referees.assign.failed')}</Alert>
 					{:else if !candidates.length}

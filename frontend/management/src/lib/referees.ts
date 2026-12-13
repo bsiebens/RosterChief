@@ -76,4 +76,4 @@ export const gameLabel = (g: Pick<Game, 'teams' | 'opponent_name' | 'title'>) =>
 export const fmtRange = (c: { start: string; end: string }) => `${fmtDay(c.start)} ${fmtTime(c.start)}-${fmtTime(c.end)}`;
 
 /** Column template of an assignment row and its header (name, type, no fee, fee, km, per km, total, actions). */
-export const ROW_GRID = 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_5.5rem_5rem_4rem_4.5rem_4.5rem_9.5rem]';
+export const ROW_GRID = 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_5.5rem_5.5rem_5.5rem_6.5rem_5rem_9.5rem]';
