@@ -1,18 +1,61 @@
 <script lang="ts">
-	import { Users } from '@lucide/svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { Link2, Unlink, Users, Wand2 } from '@lucide/svelte';
+	import Alert from '#lib/components/Alert.svelte';
+	import EntityPicker from '#lib/components/EntityPicker.svelte';
 	import PlayerFace from '#lib/components/analytics/PlayerFace.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { memberHref } from '#lib/attendance.ts';
-	import type { GameLineup, LineupPlayer } from '#lib/events/types.ts';
+	import { api } from '#lib/management-api.ts';
+	import type { AutoMatch, GameLineup, LineupPlayer } from '#lib/events/types.ts';
 
 	/** Who dressed, from the competition's game page: one team at a time (switch on top), goalies first, then defence, then forwards. */
-	let { lineup }: { lineup: GameLineup } = $props();
+	let { lineup, eventId, canMatch = false }: { lineup: GameLineup; eventId: string; canMatch?: boolean } = $props();
 	const ORDER: Record<string, number> = { GO: 0, DF: 1, FW: 2 };
 	const sorted = (list: LineupPlayer[]) => [...list].sort((a, b) => (ORDER[a.pos] ?? 9) - (ORDER[b.pos] ?? 9) || (a.number ?? 999) - (b.number ?? 999));
 	let side = $state<'ours' | 'theirs'>('ours');
 	const ours = $derived(side === 'ours');
 	const list = $derived(sorted(ours ? lineup.ours : lineup.theirs));
 	const posLabel = (pos: string) => (pos ? t(`events.roster.pos.${pos}`) : '');
+
+	// -- linking players to members: a guest from another team, or a name the roster did not match --
+	let busy = $state(false);
+	let linking = $state<string | null>(null); // the player key whose picker is open
+	let picked = $state('');
+	let note = $state<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null);
+	const unlinked = $derived(lineup.ours.filter((p) => !p.member_id).length);
+
+	async function run(call: () => Promise<{ ok: boolean; message?: string }>) {
+		busy = true;
+		note = null;
+		const res = await call();
+		if (res.ok) await invalidateAll();
+		else note = { kind: 'error', text: res.message || t('common.error.generic') };
+		busy = false;
+		return res.ok;
+	}
+	$effect(() => {
+		const key = linking;
+		const member = picked;
+		if (!key || !member) return;
+		void run(() => api('PUT', `/events/${eventId}/game-sheet/matches`, { body: { key, member_id: member } })).then((ok) => {
+			if (ok) linking = null;
+			picked = '';
+		});
+	});
+	const unlink = (p: LineupPlayer) => run(() => api('DELETE', `/events/${eventId}/game-sheet/matches`, { query: { key: p.key ?? '' } }));
+	async function autoMatch() {
+		busy = true;
+		note = null;
+		const res = await api<AutoMatch>('POST', `/events/${eventId}/game-sheet/auto-match`);
+		if (res.ok && res.data) {
+			const found = res.data.matched.length;
+			const missing = res.data.unmatched.length;
+			note = { kind: found ? 'success' : 'info', text: t(found ? 'events.roster.auto_done' : 'events.roster.auto_none', { found, missing }) };
+			await invalidateAll();
+		} else note = { kind: 'error', text: res.message || t('common.error.generic') };
+		busy = false;
+	}
 </script>
 
 <section class="card overflow-hidden">
@@ -24,6 +67,13 @@
 			{/each}
 		</div>
 	</header>
+	{#if canMatch && ours && unlinked}
+		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs text-muted">
+			<span>{t('events.roster.unlinked', { n: unlinked })}</span>
+			<button class="btn btn-outline btn-sm gap-1" type="button" onclick={autoMatch} disabled={busy}><Wand2 size={14} aria-hidden="true" /> {t('events.roster.auto')}</button>
+		</div>
+	{/if}
+	{#if note}<div class="px-4 pt-3"><Alert kind={note.kind}>{note.text}</Alert></div>{/if}
 	{#if list.length}
 		<table class="table table-fixed">
 			<thead>
@@ -43,7 +93,17 @@
 							<span class="flex items-center gap-2">
 								<PlayerFace photoUrl={ours ? (p.photo_url ?? null) : null} initials={p.initials} size="size-7" />
 								{#if ours && p.member_id}<a class="link min-w-0 truncate font-semibold" href={memberHref(p.member_id)}>{p.name}</a>{:else}<span class="min-w-0 truncate font-semibold text-ink">{p.name}</span>{/if}
+								{#if ours && canMatch && p.key}
+									{#if p.manual}
+										<button class="btn btn-ghost btn-xs shrink-0 gap-1" type="button" title={t('events.roster.unlink')} aria-label={t('events.roster.unlink')} onclick={() => unlink(p)} disabled={busy}><Unlink size={12} aria-hidden="true" /></button>
+									{:else if !p.member_id}
+										<button class="btn btn-ghost btn-xs shrink-0 gap-1" type="button" title={t('events.roster.link')} aria-label={t('events.roster.link')} onclick={() => (linking = linking === p.key ? null : (p.key ?? null))} disabled={busy}><Link2 size={12} aria-hidden="true" /></button>
+									{/if}
+								{/if}
 							</span>
+							{#if ours && canMatch && linking && linking === p.key}
+								<div class="mt-2"><EntityPicker kind="member" name="player_match" label={t('events.roster.link_to', { name: p.name })} bind:value={picked} compact /></div>
+							{/if}
 						</td>
 						{#if ours}
 							<td class="text-right font-mono text-sm">{p.goals || ''}</td>

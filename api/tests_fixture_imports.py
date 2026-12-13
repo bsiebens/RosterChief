@@ -377,6 +377,42 @@ class FixtureImportsApiTests(FixtureApiTestBase):
         self.assertEqual([p["name"] for p in body["lineup"]["ours"]], ["Some Body"])
         self.assertEqual(body["lineup"]["theirs"][0]["pos"], "GO")
 
+    def test_linking_the_game_sheets_players_to_members(self):
+        from events.models import GameStat, GameTimeline
+        from events.services.game_stats import person_key, sync_game_stats
+        from members.models import Member
+
+        event = self.played_game()
+        side = "home" if event.is_home_game else "away"
+        guest = {"pos": "FW", "number": 41, "license": "LIC-77", "name": "Guest Gerrit"}
+        document = {"events": [{"id": "g1", "type": "goal", "period": "1", "seconds": 60, "side": side, "goal": {"scorer": {"name": "Guest Gerrit", "number": 41}, "assists": []}}], "lineups": {side: [guest]}}
+        GameTimeline.objects.create(event=event, source="RBIHF", data=document, status="final")
+        sync_game_stats(event, document)
+        gerrit = Member.objects.create(first_name="Gerrit", last_name="Guest", license_number="lic77")
+        key = person_key(guest)
+
+        row = self.call("get", f"/events/{event.pk}/game-sheet").json()
+        self.assertEqual((row["can_match"], row["lineup"]["ours"][0]["key"], row["lineup"]["ours"][0]["member_id"], row["lineup"]["ours"][0]["manual"]), (True, key, None, False))
+
+        found = self.call("post", f"/events/{event.pk}/game-sheet/auto-match", self.coach_user).json()
+        self.assertEqual([(item["member_id"], item["by"]) for item in found["matched"]], [(str(gerrit.pk), "license")])
+        row = self.call("get", f"/events/{event.pk}/game-sheet", self.coach_user).json()["lineup"]["ours"][0]
+        self.assertEqual((row["member_id"], row["manual"], row["goals"]), (str(gerrit.pk), True, 1))
+
+        self.assertEqual(self.call("delete", f"/events/{event.pk}/game-sheet/matches?key={key}", self.coach_user).json()["lineup"]["ours"][0]["member_id"], None)
+        other = Member.objects.create(first_name="Some", last_name="Body")
+        body = self.call("put", f"/events/{event.pk}/game-sheet/matches", self.coach_user, {"key": key, "member_id": str(other.pk)}).json()
+        self.assertEqual(body["lineup"]["ours"][0]["member_id"], str(other.pk))
+        self.assertEqual(GameStat.objects.get(event=event, stat_type=GameStat.StatType.GOAL).member, other)
+
+        self.assertEqual(self.call("put", f"/events/{event.pk}/game-sheet/matches", self.coach_user, {"key": "1|nobody", "member_id": None}).status_code, 422)
+        stranger = Member.objects.create(first_name="Out", last_name="Sider", email="out@fiapi.test")
+        from club.services import grant_login
+
+        stranger_user, _ = grant_login(self.club, stranger)
+        self.assertEqual(self.call("post", f"/events/{event.pk}/game-sheet/auto-match", stranger_user).status_code, 403)
+        self.assertFalse(self.call("get", f"/events/{event.pk}/game-sheet", stranger_user).json()["can_match"])
+
     def test_game_moments_are_for_settings_holders(self):
         from events.models import GameMoment
 

@@ -165,6 +165,6 @@
 		{/each}
 	</section>
 		</div>
-		{#if lineup}<EventGameRoster {lineup} />{/if}
+		{#if lineup}<EventGameRoster {lineup} {eventId} canMatch={sheet.can_match ?? false} />{/if}
 	</div>
 </div>

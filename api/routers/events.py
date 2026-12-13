@@ -34,6 +34,7 @@ from api.schemas_events import (
     AttendanceChangeOut,
     AttendanceListOut,
     AttendanceRowOut,
+    AutoMatchOut,
     BulkAnswerIn,
     BulkAnswerOut,
     CheckInIn,
@@ -53,6 +54,7 @@ from api.schemas_events import (
     LineupOut,
     LineupPublishOut,
     LineupScheduleIn,
+    PlayerMatchIn,
     RemindOut,
     TaskIn,
     TaskListOut,
@@ -482,12 +484,25 @@ def _game_lineup(event, timeline, shown: dict) -> dict | None:
             counters["penalty_minutes"] += row.value
         if row.stat_type == GameStat.StatType.APPEARANCE:
             members[(row.meta or {}).get("license") or row.player_number] = row.member
+    from events.services.game_stats import person_key
+
+    manual = timeline.player_matches or {}
     ours = []
     for entry in lineups.get(our_side) or []:
         member = members.get(entry.get("license") or entry.get("number"))
         name = f"{member.first_name} {member.last_name}".strip() if member else entry["name"]
+        key = person_key(entry)
+        initials = "".join(part[0] for part in name.split()[:2]).upper()
         ours.append(
-            {**entry, "member_id": member.pk if member else None, "photo_url": member.roster_photo_url if member else None, "initials": "".join(part[0] for part in name.split()[:2]).upper(), **(by_member.get(member.pk, {}) if member else {})}
+            {
+                **entry,
+                "key": key,
+                "manual": key in manual,
+                "member_id": member.pk if member else None,
+                "photo_url": member.roster_photo_url if member else None,
+                "initials": initials,
+                **(by_member.get(member.pk, {}) if member else {}),
+            }
         )
     theirs = [{**entry, "initials": "".join(part[0] for part in entry["name"].split()[:2]).upper()} for entry in lineups.get(their_side) or []]
     return {"ours_label": shown["ours_label"], "theirs_label": shown["theirs_label"], "ours": ours, "theirs": theirs}
@@ -510,8 +525,38 @@ def game_sheet(request, event_id: uuid.UUID):
     full_names = ", ".join(team.name for team in event.teams.all())
     if full_names:
         out["ours_label"] = full_names  # the scoreboard has room for the full team name
-    out.update(status=timeline.status, final=timeline.finalized_at is not None, updated_at=timeline.changed_at, source=timeline.source)
+    out.update(status=timeline.status, final=timeline.finalized_at is not None, updated_at=timeline.changed_at, source=timeline.source, can_match=access.can_manage_attendance(request.user, event))
     return out
+
+
+@router.put("/{event_id}/game-sheet/matches", response=GameSheetOut, summary="Link a player of the game sheet to a member (game manager)", operation_id="match_game_player")
+def match_game_player(request, event_id: uuid.UUID, payload: PlayerMatchIn):
+    """For a guest from another team (or a name the roster did not match): the player counts as ``member_id`` in this
+    game's statistics. ``member_id`` null says the player is nobody of ours. A re-fetch of the game sheet keeps it."""
+    from events.services import game_stats
+
+    event = _event(event_id)
+    game_stats.set_player_match(request.user, event, payload.key, payload.member_id)
+    return game_sheet(request, event_id)
+
+
+@router.delete("/{event_id}/game-sheet/matches", response=GameSheetOut, summary="Undo a manual player link (game manager)", operation_id="unmatch_game_player")
+def unmatch_game_player(request, event_id: uuid.UUID, key: str = Query(..., max_length=200)):
+    from events.services import game_stats
+
+    event = _event(event_id)
+    game_stats.clear_player_match(request.user, event, key)
+    return game_sheet(request, event_id)
+
+
+@router.post("/{event_id}/game-sheet/auto-match", response=AutoMatchOut, summary="Match the game sheet's unmatched players against all members (game manager)", operation_id="auto_match_game_players")
+def auto_match_game_players(request, event_id: uuid.UUID):
+    """Looks every unmatched player of our side up among all the club's members: by license number when the line-up has
+    one, else by name. Finds are stored as manual links (undo one with DELETE). Returns what was and was not found."""
+    from events.services import game_stats
+
+    event = _event(event_id)
+    return game_stats.auto_match_players(request.user, event)
 
 
 # -- following games for the live pushes (opt-in, per account) ------------------------------------------------------------
