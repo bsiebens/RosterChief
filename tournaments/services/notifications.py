@@ -17,8 +17,10 @@ import logging
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 
+from club.wording import relabel
 from members.models import Member
 from members.services import recipients
 from notifications import inbox
@@ -179,7 +181,7 @@ def send_tournament_removed_email(team, *, tournament_name: str, days: str, cont
     lines = [
         _("Hi %(name)s,") % {"name": team.contact_name or team.name},
         _("The organisers have removed %(tournament)s (%(days)s). The registration of %(team)s no longer stands, and your team page for this tournament no longer works.") % names,
-        *([_("An invoice was sent to your team for this tournament. Please contact the organisers about it before paying, or to get back what you paid.")] if team.invoiced else []),
+        *([relabel(_("An invoice was sent to your team for this tournament. Please contact the organisers about it before paying, or to get back what you paid."), get_language(), club)] if team.invoiced else []),
         *([_("Questions? Write to %(email)s.") % {"email": contact_email}] if contact_email else []),
     ]
     return _mail(team.email, " ".join((_("%(club)s: %(tournament)s has been removed") % names).split()), lines)

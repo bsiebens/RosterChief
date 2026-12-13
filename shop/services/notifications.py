@@ -7,6 +7,8 @@ text in their own language (``Member.language``; empty/unknown means the club's 
 
 import logging
 
+from club.wording import relabel
+
 logger = logging.getLogger(__name__)
 
 CATEGORY = "shop"
@@ -108,7 +110,8 @@ def send(kind: str, order, extra: dict | None = None) -> int:
         values = {"number": order.number, "total": order.total, "instructions": order.pickup_instructions, "items": (extra or {}).get("items", ""), "invoice": invoice.number if invoice else ""}
         if kind in CHARGE_KINDS:
             values.update(_charge_values(order))
-        title, body = title.format(**values), body.format(**values).strip()
+        title, body = (relabel(text, _lang(own or language), club).format(**values) for text in (title, body))
+        body = body.strip()
         if kind in EMAIL_KINDS and order.payment_status != "paid":
             how_to_pay = (order.payment_instructions or "").strip() or _how_to_pay(extra)
             if how_to_pay:

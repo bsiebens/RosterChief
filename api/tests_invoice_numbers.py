@@ -42,7 +42,7 @@ class ShopAndChargeNumberTests(ChargesBase):
         with mock.patch("shop.services.invoices.drop_cached_invoice_pdf") as drop:
             r = self.put(f"/finance/charges/{charge['id']}/number", "  2026/0042  ")
         self.assertEqual((r.status_code, r.json()["number"]), (200, "2026/0042"), r.content)
-        drop.assert_called_once()
+        self.assertEqual(drop.call_count, 2)  # once for the change: the invoice and the payment slip copy
         self.assertEqual(self.put(f"/finance/charges/{charge['id']}/number", "2026/0043").json()["number"], "2026/0043")
         entry = AuditEntry.objects.filter(action="invoice.number_changed").latest("created")
         self.assertEqual(entry.changes["number"], {"from": "2026/0042", "to": "2026/0043"})

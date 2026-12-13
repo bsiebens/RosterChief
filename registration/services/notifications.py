@@ -11,8 +11,9 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from club.wording import relabel, uses_payment_slips
 from registration.models import RegistrationBatch
-from registration.services import config, installments, invoicing
+from registration.services import config, installments, invoicing, payments
 from rosterchief.mail import send_message
 from shop.services.emails import _logo_url, branding, money
 from shop.services.invoices import PDFUnavailable
@@ -175,8 +176,9 @@ class _Keep(dict):
 def _t(batch, kind: str, club, **values) -> dict:
     texts = TEXTS[_lang(batch)]
     base = {"club": club.name, "season": batch.season.name, "name": batch.contact.first_name if batch.contact else "", "number": batch.invoice_number or "", **values}
-    t = {k: v.format_map(_Keep(base)) for k, v in texts.items() if isinstance(v, str)}
-    t.update({k: v.format_map(_Keep(base)) for k, v in texts[kind].items()})
+    lang = _lang(batch)
+    t = {k: relabel(v, lang, club).format_map(_Keep(base)) for k, v in texts.items() if isinstance(v, str)}
+    t.update({k: relabel(v, lang, club).format_map(_Keep(base)) for k, v in texts[kind].items()})
     return t
 
 
@@ -265,7 +267,11 @@ def render_invoice_pdf(batch: RegistrationBatch) -> bytes:
     except (ImportError, OSError) as error:
         raise PDFUnavailable("PDF rendering is not available on this server.") from error
     club = _club()
-    ctx = {**invoice_context(batch, club), "logo_data_uri": invoices._logo_uri(club), "issued": batch.confirmed_at, "contact": batch.contact}
+    slip = uses_payment_slips(club)
+    ctx = {
+        **invoice_context(batch, club), "logo_data_uri": invoices._logo_uri(club), "issued": batch.confirmed_at, "contact": batch.contact,
+        "slip": slip, "paid_in_full": slip and not batch.cancelled_at and payments.summary(batch)["balance"] <= 0,
+    }  # fmt: skip
     return HTML(string=render_to_string("registration/invoice_pdf.html", ctx)).write_pdf()
 
 

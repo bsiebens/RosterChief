@@ -27,6 +27,7 @@ from api.schemas_registrations import (
 )
 from api.schemas_shop_orders import InvoiceNumberIn, InvoiceReleaseIn
 from club import invoice_numbers
+from club.wording import relabel
 from formbuilder.services.management import Conflict
 from members.models import ClubMembership, FeePayment
 from members.services import access
@@ -233,7 +234,7 @@ def resend_invoice(request, batch_id: uuid.UUID):
     _gate(request)
     batch = _batch(batch_id)
     if not batch.confirmed_at:
-        raise HttpError(409, "The invoice is not confirmed yet.")
+        raise HttpError(409, relabel("The invoice is not confirmed yet."))
     if batch.invoice_held:
         raise Conflict("Send the invoice first.", code="not_sent")
     return {"sent": notifications.send_invoice(batch.pk)}
@@ -244,7 +245,7 @@ def invoice_pdf(request, batch_id: uuid.UUID):
     _gate(request)
     batch = _batch(batch_id)
     if not batch.confirmed_at:
-        raise HttpError(409, "The invoice is not confirmed yet.")
+        raise HttpError(409, relabel("The invoice is not confirmed yet."))
     try:
         pdf = notifications.render_invoice_pdf(batch)
     except PDFUnavailable:

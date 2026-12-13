@@ -248,6 +248,7 @@ def club_branding(request):
         "slug": club.slug,
         "name": club.name,
         "is_platform": False,
+        "official_invoices": club.official_invoices,
         "logo_url": _logo_url(club),
         "icons": ensure_icons(club) if club.logo else {},
         "primary_color": club.primary_color,

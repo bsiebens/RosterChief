@@ -15,6 +15,7 @@ from django.template.loader import render_to_string
 from django.utils import translation
 
 from club.emails import AUTH_KINDS, auth_email_context, build_context, render_login_granted
+from club.wording import uses_payment_slips
 
 LANGUAGES = ("en", "nl", "fr")
 SAMPLE_EMAIL = "alex.sample@example.com"
@@ -184,6 +185,7 @@ def _sample_invoice_context(club, logo: str) -> dict:
         "snapshot": snapshot,
         "logo_data_uri": logo or None,
         "qr_data_uri": None,
+        "slip": uses_payment_slips(club),
     }
 
 

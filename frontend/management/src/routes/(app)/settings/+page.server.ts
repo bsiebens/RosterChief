@@ -22,6 +22,7 @@ export type ClubSettings = {
 	primary_text_color: string;
 	secondary_text_color: string;
 	invoices_external: boolean;
+	official_invoices: boolean;
 };
 export type Country = { code: string; name: string };
 export type PreviewItem = { key: string; kind: 'email' | 'pdf'; title: string; description: string };
@@ -53,7 +54,7 @@ const failed = (action: string, res: { status: number; message?: string; fields:
 export const actions: Actions = {
 	save: async (event) => {
 		const form = await event.request.formData();
-		const res = await api('PATCH', '/club/settings', { body: { ...pick(form, [...DETAIL_FIELDS, ...COLOR_FIELDS]), invoices_external: form.get('invoices_external') === 'on' }, f: event.fetch });
+		const res = await api('PATCH', '/club/settings', { body: { ...pick(form, [...DETAIL_FIELDS, ...COLOR_FIELDS]), invoices_external: form.get('invoices_external') === 'on', official_invoices: form.get('official_invoices') === 'on' }, f: event.fetch });
 		if (!res.ok) return failed('save', res);
 		for (const [field, endpoint] of Object.entries(IMAGES)) {
 			const path = `/club/settings/${endpoint}`;

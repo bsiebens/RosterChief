@@ -32330,6 +32330,11 @@
             "default": "",
             "title": "Secondary Content Color",
             "type": "string"
+          },
+          "official_invoices": {
+            "default": true,
+            "title": "Official Invoices",
+            "type": "boolean"
           }
         },
         "required": [
@@ -37971,6 +37976,10 @@
           "invoices_external": {
             "title": "Invoices External",
             "type": "boolean"
+          },
+          "official_invoices": {
+            "title": "Official Invoices",
+            "type": "boolean"
           }
         },
         "required": [
@@ -37988,7 +37997,8 @@
           "secondary_color",
           "primary_text_color",
           "secondary_text_color",
-          "invoices_external"
+          "invoices_external",
+          "official_invoices"
         ],
         "title": "ClubSettingsOut",
         "type": "object"
@@ -38160,6 +38170,17 @@
               }
             ],
             "title": "Invoices External"
+          },
+          "official_invoices": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Invoices"
           }
         },
         "title": "ClubSettingsPatch",
