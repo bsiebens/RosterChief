@@ -11,10 +11,14 @@ from club.services import grant_login
 from events.models import Event, GameStat, GameTimeline
 from events.services.game_stats import (
     analytics_supported,
+    auto_match_players,
+    clear_player_match,
     clear_strength_override,
     ensure_game_stats,
     member_stats,
+    person_key,
     played_games,
+    set_player_match,
     set_strength_override,
     sync_game_stats,
     team_analytics,
@@ -157,6 +161,99 @@ class GameStatsTests(GameTestBase):
         row = GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.APPEARANCE)
         self.assertEqual((row.member, row.meta["pos"]), (self.scorer, "DF"))
         self.assertEqual(member_stats(self.scorer)["games"], 1)  # played without a single recorded stat
+
+    # -- players of other teams: matching the game sheet against every member ----------------------------------------------
+
+    def _guest_game(self, license="LIC-77"):
+        """A game whose sheet names two guests the team's roster does not have: one with a license, one only by name."""
+        side = "home" if self.game.is_home_game else "away"
+        guest = {"pos": "FW", "number": 41, "license": license, "name": "Guest Gerrit"}
+        plain = {"pos": "DF", "number": 42, "license": "", "name": "Plain Pieter"}
+        document = {
+            "events": [{"id": "g1", "type": "goal", "period": "1", "seconds": 60, "side": side, "goal": {"scorer": {"name": "Guest Gerrit", "number": 41}, "assists": [{"name": "Plain Pieter", "number": 42}]}}],
+            "lineups": {side: [{"pos": "DF", "number": 78, "license": "", "name": "Sam Scorer"}, guest, plain]},
+        }
+        GameTimeline.objects.create(event=self.game, source="RBIHF", data=document, data_hash="x", status="final")
+        sync_game_stats(self.game, document)
+        return document, guest, plain
+
+    def test_a_license_number_on_the_line_up_matches_a_roster_member_even_with_another_name(self):
+        Member.objects.filter(pk=self.renamed.pk).update(license_number="BE 0123-45")
+        side = "home" if self.game.is_home_game else "away"
+        document = {"events": [], "lineups": {side: [{"pos": "FW", "number": 99, "license": "be012345", "name": "Totally Different"}]}}
+        sync_game_stats(self.game, document)
+        self.assertEqual(GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.APPEARANCE).member, self.renamed)
+
+    def test_guests_stay_unmatched_until_someone_links_them(self):
+        self._guest_game()
+        self.assertEqual(GameStat.objects.filter(event=self.game, is_ours=True, member__isnull=False, stat_type=GameStat.StatType.APPEARANCE).count(), 1)  # Sam only
+
+    def test_auto_match_finds_guests_by_license_and_by_name_and_keeps_the_stats(self):
+        gerrit = Member.objects.create(first_name="Gerrit", last_name="Guest", license_number="lic 77")
+        pieter = Member.objects.create(first_name="Pieter", last_name="Plain")
+        Member.objects.create(first_name="Someone", last_name="Else", license_number="LIC-99")
+        _document, guest, _plain = self._guest_game()
+
+        result = auto_match_players(self.coach_user, self.game)
+
+        found = {item["name"]: (item["member_id"], item["by"]) for item in result["matched"]}
+        self.assertEqual(found, {"Guest Gerrit": (gerrit.pk, "license"), "Plain Pieter": (pieter.pk, "name")})
+        self.assertEqual(result["unmatched"], [])
+        self.assertEqual(GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.GOAL, is_ours=True).member, gerrit)
+        self.assertEqual(GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.ASSIST, is_ours=True).member, pieter)
+        self.assertEqual(member_stats(gerrit)["goals"], 1)
+        self.assertEqual(GameTimeline.objects.get(event=self.game).player_matches[person_key(guest)], str(gerrit.pk))
+        self.assertTrue(AuditEntry.objects.filter(action="game.player_auto_match").exists())
+        self.assertFalse(ensure_game_stats(self.game, GameTimeline.objects.get(event=self.game).data))  # stable: nothing is rewritten again
+
+    def test_auto_match_leaves_ambiguous_and_unknown_players_alone(self):
+        Member.objects.create(first_name="Gerrit", last_name="Guest", license_number="LIC-77")
+        Member.objects.create(first_name="Gerrit", last_name="Guest", license_number="LIC-77")  # the same license twice: not a unique match
+        Member.objects.create(first_name="Pieter", last_name="Plain")
+        Member.objects.create(first_name="Pieter", last_name="Plain")  # two of the same name
+        self._guest_game()
+
+        result = auto_match_players(self.coach_user, self.game)
+
+        self.assertEqual((result["matched"], sorted(item["name"] for item in result["unmatched"])), ([], ["Guest Gerrit", "Plain Pieter"]))
+        self.assertEqual(GameTimeline.objects.get(event=self.game).player_matches, {})
+
+    def test_manual_match_unmatch_and_clear(self):
+        _document, guest, _plain = self._guest_game()
+        gerrit = Member.objects.create(first_name="Totally", last_name="Unrelated")
+        key = person_key(guest)
+
+        set_player_match(self.coach_user, self.game, key, gerrit.pk)
+        self.assertEqual(GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.GOAL, is_ours=True).member, gerrit)
+
+        set_player_match(self.coach_user, self.game, key, None)  # "nobody of ours": even a roster match would be refused
+        self.assertIsNone(GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.GOAL, is_ours=True).member)
+
+        clear_player_match(self.coach_user, self.game, key)
+        self.assertEqual(GameTimeline.objects.get(event=self.game).player_matches, {})
+        with self.assertRaises(Invalid):
+            clear_player_match(self.coach_user, self.game, key)
+
+    def test_a_manual_match_overrides_the_roster_and_survives_a_refetch_of_the_sheet(self):
+        side = "home" if self.game.is_home_game else "away"
+        document = {"events": [], "lineups": {side: [{"pos": "DF", "number": 78, "license": "", "name": "Sam Scorer"}]}}
+        GameTimeline.objects.create(event=self.game, source="RBIHF", data=document, data_hash="x", status="final")
+        other = Member.objects.create(first_name="Real", last_name="Player")
+        set_player_match(self.coach_user, self.game, person_key(document["lineups"][side][0]), other.pk)
+        sync_game_stats(self.game, document)  # what a fetch does: the stored matches are applied again
+        self.assertEqual(GameStat.objects.get(event=self.game, stat_type=GameStat.StatType.APPEARANCE).member, other)
+
+    def test_matching_is_for_the_games_managers_and_known_players_and_members(self):
+        _document, guest, _plain = self._guest_game()
+        key = person_key(guest)
+        with self.assertRaises(NotAllowed):
+            set_player_match(self.other_user, self.game, key, None)
+        with self.assertRaises(NotAllowed):
+            auto_match_players(self.other_user, self.game)
+        with self.assertRaises(Invalid):
+            set_player_match(self.coach_user, self.game, "9|nobody here", None)
+        with self.assertRaises(Invalid):
+            set_player_match(self.coach_user, self.game, key, "00000000-0000-0000-0000-000000000000")
 
     def test_analytics_sums_goals_penalties_and_leaders(self):
         sync_game_stats(self.game, DOCUMENT)

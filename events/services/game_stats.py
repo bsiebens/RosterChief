@@ -8,7 +8,9 @@ ice hockey today; the rows it produces are generic (see GameStat), and the
 aggregation below only knows stat-type slugs.
 """
 
+import re
 import unicodedata
+import uuid
 from collections import defaultdict
 
 from django.db import transaction
@@ -18,6 +20,7 @@ from django.utils import timezone
 from events.models import Event, GameStat, GameTimeline, Season
 from events.services import rbihf_standings
 from events.services.strength_check import STRENGTH_LABELS, strength_conflicts
+from members.models import Member
 from teams.models import TeamMembership
 
 GOAL, ASSIST, PIM = GameStat.StatType.GOAL, GameStat.StatType.ASSIST, GameStat.StatType.PENALTY_MINUTES
@@ -50,33 +53,76 @@ def _tokens(name: str) -> frozenset:
     return frozenset(word for word in folded.replace(",", " ").replace(".", " ").split() if word)
 
 
-class _Roster:
-    """The team's season roster, to match a timeline person to a Member from the jersey number
-    and the name together: the number picks the player when exactly one wears it and the name
-    doesn't contradict it; otherwise the name decides (the same words, or one name containing
-    the other, e.g. "Jan Kowalski" / "Jan van Kowalski"), so a changed number still matches."""
+def normalize_license(value) -> str:
+    """A license number without spaces, dashes or case, so "BE 0123-45" and "be012345" are the same."""
+    return re.sub(r"[^0-9a-z]", "", str(value or "").lower())
 
-    def __init__(self, team, season):
-        memberships = TeamMembership.objects.filter(team=team, season=season).select_related("member") if season is not None else []
+
+def person_key(person) -> str:
+    """Identifies a person of the game sheet (jersey number + name words, in any order) for manual matches."""
+    person = person or {}
+    number = person.get("number")
+    return f"{'' if number is None else number}|{' '.join(sorted(_tokens(person.get('name', ''))))}"
+
+
+def _match_name(names: dict, tokens):
+    """The one key of ``names`` ({id: word set}) whose name is the same as ``tokens``, else the one that contains / is
+    contained in it with at least a first and last word in common ("Jan Kowalski" / "Jan van Kowalski")."""
+    if not tokens:
+        return None
+    exact = [key for key, words in names.items() if words == tokens]
+    if len(exact) == 1:
+        return exact[0]
+    partial = [key for key, words in names.items() if len(words & tokens) >= 2 and (words <= tokens or tokens <= words)]
+    return partial[0] if len(partial) == 1 else None
+
+
+def _lineup_licenses(document, side) -> dict:
+    """{person key: normalised license} of one side's line-up: the events name players without their license."""
+    return {person_key(entry): normalize_license(entry.get("license")) for entry in (document.get("lineups") or {}).get(side) or [] if entry.get("license")}
+
+
+class _Roster:
+    """The team's season roster, to match a timeline person to a Member. In order: what staff linked by hand for this game
+    (``matches``, {person key: member id or ""}); the license number from the line-up when exactly one roster member has it;
+    then the jersey number and the name together (the number picks the player when exactly one wears it and the name
+    doesn't contradict it, otherwise the name decides), so a changed number still matches."""
+
+    def __init__(self, team, season, matches=None, licenses=None):
+        memberships = TeamMembership.objects.filter(team=team, season=season).select_related("member") if team is not None and season is not None else []
         by_number = defaultdict(list)
+        by_license = defaultdict(set)
         self.names = {}
         for membership in memberships:
             member_id = membership.member_id
             if membership.jersey_number is not None:
                 by_number[membership.jersey_number].append(member_id)
+            if lic := normalize_license(membership.member.license_number):
+                by_license[lic].add(member_id)
             self.names[member_id] = _tokens(membership.member.get_full_name())
         self.by_number = {number: ids[0] for number, ids in by_number.items() if len(ids) == 1}
+        self.by_license = {lic: next(iter(ids)) for lic, ids in by_license.items() if len(ids) == 1}
+        self.licenses = licenses or {}
+        chosen = {}
+        for key, value in (matches or {}).items():
+            try:
+                chosen[key] = uuid.UUID(str(value)) if value else None
+            except ValueError:
+                continue
+        known = set(Member.objects.filter(pk__in=[v for v in chosen.values() if v]).values_list("pk", flat=True))
+        self.matches = {key: value for key, value in chosen.items() if value is None or value in known}
 
-    def _by_name(self, tokens) -> int | None:
-        exact = [member_id for member_id, words in self.names.items() if words == tokens]
-        if len(exact) == 1:
-            return exact[0]
-        # A name that contains / is contained in a roster name, with at least a first and last word in common.
-        partial = [member_id for member_id, words in self.names.items() if len(words & tokens) >= 2 and (words <= tokens or tokens <= words)]
-        return partial[0] if len(partial) == 1 else None
+    def _by_name(self, tokens):
+        return _match_name(self.names, tokens)
 
-    def match(self, person) -> int | None:
+    def match(self, person):
         person = person or {}
+        key = person_key(person)
+        if key in self.matches:
+            return self.matches[key]
+        license = normalize_license(person.get("license")) or self.licenses.get(key, "")
+        if license and license in self.by_license:
+            return self.by_license[license]
         tokens = _tokens(person.get("name", ""))
         by_name = self._by_name(tokens) if tokens else None
         by_number = self.by_number.get(person.get("number"))
@@ -121,7 +167,7 @@ def _rows_for(event, team, document, roster, overrides=None) -> list[GameStat]:
     # Who dressed (the source's line-up tables): one row per matched player, so a game played without a goal, penalty or
     # save still counts as a game played.
     for entry in (document.get("lineups") or {}).get(our_side) or []:
-        add({"id": f"lineup:{our_side}:{entry.get('license') or entry.get('number') or entry.get('name')}", "side": our_side}, APPEARANCE, {"name": entry.get("name"), "number": entry.get("number")},
+        add({"id": f"lineup:{our_side}:{entry.get('license') or entry.get('number') or entry.get('name')}", "side": our_side}, APPEARANCE, {"name": entry.get("name"), "number": entry.get("number"), "license": entry.get("license")},
             meta={"pos": entry.get("pos") or "", "license": entry.get("license") or ""}, ours=True)
 
     goalie = None  # who is in our net right now, as far as the timeline says
@@ -198,10 +244,12 @@ def _rows_for(event, team, document, roster, overrides=None) -> list[GameStat]:
 
 def _expected_rows(event: Event, document: dict) -> list[GameStat]:
     """The rows ``document`` should produce, one set per team of the club playing the game."""
-    overrides = GameTimeline.objects.filter(event=event).values_list("strength_overrides", flat=True).first() or {}
+    stored = GameTimeline.objects.filter(event=event).values_list("strength_overrides", "player_matches").first() or ({}, {})
+    overrides, matches = stored[0] or {}, stored[1] or {}
+    licenses = _lineup_licenses(document, "home" if event.is_home_game else "away")
     rows = []
     for team in event.teams.all():
-        rows.extend(_rows_for(event, team, document, _Roster(team, event_season(event)), overrides))
+        rows.extend(_rows_for(event, team, document, _Roster(team, event_season(event), matches, licenses), overrides))
     return rows
 
 
@@ -670,3 +718,126 @@ def clear_strength_override(actor, event, goal_id: str) -> GameTimeline:
         sync_game_stats(event, timeline.data)
         audit.record(actor, "game.strength_override_cleared", target=event, changes={"goal": goal_id, "strength": [previous, None]})
     return timeline
+
+
+# ---- linking players of the game sheet to members ------------------------------------------------------------------
+
+
+def our_people(event, document) -> list[dict]:
+    """Everyone of the club's side the game sheet names (the line-up first, then whoever only appears in the events),
+    one entry per ``person_key``: ``{"key", "name", "number", "license"}``."""
+    our_side = "home" if event.is_home_game else "away"
+    licenses = _lineup_licenses(document, our_side)
+    found: dict = {}
+
+    def see(person, license=""):
+        if not person or not (person.get("name") or "").strip():
+            return
+        key = person_key(person)
+        entry = found.setdefault(key, {"key": key, "name": person["name"], "number": person.get("number"), "license": ""})
+        entry["license"] = entry["license"] or license or licenses.get(key, "")
+
+    for entry in (document.get("lineups") or {}).get(our_side) or []:
+        see(entry, entry.get("license") or "")
+    for item in document.get("events", []):
+        if item.get("side") != our_side:
+            continue
+        goal, penalty, change = item.get("goal") or {}, item.get("penalty") or {}, item.get("goalie_change") or {}
+        for person in [goal.get("scorer"), *(goal.get("assists") or []), penalty.get("player"), change.get("player")]:
+            see(person)
+    for goalie in (document.get("goalies") or {}).get(our_side) or []:
+        see(goalie.get("player"))
+    return list(found.values())
+
+
+def _checked(actor, event):
+    from members.services.access import can_manage_attendance
+    from members.services.errors import Invalid, NotAllowed
+
+    if not can_manage_attendance(actor, event):
+        raise NotAllowed("You are not allowed to correct this game's statistics.")
+    timeline = GameTimeline.objects.filter(event=event).first()
+    if timeline is None or not timeline.data:
+        raise Invalid("This game has no game sheet.", {"event": ["This game has no game sheet."]})
+    return timeline
+
+
+def set_player_match(actor, event, key: str, member_id) -> GameTimeline:
+    """Links one player of the game sheet to a member of the club (any team: a guest player from another team), or, with
+    ``member_id`` None, says the player is nobody of ours. Stored on the game (a re-fetch keeps it); the game's stats are
+    re-synced."""
+    from members.services import audit
+    from members.services.errors import Invalid
+
+    timeline = _checked(actor, event)
+    if key not in {person["key"] for person in our_people(event, timeline.data)}:
+        raise Invalid("No such player in this game.", {"key": ["No such player in this game."]})
+    member = None
+    if member_id is not None:
+        member = Member.objects.filter(pk=member_id).first()
+        if member is None:
+            raise Invalid("No such member.", {"member_id": ["No such member."]})
+    previous = (timeline.player_matches or {}).get(key)
+    with transaction.atomic():
+        timeline.player_matches = {**(timeline.player_matches or {}), key: str(member.pk) if member else ""}
+        timeline.save(update_fields=["player_matches", "modified"])
+        sync_game_stats(event, timeline.data)
+        audit.record(actor, "game.player_match", target=event, changes={"player": key, "member": [previous, str(member.pk) if member else ""]})
+    return timeline
+
+
+def clear_player_match(actor, event, key: str) -> GameTimeline:
+    """Undoes ``set_player_match`` for one player: the roster matches (or doesn't) again."""
+    from members.services import audit
+    from members.services.errors import Invalid
+
+    timeline = _checked(actor, event)
+    if key not in (timeline.player_matches or {}):
+        raise Invalid("This player was not matched by hand.", {"key": ["This player was not matched by hand."]})
+    with transaction.atomic():
+        matches = dict(timeline.player_matches)
+        previous = matches.pop(key)
+        timeline.player_matches = matches
+        timeline.save(update_fields=["player_matches", "modified"])
+        sync_game_stats(event, timeline.data)
+        audit.record(actor, "game.player_match_cleared", target=event, changes={"player": key, "member": [previous, None]})
+    return timeline
+
+
+def auto_match_players(actor, event) -> dict:
+    """Looks for the game's unmatched players among every member of the club (guest players from other teams): by license
+    number when the line-up gives one and exactly one member has it, otherwise by name (the roster's rule: exactly one
+    member's name is the same, or contains it). Each find is stored as a manual match, so it can be reviewed and undone;
+    whoever is not found stays as is. Returns ``{"matched": [...], "unmatched": [...]}``."""
+    from members.services import audit
+
+    timeline = _checked(actor, event)
+    people = our_people(event, timeline.data)
+    licenses = _lineup_licenses(timeline.data, "home" if event.is_home_game else "away")
+    rosters = [_Roster(team, event_season(event), timeline.player_matches, licenses) for team in event.teams.all()] or [_Roster(None, None, timeline.player_matches, licenses)]
+    by_license, names = defaultdict(set), {}
+    for member in Member.objects.only("pk", "first_name", "last_name", "license_number"):
+        if lic := normalize_license(member.license_number):
+            by_license[lic].add(member.pk)
+        names[member.pk] = _tokens(member.get_full_name())
+    found, missing = [], []
+    for person in people:
+        if person["key"] in (timeline.player_matches or {}) or any(roster.match(person) is not None for roster in rosters):
+            continue  # linked by hand already, or the team's own roster has them
+        ids = by_license.get(normalize_license(person["license"]), set()) if person["license"] else set()
+        if len(ids) == 1:
+            hit, how = next(iter(ids)), "license"
+        else:
+            hit, how = _match_name(names, _tokens(person["name"])), "name"
+        shown = {"key": person["key"], "name": person["name"], "number": person["number"]}
+        if hit is None:
+            missing.append(shown)
+        else:
+            found.append({**shown, "member_id": hit, "by": how})
+    if found:
+        with transaction.atomic():
+            timeline.player_matches = {**(timeline.player_matches or {}), **{item["key"]: str(item["member_id"]) for item in found}}
+            timeline.save(update_fields=["player_matches", "modified"])
+            sync_game_stats(event, timeline.data)
+            audit.record(actor, "game.player_auto_match", target=event, changes={"matched": len(found), "unmatched": len(missing)})
+    return {"matched": found, "unmatched": missing}

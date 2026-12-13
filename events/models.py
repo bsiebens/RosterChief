@@ -629,6 +629,10 @@ class GameTimeline(UUIDModel):
         _("strength overrides"), default=dict, blank=True, help_text=_("Goal strengths staff corrected or confirmed, {timeline event id: strength}. Applied to the game's stats, and kept when the timeline is fetched again.")
     )
 
+    player_matches = models.JSONField(
+        _("player matches"), default=dict, blank=True, help_text=_("Who staff linked a player on the game sheet to, {player key: member id, or empty for \"nobody\"}. Applied to the game's stats, and kept when the timeline is fetched again.")
+    )
+
     class Meta:
         verbose_name = _("game timeline")
         verbose_name_plural = _("game timelines")

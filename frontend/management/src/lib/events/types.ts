@@ -254,7 +254,7 @@ export type TaskList = { can_manage: boolean; tasks: Task[] };
 export type Attachment = { id: string; name: string; size: number; uploaded_by: Ref | null; created: string; download_url: string };
 /** GET /events/{id}/attachments */
 export type GameSheetRow = { time: string; type: string; ours: boolean | null; team: string; icon: string; kind: string; who: string; detail: string; tag: string; score: string; serious: boolean };
-export type LineupPlayer = { pos: string; number: number | null; name: string; member_id?: string | null; photo_url?: string | null; initials: string; goals?: number; assists?: number; penalty_minutes?: number };
+export type LineupPlayer = { pos: string; number: number | null; name: string; member_id?: string | null; license?: string; key?: string; manual?: boolean; photo_url?: string | null; initials: string; goals?: number; assists?: number; penalty_minutes?: number };
 export type GameLineup = { ours_label: string; theirs_label: string; ours: LineupPlayer[]; theirs: LineupPlayer[] };
 export type GameSheet = {
 	status: string;
@@ -269,7 +269,10 @@ export type GameSheet = {
 	period_scores: { label: string; score: string }[];
 	periods: { label: string; title: string; score: string; rows: GameSheetRow[] }[];
 	lineup: GameLineup | null;
+	/** May link the sheet's players to members. */
+	can_match?: boolean;
 };
+export type AutoMatch = { matched: { key: string; name: string; number: number | null; member_id: string; by: 'license' | 'name' }[]; unmatched: { key: string; name: string; number: number | null }[] };
 
 export type AttachmentList = { can_manage: boolean; attachments: Attachment[] };
 

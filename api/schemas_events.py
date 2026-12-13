@@ -3,7 +3,7 @@
 import datetime
 import uuid
 
-from ninja import Schema
+from ninja import Field, Schema
 
 # -- references --
 
@@ -573,7 +573,10 @@ class LineupPlayerOut(Schema):
     pos: str = ""
     number: int | None = None
     name: str
-    member_id: uuid.UUID | None = None  # our side only: the roster member the sheet name matched
+    member_id: uuid.UUID | None = None  # our side only: the member the sheet name matched (roster, license or by hand)
+    license: str = ""
+    key: str = ""  # our side only: identifies the player for a manual match
+    manual: bool = False  # our side only: staff linked (or unlinked) this player by hand
     photo_url: str | None = None
     initials: str = ""
     goals: int = 0
@@ -588,6 +591,24 @@ class GameLineupOut(Schema):
     theirs_label: str
     ours: list[LineupPlayerOut]
     theirs: list[LineupPlayerOut]
+
+
+class PlayerMatchIn(Schema):
+    key: str = Field(max_length=200)
+    member_id: uuid.UUID | None = None  # None: this player is nobody of ours
+
+
+class MatchedPlayerOut(Schema):
+    key: str
+    name: str
+    number: int | None = None
+    member_id: uuid.UUID | None = None
+    by: str = ""  # "license" or "name"
+
+
+class AutoMatchOut(Schema):
+    matched: list[MatchedPlayerOut]
+    unmatched: list[MatchedPlayerOut]
 
 
 class GameSheetOut(Schema):
@@ -605,6 +626,7 @@ class GameSheetOut(Schema):
     period_scores: list[PeriodScore]
     periods: list[GameSheetPeriod]
     lineup: GameLineupOut | None = None
+    can_match: bool = False  # may link the sheet's players to members
 
 
 class GameMomentOut(Schema):
