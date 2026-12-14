@@ -18,7 +18,7 @@ from evaluations.testing import evaluations_feature
 from members.models import Member
 from teams.models import Team
 
-BRANDING_KEYS = {"slug", "name", "is_platform", "logo_url", "icons", "primary_color", "secondary_color", "primary_content_color", "secondary_content_color"}
+BRANDING_KEYS = {"slug", "name", "is_platform", "official_invoices", "logo_url", "icons", "primary_color", "secondary_color", "primary_content_color", "secondary_content_color"}
 MY_CLUB_KEYS = {"slug", "name", "host", "logo_url", "primary_color", "primary_content_color"}
 
 
@@ -78,6 +78,7 @@ class ClubApiTests(TestCase):
         self.assertEqual(body["slug"], self.club.slug)
         self.assertEqual(body["name"], "Beta FC")
         self.assertFalse(body["is_platform"])
+        self.assertTrue(body["official_invoices"])
         self.assertIsNone(body["logo_url"])
         self.assertEqual(body["primary_color"], "#1e40af")
         self.assertEqual(body["secondary_color"], "#fde047")
