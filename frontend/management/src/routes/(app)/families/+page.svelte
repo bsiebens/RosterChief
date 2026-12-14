@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -11,6 +10,7 @@
 	import Pager from '#lib/components/Pager.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
+	import { searchBox } from '#lib/search-box.ts';
 	import { familyRoleLabel } from '#lib/members/detail-helpers.ts';
 	import { FAMILY_ROLES } from '#lib/families/roles.ts';
 
@@ -19,12 +19,11 @@
 	let busy = $state(false);
 	// svelte-ignore state_referenced_locally
 	let q = $state(data.filters.q);
+	// svelte-ignore state_referenced_locally
+	const box = searchBox(data.filters.q, (q) => goto(href({ q }), { replace: true, reset: false }));
 	$effect(() => {
-		const external = data.filters.q;
-		// react to the URL changing (clear, back), never to what is being typed
-		untrack(() => {
-			if (external !== q.trim()) q = external;
-		});
+		const next = box.external(data.filters.q);
+		if (next !== null) q = next;
 	});
 	let memberId = $state('');
 
@@ -37,11 +36,6 @@
 		const qs = sp.toString();
 		return qs ? `?${qs}` : '?';
 	};
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onType() {
-		clearTimeout(timer);
-		timer = setTimeout(() => q.trim() !== data.filters.q && goto(href({ q: q.trim() }), { replace: true, reset: false }), 400);
-	}
 	const filtered = $derived(!!data.filters.q || !!data.filters.role);
 
 	usePageHeader(() => ({ title: t('families.title'), context: data.count === 1 ? t('families.count_one') : t('families.count', { n: data.count }), actions }));
@@ -57,7 +51,7 @@
 	<div class="flex flex-wrap items-center gap-2 border-b border-line bg-white px-6 py-2.5" role="search">
 		<div class="relative">
 			<span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"><Search size={14} /></span>
-			<input type="search" aria-label={t('families.search')} placeholder={t('families.search_placeholder')} class="input w-64 pl-9" bind:value={q} oninput={onType} />
+			<input type="search" aria-label={t('families.search')} placeholder={t('families.search_placeholder')} class="input w-64 pl-9" bind:value={q} oninput={() => box.type(q)} />
 		</div>
 		<select class="select w-auto" aria-label={t('families.role')} value={data.filters.role} onchange={(e) => goto(href({ role: e.currentTarget.value }))}>
 			<option value="">{t('families.role_any')}</option>

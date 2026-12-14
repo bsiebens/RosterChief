@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { Search, UserCheck, X } from '@lucide/svelte';
@@ -9,6 +8,7 @@
 	import { kindIcon } from '#lib/officiating-icons.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
+	import { searchBox } from '#lib/search-box.ts';
 
 	let { data } = $props();
 
@@ -16,12 +16,11 @@
 	const f = $derived(data.filters);
 	// svelte-ignore state_referenced_locally
 	let q = $state(data.filters.q);
+	// svelte-ignore state_referenced_locally
+	const box = searchBox(f.q, (q) => navigate(href({ q }), true), 300);
 	$effect(() => {
-		const external = f.q;
-		// react to the URL changing (clear, back), never to what is being typed
-		untrack(() => {
-			if (external !== q.trim()) q = external;
-		});
+		const next = box.external(f.q);
+		if (next !== null) q = next;
 	});
 
 	const levels = $derived(f.kind === 'referee' ? data.refereeLevels : f.kind === 'official' ? data.officialLevels : [...data.refereeLevels, ...data.officialLevels]);
@@ -37,13 +36,6 @@
 		return s ? `?${s}` : '?';
 	}
 	const navigate = (to: string, replace = false) => goto(to, { reset: false, replace });
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onType() {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			if (q.trim() !== f.q) navigate(href({ q: q.trim() }), true);
-		}, 300);
-	}
 	const pick = (key: 'level' | 'valid') => (e: Event) => navigate(href({ [key]: (e.currentTarget as HTMLSelectElement).value }));
 	const hasFilters = $derived(!!(f.q || f.level || f.valid !== 'all' || f.kind !== 'all'));
 
@@ -57,7 +49,7 @@
 		<div class="flex flex-wrap items-center gap-2" role="search">
 			<div class="relative">
 				<span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"><Search size={14} /></span>
-				<input type="search" aria-label={t('officials.search')} placeholder={t('officials.search_placeholder')} class="input w-56 pl-9" bind:value={q} oninput={onType} />
+				<input type="search" aria-label={t('officials.search')} placeholder={t('officials.search_placeholder')} class="input w-56 pl-9" bind:value={q} oninput={() => box.type(q)} />
 			</div>
 			<select class="select w-auto" aria-label={t('officials.level')} value={f.level} onchange={pick('level')}>
 				<option value="">{t('officials.level_any')}</option>

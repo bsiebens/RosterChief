@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -10,6 +9,7 @@
 	import type { Location } from '#lib/calendar.ts';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
+	import { searchBox } from '#lib/search-box.ts';
 	import { canManageCalendar } from '#lib/permissions.ts';
 
 	let { data, form } = $props();
@@ -22,18 +22,12 @@
 	let busy = $state(false);
 	// svelte-ignore state_referenced_locally
 	let q = $state(data.q);
+	// svelte-ignore state_referenced_locally
+	const box = searchBox(data.q, (q) => goto(q ? `?q=${encodeURIComponent(q)}` : '?', { replace: true, reset: false }));
 	$effect(() => {
-		const external = data.q;
-		// react to the URL changing (clear, back), never to what is being typed
-		untrack(() => {
-			if (external !== q.trim()) q = external;
-		});
+		const next = box.external(data.q);
+		if (next !== null) q = next;
 	});
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onType() {
-		clearTimeout(timer);
-		timer = setTimeout(() => q.trim() !== data.q && goto(q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '?', { replace: true, reset: false }), 400);
-	}
 
 	const mine = $derived(form?.locAction === 'save');
 	const fe = (f: string) => (mine ? (form?.locFields?.[f] as string | undefined) : undefined);
@@ -59,7 +53,7 @@
 	<div class="flex flex-wrap items-center gap-2 border-b border-line bg-white px-7 py-2.5" role="search">
 		<div class="relative w-[26rem] max-w-full">
 			<span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"><Search size={14} /></span>
-			<input type="search" aria-label={t('locations.search')} placeholder={t('locations.search_placeholder')} class="input w-full pl-9" bind:value={q} oninput={onType} />
+			<input type="search" aria-label={t('locations.search')} placeholder={t('locations.search_placeholder')} class="input w-full pl-9" bind:value={q} oninput={() => box.type(q)} />
 		</div>
 		{#if data.q}<a class="btn btn-outline gap-2" href="?"><X size={14} /> {t('common.clear_filters')}</a>{/if}
 	</div>
