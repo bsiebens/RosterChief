@@ -19,14 +19,7 @@
 	}));
 
 	const navigate = (href: string) => goto(href, { reset: false });
-
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onType(q: string) {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			if (q.trim() !== data.filters.q) goto(pageHref(data.filters, { q: q.trim() }), { reset: false, replace: true });
-		}, 400);
-	}
+	const search = (q: string) => goto(pageHref(data.filters, { q }), { reset: false, replace: true });
 </script>
 
 {#snippet addButton()}
@@ -38,7 +31,7 @@
 
 <!-- Full-bleed: cancels the layout's px-7/py-6 so the filter strip and table reach the edges. -->
 <div class="-mx-7 -my-6 flex flex-col">
-<FilterStrip filters={data.filters} teams={data.teams} seasons={data.seasons} showFees={data.showFees} onnavigate={navigate} ontype={onType} />
+<FilterStrip filters={data.filters} teams={data.teams} seasons={data.seasons} showFees={data.showFees} onnavigate={navigate} onsearch={search} />
 
 <div class="px-6 py-4">
 	{#if data.error}

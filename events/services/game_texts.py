@@ -22,6 +22,7 @@ Examples (title / body):
     Sharks U16 4-2 Leuven Chiefs  /  FINAL . Sharks U16 win
 """
 
+from django.db.models import F
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
@@ -152,8 +153,9 @@ LINES = {
 
 def current_score(event, moments) -> dict:
     """The score as of the latest moment known for the game: this batch's first, then earlier ones
-    (a penalty carries no score of its own). 0-0 when nothing has scored yet."""
-    for moment in [*reversed(moments), *event.moments.order_by("-game_seconds", "-created")[:50]]:
+    (not every moment carries one). 0-0 when nothing has scored yet."""
+    # "Game started" has no game clock: last, not first as Postgres would sort it, or its 0-0 beats every goal.
+    for moment in [*reversed(moments), *event.moments.order_by(F("game_seconds").desc(nulls_last=True), "-created")[:50]]:
         score = (moment.payload or {}).get("score")
         if score:
             return score

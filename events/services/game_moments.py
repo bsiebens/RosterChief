@@ -136,7 +136,7 @@ def derive_moments(previous: dict | None, current: dict, *, our_side: str, first
                     key=f"{kind}:{event_id}",
                     game_seconds=seconds,
                     notifiable=recent,
-                    payload={**base, "player": penalty.get("player"), "description": penalty.get("description"), "minutes": penalty.get("minutes"), "kind": penalty.get("kind")},
+                    payload={**base, "player": penalty.get("player"), "description": penalty.get("description"), "minutes": penalty.get("minutes"), "kind": penalty.get("kind"), "score": score_now},
                 )
             )
         elif item["type"] == "penalty_shot" and ours is not None:

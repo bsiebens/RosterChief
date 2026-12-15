@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { Search, X } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
+	import { searchBox } from '#lib/search-box.ts';
 
 	/**
 	 * The filter bar above a list: search first (w-56), then the filters (`children`: `select w-auto`, checkboxes), a Clear
@@ -34,20 +35,12 @@
 
 	// svelte-ignore state_referenced_locally
 	let q = $state(value);
+	// svelte-ignore state_referenced_locally
+	const box = searchBox(value, (q) => onsearch?.(q));
 	$effect(() => {
-		const external = value;
-		untrack(() => {
-			if (external !== q.trim()) q = external;
-		});
+		const next = box.external(value);
+		if (next !== null) q = next;
 	});
-
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onType() {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			if (q.trim() !== value) onsearch?.(q.trim());
-		}, 400);
-	}
 </script>
 
 <div class="flex flex-wrap items-center gap-3 border-b border-line bg-white px-6 py-2.5">
@@ -55,7 +48,7 @@
 		{#if onsearch}
 			<div class="relative">
 				<span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"><Search size={14} /></span>
-				<input type="search" aria-label={searchLabel} placeholder={searchPlaceholder} class="input {searchClass} pl-9" bind:value={q} oninput={onType} />
+				<input type="search" aria-label={searchLabel} placeholder={searchPlaceholder} class="input {searchClass} pl-9" bind:value={q} oninput={() => box.type(q)} />
 			</div>
 		{/if}
 		{@render children?.()}

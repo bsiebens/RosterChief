@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { enhance } from '$app/forms';
@@ -8,6 +7,7 @@
 	import TeamFormModal from '#lib/components/teams/TeamFormModal.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
+	import { searchBox } from '#lib/search-box.ts';
 	import { canManageSettings, canManageTeam } from '#lib/permissions.ts';
 
 	let { data, form } = $props();
@@ -43,12 +43,11 @@
 	};
 	// svelte-ignore state_referenced_locally
 	let q = $state(data.filters.q);
+	// svelte-ignore state_referenced_locally
+	const box = searchBox(data.filters.q, (q) => goto(href({ q }), { replace: true, reset: false }));
 	$effect(() => {
-		const external = data.filters.q;
-		// react to the URL changing (clear, back), never to what is being typed
-		untrack(() => {
-			if (external !== q.trim()) q = external;
-		});
+		const next = box.external(data.filters.q);
+		if (next !== null) q = next;
 	});
 
 	const href = (patch: Partial<{ q: string; season: string; coach: string }>) => {
@@ -60,11 +59,6 @@
 		const qs = sp.toString();
 		return qs ? `?${qs}` : '?';
 	};
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onType() {
-		clearTimeout(timer);
-		timer = setTimeout(() => q.trim() !== data.filters.q && goto(href({ q: q.trim() }), { replace: true, reset: false }), 400);
-	}
 	const filtered = $derived(!!data.filters.q || !!data.filters.season || !!data.filters.coach);
 	const age = (min: number | null, max: number | null) => (min === null && max === null ? '—' : min !== null && max !== null ? `${min}–${max}` : min !== null ? `${min}+` : `≤ ${max}`);
 
@@ -81,7 +75,7 @@
 	<div class="flex flex-wrap items-center gap-2 border-b border-line bg-white px-6 py-2.5" role="search">
 		<div class="relative">
 			<span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"><Search size={14} /></span>
-			<input type="search" aria-label={t('teams.search')} placeholder={t('teams.search_placeholder')} class="input w-56 pl-9" bind:value={q} oninput={onType} />
+			<input type="search" aria-label={t('teams.search')} placeholder={t('teams.search_placeholder')} class="input w-56 pl-9" bind:value={q} oninput={() => box.type(q)} />
 		</div>
 		<select class="select w-auto" aria-label={t('teams.season')} value={data.filters.season} onchange={(e) => goto(href({ season: e.currentTarget.value }), { reset: false })}>
 			<option value="">{t('members.list.season_current')}</option>
