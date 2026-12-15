@@ -91,6 +91,15 @@ class GamePushTests(GameTestBase):
         penalty = GameMoment.objects.create(event=game, key="p1", kind=GameMoment.Kind.PENALTY_AGAINST, game_seconds=900, payload=payload)
         self.assertEqual(self.texts(game, [penalty]), ("First Team 2–1 Olympia Heist", "PENALTY Olympia Heist · Brais Stoffels (#2) · Roughing · 2 min · P1 15:00"))
 
+    def test_the_start_of_the_game_does_not_reset_the_score_of_a_later_penalty(self):
+        game = self.make_game(is_live=True)
+        # "Game started" has no game clock, and its 0-0 is the oldest score there is.
+        self.moment(game, "start", kind=GameMoment.Kind.GAME_STARTED, seconds=None, score={"for": 0, "against": 0})
+        self.moment(game, "goal_for:earlier", seconds=30, score={"for": 2, "against": 1})
+        penalty = GameMoment.objects.create(event=game, key="p1", kind=GameMoment.Kind.PENALTY_AGAINST, game_seconds=900, payload={})
+        title, _body = self.texts(game, [penalty])
+        self.assertEqual(title, "First Team 2–1 Olympia Heist")
+
     def test_a_game_start_reads_as_a_goalless_scoreboard(self):
         game = self.make_game(is_live=True)
         started = GameMoment.objects.create(event=game, key="start", kind=GameMoment.Kind.GAME_STARTED, game_seconds=0, payload={})
