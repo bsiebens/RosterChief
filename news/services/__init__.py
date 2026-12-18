@@ -21,7 +21,7 @@ from news.models import News, NewsPhoto
 
 _EXTENSIONS = ["nl2br", "sane_lists", "fenced_code", "tables"]
 _EXTENSION_CONFIGS = {"tables": {"use_align_attribute": True}}
-_ALLOWED_TAGS = {"p", "br", "strong", "em", "b", "i", "u", "a", "ul", "ol", "li", "blockquote", "code", "pre", "h2", "h3", "h4", "img", "hr", "table", "thead", "tbody", "tr", "th", "td"}
+_ALLOWED_TAGS = {"p", "br", "strong", "em", "b", "i", "u", "a", "ul", "ol", "li", "blockquote", "code", "pre", "h1", "h2", "h3", "h4", "img", "hr", "table", "thead", "tbody", "tr", "th", "td"}
 _ALLOWED_ATTRIBUTES = {"a": {"href", "title"}, "img": {"src", "alt", "title"}, "th": {"align"}, "td": {"align"}}
 _ALLOWED_URL_SCHEMES = {"http", "https", "mailto"}
 

@@ -89,7 +89,7 @@
 
 	<aside class="grid min-w-0 content-start gap-5">
 		{#if d.dressing_rooms.length}
-			<section class="rounded-2xl border border-line bg-white p-5 shadow-sm">
+			<section class="rounded-2xl border border-line bg-white p-5">
 				<h2 class="mb-3 flex items-center gap-2 font-display text-xs font-extrabold tracking-[.14em] text-muted uppercase"><DoorOpen size={15} aria-hidden="true" /> {t('tp.team.dressing')}</h2>
 				<ul class="grid gap-1 text-sm">
 					{#each d.dressing_rooms as r (r.name)}
@@ -98,7 +98,7 @@
 				</ul>
 			</section>
 		{/if}
-		<section class="rounded-2xl border border-line bg-white p-5 shadow-sm">
+		<section class="rounded-2xl border border-line bg-white p-5">
 			<h2 class="mb-3 flex items-center gap-2 font-display text-xs font-extrabold tracking-[.14em] text-muted uppercase"><Shirt size={15} aria-hidden="true" /> {t('tp.team.roster')}</h2>
 			{#if !d.roster.length}
 				<p class="text-sm text-muted">{t('ts.no_roster')}</p>
