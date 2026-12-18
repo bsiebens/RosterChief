@@ -52,7 +52,7 @@
 		{#if tn.description_html}
 			<section class="rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-8">
 				<h2 class="mb-3 font-display text-xs font-extrabold tracking-[.14em] text-club uppercase">{t('ts.about')}</h2>
-				<div class="prose max-w-none text-base">{@html tn.description_html}</div>
+				<div class="news-body max-w-none text-base">{@html tn.description_html}</div>
 			</section>
 		{/if}
 
@@ -136,7 +136,7 @@
 		{#if tn.rules_html || tn.rules_file_url}
 			<section class="rounded-2xl border border-line bg-white p-5 shadow-sm" aria-labelledby="tp-rules">
 				<h2 id="tp-rules" class="mb-2 flex items-center gap-2 font-display text-xs font-extrabold tracking-[.14em] text-muted uppercase"><FileText size={15} class="shrink-0" aria-hidden="true" /> {t('tp.rules')}</h2>
-				{#if tn.rules_html}<div class="prose max-w-none text-sm">{@html tn.rules_html}</div>{/if}
+				{#if tn.rules_html}<div class="news-body max-w-none text-sm">{@html tn.rules_html}</div>{/if}
 				{#if tn.rules_file_url}<a class="btn btn-outline mt-3 w-full gap-2" href={tn.rules_file_url} target="_blank" rel="noopener"><Download size={16} aria-hidden="true" /> {t('tp.rules_download')}</a>{/if}
 			</section>
 		{/if}
