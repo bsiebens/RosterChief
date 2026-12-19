@@ -7,7 +7,7 @@
 	let { title, table, path, through = 0 }: { title: string; table: StandingTable; path: string; through?: number } = $props();
 </script>
 
-<section class="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+<section class="overflow-hidden rounded-2xl border border-line bg-white">
 	<h3 class="border-b border-line bg-subhead px-4 py-2.5 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase">{title}</h3>
 	<div class="overflow-x-auto">
 		<table class="w-full text-sm">

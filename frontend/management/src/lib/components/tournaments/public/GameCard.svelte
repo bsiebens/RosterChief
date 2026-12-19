@@ -31,7 +31,7 @@
 	</div>
 {/snippet}
 
-<a href="/tournaments/{path}/games/{m.id}" class="group block overflow-hidden rounded-xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md {tie.live ? 'border-danger/50 ring-1 ring-danger/30' : 'border-line'}">
+<a href="/tournaments/{path}/games/{m.id}" class="group block overflow-hidden rounded-xl border bg-white transition hover:-translate-y-0.5 hover:border-club {tie.live ? 'border-danger/50 ring-1 ring-danger/30' : 'border-line'}">
 	<div class="flex items-center gap-x-3 border-b border-line bg-subhead/70 px-4 py-1.5 font-mono text-[11px] text-muted">
 		<span class="flex items-center gap-1"><Clock size={11} aria-hidden="true" />{tie.start ? timeLabel(tie.start) : t('tp.tbd')}</span>
 		{#if m.field}<span class="flex min-w-0 items-center gap-1 truncate"><MapPin size={11} aria-hidden="true" />{m.field.name}</span>{/if}

@@ -125,7 +125,7 @@
 	<form class="grid gap-4" onsubmit={submit} novalidate>
 		<p class="text-muted">{t('tp.register.intro')}</p>
 		<!-- what taking part costs and requires: kept off the overview, shown here where the team signs up -->
-		<section class="overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label={t('ts.good_to_know')}>
+		<section class="overflow-hidden rounded-2xl border border-line bg-white" aria-label={t('ts.good_to_know')}>
 			<dl class="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-4">
 				<div class="bg-white p-4"><dt class="font-display text-xs font-extrabold tracking-[.1em] text-muted uppercase">{t('tp.fee')}</dt><dd class="mt-1 font-display text-2xl font-extrabold text-ink">{tn.entry_fee_amount ? money(tn.entry_fee_amount) : t('ts.free')}</dd><dd class="text-xs text-muted">{t('ts.per_team')}</dd></div>
 				<div class="bg-white p-4"><dt class="font-display text-xs font-extrabold tracking-[.1em] text-muted uppercase">{t('ts.deposit')}</dt><dd class="mt-1 font-display text-2xl font-extrabold text-ink">{tn.deposit_amount ? money(tn.deposit_amount) : '—'}</dd><dd class="text-xs text-muted">{t('ts.deposit_note')}</dd></div>

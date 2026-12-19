@@ -35,7 +35,7 @@
 
 <a class="link inline-flex items-center gap-1 text-sm" href="/tournaments/{path}/teams"><ChevronLeft size={14} aria-hidden="true" /> {t('tp.nav.teams')}</a>
 
-<section class="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+<section class="overflow-hidden rounded-2xl border border-line bg-white">
 	<div class="h-3" style:background={d.team.primary_color || 'var(--color-club)'}></div>
 	<div class="flex flex-wrap items-center gap-5 p-5 sm:p-6">
 		<ClubCrest name={d.team.name} logoUrl={d.team.logo_url} size={92} bg={d.team.primary_color || undefined} />

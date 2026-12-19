@@ -30,7 +30,7 @@
 
 <a class="link inline-flex items-center gap-1 text-sm" href="/tournaments/{path}/schedule"><ChevronLeft size={14} aria-hidden="true" /> {t('tp.nav.schedule')}</a>
 
-<section class="overflow-hidden rounded-2xl border bg-white shadow-sm {tie.live ? 'border-danger/50 ring-1 ring-danger/30' : 'border-line'}">
+<section class="overflow-hidden rounded-2xl border bg-white {tie.live ? 'border-danger/50 ring-1 ring-danger/30' : 'border-line'}">
 	<div class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line bg-subhead px-5 py-2.5 font-mono text-xs text-muted">
 		<span>{m.round_label}{#if m.group} · {m.group.name}{/if}</span>
 		{#if tie.start}<span class="flex items-center gap-1.5"><Clock size={12} aria-hidden="true" />{dateTimeLabel(tie.start)}</span>{/if}
@@ -78,7 +78,7 @@
 		<ol class="grid gap-2">
 			{#each rows as { e, period, match } (e.id)}
 				{@const Icon = icon[e.type] ?? MessageSquare}
-				<li class="grid grid-cols-[auto_auto_1fr_auto] items-center gap-3 rounded-xl border border-line border-l-4 bg-white px-4 py-3 shadow-sm" style:border-left-color={(e.side === 'home' ? match.home_team : e.side === 'away' ? match.away_team : null)?.primary_color || (e.side ? 'var(--color-club)' : undefined)}>
+				<li class="grid grid-cols-[auto_auto_1fr_auto] items-center gap-3 rounded-xl border border-line border-l-4 bg-white px-4 py-3" style:border-left-color={(e.side === 'home' ? match.home_team : e.side === 'away' ? match.away_team : null)?.primary_color || (e.side ? 'var(--color-club)' : undefined)}>
 					<span class="w-16 font-mono text-xs text-muted">{#if multi && pick === 0}P{period} {/if}{clock(e)}</span>
 					<span class="flex size-9 items-center justify-center rounded-full {tone[e.type] ?? tone.other}"><Icon size={17} aria-hidden="true" /></span>
 					<div class="min-w-0 text-sm">

@@ -32,7 +32,7 @@
 
 {#each s.brackets as b (b.stage.id)}
 	{#if b.rounds.length}
-		<section class="grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5">
+		<section class="grid gap-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
 			<h2 class="flex items-center gap-2 font-display text-lg font-extrabold tracking-[.06em] text-ink uppercase"><Swords size={18} aria-hidden="true" /> {b.stage.name}</h2>
 			<BracketView rounds={b.rounds as never} link={(id) => `/tournaments/${tn.path}/games/${id}`} />
 		</section>

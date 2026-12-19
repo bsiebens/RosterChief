@@ -38,12 +38,12 @@
 	}
 </script>
 
-<section class="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+<section class="overflow-hidden rounded-2xl border border-line bg-white">
 	<p class="border-b border-line bg-subhead px-5 py-3 text-sm text-muted">{t('ts.team.msg_intro')}</p>
 	<div class="flex max-h-[32rem] min-h-56 flex-col gap-3 overflow-y-auto bg-paper/50 p-5">
 		{#each messages as m (m.id)}
 			<div class="flex {m.sender === 'team' ? 'justify-end' : 'justify-start'}">
-				<div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-sm {m.sender === 'team' ? 'rounded-br-sm bg-ink text-white' : 'rounded-bl-sm border border-line bg-white text-ink'}">
+				<div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm {m.sender === 'team' ? 'rounded-br-sm bg-ink text-white' : 'rounded-bl-sm border border-line bg-white text-ink'}">
 					<p class="font-mono text-[10px] opacity-70">{m.sender === 'team' ? t('ts.team.msg_you') : t('ts.team.msg_organisers')} · {dateTimeLabel(m.created)}{#if m.broadcast} · {t('ts.team.msg_announcement')}{/if}</p>
 					<p class="mt-0.5 whitespace-pre-wrap">{m.body}</p>
 				</div>

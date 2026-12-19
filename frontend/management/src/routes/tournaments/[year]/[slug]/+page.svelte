@@ -50,7 +50,7 @@
 	<div class="grid min-w-0 content-start gap-5 lg:col-span-2">
 		<!-- the organiser's own words lead the page; without a description the games and standings come first -->
 		{#if tn.description_html}
-			<section class="rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-8">
+			<section class="rounded-2xl border border-line bg-white p-6 sm:p-8">
 				<h2 class="mb-3 font-display text-xs font-extrabold tracking-[.14em] text-club uppercase">{t('ts.about')}</h2>
 				<div class="news-body max-w-none text-base">{@html tn.description_html}</div>
 			</section>
@@ -93,7 +93,7 @@
 	</div>
 
 	<aside class="grid min-w-0 content-start gap-5">
-		<section class="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+		<section class="overflow-hidden rounded-2xl border border-line bg-white">
 			{#if mapSrc}<iframe title={t('ts.map')} src={mapSrc} class="h-52 w-full border-0" loading="lazy" referrerpolicy="no-referrer"></iframe>{/if}
 			<div class="grid gap-4 p-5 text-sm">
 				<div class="flex gap-3">
@@ -134,7 +134,7 @@
 		{/if}
 
 		{#if tn.rules_html || tn.rules_file_url}
-			<section class="rounded-2xl border border-line bg-white p-5 shadow-sm" aria-labelledby="tp-rules">
+			<section class="rounded-2xl border border-line bg-white p-5" aria-labelledby="tp-rules">
 				<h2 id="tp-rules" class="mb-2 flex items-center gap-2 font-display text-xs font-extrabold tracking-[.14em] text-muted uppercase"><FileText size={15} class="shrink-0" aria-hidden="true" /> {t('tp.rules')}</h2>
 				{#if tn.rules_html}<div class="news-body max-w-none text-sm">{@html tn.rules_html}</div>{/if}
 				{#if tn.rules_file_url}<a class="btn btn-outline mt-3 w-full gap-2" href={tn.rules_file_url} target="_blank" rel="noopener"><Download size={16} aria-hidden="true" /> {t('tp.rules_download')}</a>{/if}
@@ -142,7 +142,7 @@
 		{/if}
 
 		{#if tn.sponsors.length}
-			<section class="rounded-2xl border border-line bg-white p-5 shadow-sm" aria-labelledby="tp-sponsors">
+			<section class="rounded-2xl border border-line bg-white p-5" aria-labelledby="tp-sponsors">
 				<h2 id="tp-sponsors" class="mb-4 font-display text-xs font-extrabold tracking-[.14em] text-muted uppercase">{t('tp.sponsors')}</h2>
 				<ul class="grid grid-cols-2 items-center gap-x-4 gap-y-5">
 					{#each tn.sponsors as sp (sp.name)}
