@@ -17,7 +17,7 @@
 	<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 		{#each data.teams.teams as team (team.id)}
 			<li>
-				<a class="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md" href="/tournaments/{tn.path}/teams/{team.slug}">
+				<a class="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition hover:-translate-y-0.5 hover:border-club" href="/tournaments/{tn.path}/teams/{team.slug}">
 					<span class="h-2" style:background={team.primary_color || 'var(--color-club)'}></span>
 					<span class="flex flex-1 flex-col items-center gap-3 px-4 pt-6 pb-5 text-center">
 						<ClubCrest name={team.name} logoUrl={team.logo_url} size={88} bg={team.primary_color || undefined} />

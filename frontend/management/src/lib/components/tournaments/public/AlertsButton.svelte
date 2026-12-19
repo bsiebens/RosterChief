@@ -107,7 +107,7 @@
 	{#if following}<span class="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-primary bg-emerald-400"></span>{/if}
 </button>
 
-<Modal bind:open title={t('ts.alerts.title')}>
+<Modal bind:open closable title={t('ts.alerts.title')}>
 	<div class="grid gap-4 text-ink">
 		{#if !supported}
 			<p class="text-sm text-muted">{t('ts.alerts.unsupported')}</p>

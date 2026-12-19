@@ -48,7 +48,7 @@
 				</p>
 			</div>
 			{#if tn.accepts_registrations}
-				<a class="btn btn-lg border-0 bg-white font-display tracking-[.08em] text-primary uppercase shadow-lg hover:bg-white/90" href="{base}/register">{t('tp.register_cta')}</a>
+				<a class="btn btn-lg border-0 bg-white font-display tracking-[.08em] text-primary uppercase hover:bg-white/90" href="{base}/register">{t('tp.register_cta')}</a>
 			{/if}
 		</div>
 	</header>

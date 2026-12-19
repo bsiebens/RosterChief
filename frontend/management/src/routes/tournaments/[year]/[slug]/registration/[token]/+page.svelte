@@ -34,7 +34,7 @@
 </svelte:head>
 
 {#if data.locked}
-	<section class="mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+	<section class="mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-line bg-white">
 		<div class="flex items-center gap-3 border-b border-line bg-subhead px-5 py-4">
 			<span class="flex size-10 items-center justify-center rounded-full bg-club/10 text-club"><KeyRound size={20} aria-hidden="true" /></span>
 			<div>

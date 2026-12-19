@@ -11,7 +11,7 @@
 	const tone = (rank: number) => (rank === 1 ? 'h-32 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950' : rank === 2 ? 'h-24 bg-gradient-to-b from-slate-200 to-slate-400 text-slate-800' : 'h-[4.5rem] bg-gradient-to-b from-orange-300 to-orange-600 text-orange-950');
 </script>
 
-<section class="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+<section class="overflow-hidden rounded-2xl border border-line bg-white">
 	<h2 class="flex items-center gap-2 border-b border-line bg-subhead px-5 py-3 font-display text-sm font-extrabold tracking-[.1em] text-ink uppercase"><Trophy size={16} class="text-amber-500" aria-hidden="true" /> {t('ts.final_standings')}</h2>
 	<div class="grid gap-6 p-5">
 		<div class="mx-auto flex w-full max-w-2xl items-end justify-center gap-2 sm:gap-4">
@@ -20,7 +20,7 @@
 					{#if r.rank === 1}<Trophy size={26} class="text-amber-500" aria-hidden="true" />{/if}
 					<ClubCrest name={r.team?.name ?? ''} logoUrl={r.team?.logo_url} bg={r.team?.primary_color || undefined} size={r.rank === 1 ? 72 : 54} />
 					<span class="w-full truncate text-center font-display font-extrabold text-ink {r.rank === 1 ? 'text-lg' : 'text-base'}">{r.team?.name}</span>
-					<span class="flex w-full items-start justify-center rounded-t-xl pt-2 font-display text-4xl font-extrabold shadow-inner {tone(r.rank)}">{r.rank}</span>
+					<span class="flex w-full items-start justify-center rounded-t-xl pt-2 font-display text-4xl font-extrabold {tone(r.rank)}">{r.rank}</span>
 				</svelte:element>
 			{/each}
 		</div>
