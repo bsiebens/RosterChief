@@ -166,8 +166,15 @@ def _rows_for(event, team, document, roster, overrides=None) -> list[GameStat]:
 
     # Who dressed (the source's line-up tables): one row per matched player, so a game played without a goal, penalty or
     # save still counts as a game played.
+    seen_lineup = set()
     for entry in (document.get("lineups") or {}).get(our_side) or []:
-        add({"id": f"lineup:{our_side}:{entry.get('license') or entry.get('number') or entry.get('name')}", "side": our_side}, APPEARANCE, {"name": entry.get("name"), "number": entry.get("number"), "license": entry.get("license")},
+        # Keyed by license, else number *and* name: two players without a license can share a number (or have none), and the
+        # (event, team, stat_type, source_key) constraint would reject the duplicate. The same person listed twice counts once.
+        lineup_key = entry.get("license") or f"{entry.get('number') if entry.get('number') is not None else ''}|{entry.get('name') or ''}"
+        if lineup_key in seen_lineup:
+            continue
+        seen_lineup.add(lineup_key)
+        add({"id": f"lineup:{our_side}:{lineup_key}", "side": our_side}, APPEARANCE, {"name": entry.get("name"), "number": entry.get("number"), "license": entry.get("license")},
             meta={"pos": entry.get("pos") or "", "license": entry.get("license") or ""}, ours=True)
 
     goalie = None  # who is in our net right now, as far as the timeline says
