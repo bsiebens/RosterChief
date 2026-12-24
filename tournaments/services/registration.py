@@ -114,6 +114,15 @@ def reject_registration(registration: TournamentRegistration, *, reviewed_by, re
 
 
 @transaction.atomic
+def rename_guest_team(name: str, *, registration=None, team=None) -> None:
+    """A new name for a guest team, on its application and (once approved) its live team. The team's slug stays, so links to its public
+    page that are already shared keep working."""
+    for row in (registration, team):
+        if row is not None:
+            row.foreign_name = name
+            row.save(update_fields=["foreign_name"])
+
+
 def withdraw_team(team: TournamentTeam, *, reason: str = "", withdrawn_by=None) -> TournamentTeam:
     """Marks an already-in ``TournamentTeam`` withdrawn -- a soft state
     (``withdrawn_at``/``withdrawal_reason``), not a delete, same reasoning

@@ -11,6 +11,7 @@ from decimal import Decimal
 from io import BytesIO
 from urllib.parse import quote
 
+from allauth.headless.contrib.ninja.security import XSessionTokenAuth
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import connection, transaction
@@ -26,6 +27,8 @@ from api.routers.tournaments_roster import check_birth_date, check_position, lun
 from api.routers.tournaments_timeline import chronological, event_out
 from api.routers.web_push import _valid_keys
 from api.schemas_tournaments import PlayerRowIn, PlayersIn, PublicRegistrationIn
+from authorization.middleware import mfa_required
+from authorization.permissions import is_platform_owner
 from members.services.errors import Invalid
 from news.services import render_body_html
 from notifications import gateways
@@ -33,6 +36,7 @@ from notifications.models import PushSettings
 from sponsoring.models import Sponsor
 from tournaments.models import Match, ScheduleBlock, Tournament, TournamentFollower, TournamentMessage, TournamentRegistration, TournamentRegistrationPlayer, TournamentRosterEntry, TournamentRosterRole, TournamentTeam
 from tournaments.services import billing, notifications, team_access
+from tournaments.services import registration as registration_service
 from tournaments.services.messages import message_out, notify_organisers, thread_for_team, unread_for_team
 from tournaments.sports import is_ice_hockey
 
@@ -347,13 +351,27 @@ def register(request, slug: str, payload: PublicRegistrationIn):
     return 201, {"status_token": registration.status_token, "access": team_access.make_access(registration), "status": registration.status, "age_flagged_count": sum(1 for p in players if t.birth_year_out_of_range(p["date_of_birth"]))}
 
 
+def _platform_admin(request) -> bool:
+    """Whether the caller is signed in as a platform admin. The public pages need no login, so the session is looked at only here."""
+    user = XSessionTokenAuth()(request)
+    if user is None or not is_platform_owner(user):
+        return False
+    request.user = user
+    return not mfa_required(request, user)
+
+
 def _registration(request, slug, token, *, check=True) -> TournamentRegistration:
     """The application behind a private link. With a password set, the link alone is not enough: the caller has to send the access token
-    that ``POST .../access`` hands out for the right password (401 ``password_required`` otherwise)."""
+    that ``POST .../access`` hands out for the right password (401 ``password_required`` otherwise).
+
+    For debugging, a signed-in platform admin may read (never change) a locked page with ``?admin=1``; ``request.team_admin_view`` says so."""
     t = _tournament(request, slug)
     registration = c.get_or_404(TournamentRegistration.objects.select_related("tournament", "tournament_team"), tournament=t, status_token=token)
+    request.team_admin_view = False
     if check and not team_access.access_ok(registration, request.headers.get("X-Team-Access")):
-        raise HttpError(401, "password_required")
+        if not (request.method == "GET" and request.GET.get("admin") == "1" and _platform_admin(request)):
+            raise HttpError(401, "password_required")
+        request.team_admin_view = True
     return registration
 
 
@@ -365,6 +383,14 @@ def _roster_editable(r: TournamentRegistration) -> bool:
 def _roster_closed(r: TournamentRegistration) -> bool:
     team = getattr(r, "tournament_team", None)
     return r.status == TournamentRegistration.Status.APPROVED and r.is_foreign and team is not None and team.withdrawn_at is None and timezone.localdate() >= r.tournament.start_date
+
+
+def _name_editable(r: TournamentRegistration) -> bool:
+    """A visiting team can correct its own name until the tournament starts; after that only the organisers can."""
+    team = getattr(r, "tournament_team", None)
+    if not r.is_foreign or r.status == TournamentRegistration.Status.REJECTED or (team is not None and team.withdrawn_at is not None):
+        return False
+    return timezone.localdate() < r.tournament.start_date
 
 
 def _lunch_totals(t: Tournament, rows) -> tuple[Decimal, Decimal]:
@@ -404,7 +430,7 @@ def _registration_doc(r: TournamentRegistration) -> dict:
         "team": {"slug": team.slug, "withdrawn_at": team.withdrawn_at, "withdrawal_reason": team.withdrawal_reason, "payment_status": team.payment_status} if approved else None,
         "players": [c.person_out(p, t) for p in rows],
         # editable: pending applications always; an approved foreign team's live roster until the tournament starts
-        "players_editable": r.status == TournamentRegistration.Status.PENDING or _roster_editable(r), "roster_closed": _roster_closed(r),
+        "players_editable": r.status == TournamentRegistration.Status.PENDING or _roster_editable(r), "roster_closed": _roster_closed(r), "name_editable": _name_editable(r),
         "lunch_is_mandatory": t.lunch_mode == Tournament.LunchMode.MANDATORY, "mandatory_total": _money(mandatory_total), "lunch_total": _money(lunch_total),
         "amount_owed": _money(_amount_owed(t, lunch_total, team)) if approved else None,
         "unread_messages": unread_for_team(r),
@@ -417,7 +443,8 @@ class AccessIn(Schema):
 
 @router.get("/{slug}/registrations/{token}/lock", summary="Whether this private link needs a password", operation_id="public_tournaments_registration_lock")
 def registration_lock(request, slug: str, token: str):
-    return {"locked": team_access.is_locked(_registration(request, slug, token, check=False))}
+    locked = team_access.is_locked(_registration(request, slug, token, check=False))
+    return {"locked": locked, "admin": _platform_admin(request)}
 
 
 @router.post("/{slug}/registrations/{token}/access", summary="Trade the emailed password for an access token", operation_id="public_tournaments_registration_access")
@@ -433,6 +460,26 @@ def registration_access(request, slug: str, token: str, payload: AccessIn):
 
 @router.get("/{slug}/registrations/{token}", summary="The status of an application, by its private token", operation_id="public_tournaments_registration_status")
 def registration_status(request, slug: str, token: str):
+    r = _registration(request, slug, token)
+    return {**_registration_doc(r), "admin_view": request.team_admin_view}
+
+
+class NameIn(Schema):
+    name: str = Field(min_length=1, max_length=255)
+
+
+@router.patch("/{slug}/registrations/{token}/name", summary="Change the team's name (until the tournament starts)", operation_id="public_tournaments_name")
+def rename(request, slug: str, token: str, payload: NameIn):
+    r = _registration(request, slug, token)
+    blocked = _throttled(request)
+    if blocked is not None:
+        return blocked
+    if not _name_editable(r):
+        raise _closed("The team name can no longer be changed.", "locked")
+    name = payload.name.strip()
+    if not name:
+        raise Invalid("Missing details.", {"name": ["This field is required."]})
+    registration_service.rename_guest_team(name, registration=r, team=getattr(r, "tournament_team", None))
     return _registration_doc(_registration(request, slug, token))
 
 
@@ -444,8 +491,9 @@ class MessageIn(Schema):
 def team_messages(request, slug: str, token: str):
     r = _registration(request, slug, token)
     rows = thread_for_team(r)
-    r.messages_seen_at = timezone.now()
-    r.save(update_fields=["messages_seen_at"])
+    if not request.team_admin_view:  # an admin looking along does not mark anything as read for the team
+        r.messages_seen_at = timezone.now()
+        r.save(update_fields=["messages_seen_at"])
     return {"messages": [message_out(m) for m in rows]}
 
 

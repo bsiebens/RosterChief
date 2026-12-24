@@ -419,6 +419,23 @@ def _send_access(registration: TournamentRegistration, request) -> dict:
     return {"sent": True, "email": registration.foreign_contact_email}
 
 
+class TeamNameIn(Schema):
+    name: str = Field(min_length=1, max_length=255)
+
+
+@router.patch("/teams/{team_id}/name", summary="Rename a guest team (and its application)", operation_id="tournaments_team_name")
+def team_name(request, team_id: uuid.UUID, payload: TeamNameIn):
+    c.gate_manage(request)
+    team = _team(team_id)
+    if team.team_id:
+        raise Invalid("A club team takes its name from the club.", {"detail": ["A club team takes its name from the club."]}, code="not_foreign")
+    name = payload.name.strip()
+    if not name:
+        raise Invalid("Missing details.", {"name": ["This field is required."]})
+    svc.rename_guest_team(name, registration=team.registration, team=team)
+    return c.team_out(team, team.tournament)
+
+
 @router.patch("/teams/{team_id}/contact", summary="Change the contact person of a team", operation_id="tournaments_team_contact")
 def team_contact(request, team_id: uuid.UUID, payload: ContactIn):
     c.gate_manage(request)

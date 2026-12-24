@@ -21,6 +21,7 @@
 	$effect(() => {
 		reg = data.status;
 		players = data.status.players.map(draftFrom);
+		name = data.status.registration.name;
 	});
 
 	const base = $derived(`/public/tournaments/${encodeURIComponent(page.params.slug ?? '')}/registrations/${encodeURIComponent(data.token)}`);
@@ -36,6 +37,13 @@
 	let saved = $state(false);
 	let formError = $state('');
 	let logoError = $state('');
+
+	// svelte-ignore state_referenced_locally
+	let name = $state(data.status.registration.name);
+	let renaming = $state(false);
+	let renamed = $state(false);
+	let nameError = $state('');
+	const adminView = $derived(!!reg.admin_view);
 
 	const failure = (res: { status: number; code?: string; message?: string }) => {
 		if (res.status === 429 || res.code === 'rate_limited') return t('reg.err.rate_limited');
@@ -73,6 +81,21 @@
 		} else formError = failure(res);
 	}
 
+	async function rename(ev: SubmitEvent) {
+		ev.preventDefault();
+		if (renaming || !name.trim()) return;
+		renaming = true;
+		renamed = false;
+		nameError = '';
+		const res = await api<RegistrationStatus>('PATCH', `${base}/name`, { body: { name: name.trim() }, headers: accessHeaders(data.token) });
+		renaming = false;
+		if (res.ok && res.data) {
+			reg = { ...reg, registration: res.data.registration };
+			name = res.data.registration.name;
+			renamed = true;
+		} else nameError = res.fields.name || failure(res);
+	}
+
 	async function uploadLogo(e: Event & { currentTarget: HTMLInputElement }) {
 		const input = e.currentTarget;
 		const file = input.files?.[0];
@@ -103,6 +126,8 @@
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
+{#if adminView}<Alert kind="warning">{t('ts.team.admin_view')}</Alert>{/if}
+
 {#if submitted && r.status === 'pending'}
 	<Alert kind="success" title={t('tp.status.submitted')}>{t('tp.status.submitted_body', { email: r.contact_email })}</Alert>
 {/if}
@@ -131,10 +156,21 @@
 		<Alert kind="error" title={t('tp.status.rejected_title')}>{r.rejection_reason || t('tp.status.rejected_body')}</Alert>
 	{/if}
 
+	{#if reg.name_editable}
+		<form class="form-control" onsubmit={rename}>
+			<label class="label" for="st-name"><span class="label-text">{t('tp.f.team_name')}</span></label>
+			<div class="flex max-w-md gap-2">
+				<input id="st-name" class="input input-bordered min-w-0 flex-1" bind:value={name} maxlength="255" required disabled={adminView} />
+				<button class="btn btn-outline" type="submit" disabled={adminView || renaming || !name.trim() || name.trim() === r.name}>{t('common.save')}</button>
+			</div>
+			{#if nameError}<span class="mt-1 block text-xs text-error" role="alert">{nameError}</span>{:else if renamed}<span class="mt-1 block text-xs text-muted" role="status">{t('tp.status.name_saved')}</span>{/if}
+		</form>
+	{/if}
+
 	{#if canLogo}
 		<div class="form-control">
 			<label class="label" for="st-logo"><span class="label-text inline-flex items-center gap-1"><Upload size={13} aria-hidden="true" /> {r.logo_url ? t('tp.status.logo_change') : t('tp.f.logo')}</span></label>
-			<input id="st-logo" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="file-input file-input-bordered w-full max-w-md" onchange={uploadLogo} disabled={uploading} />
+			<input id="st-logo" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="file-input file-input-bordered w-full max-w-md" onchange={uploadLogo} disabled={uploading || adminView} />
 			<span class="mt-1 block text-xs {logoError ? 'text-error' : 'text-muted'}" role={logoError ? 'alert' : undefined}>{logoError || (uploading ? t('tp.status.uploading') : t('tp.f.logo_help'))}</span>
 		</div>
 	{/if}
@@ -149,7 +185,7 @@
 </div>
 
 {#if tab === 'messages'}
-	<TeamMessages {base} token={data.token} onread={() => (reg = { ...reg, unread_messages: 0 })} />
+	<TeamMessages {base} {adminView} token={data.token} onread={() => (reg = { ...reg, unread_messages: 0 })} />
 {:else}
 {#if reg.team && r.status === 'approved' && !withdrawn}
 	<section class="card card-body gap-2" aria-labelledby="tp-pay">
@@ -171,15 +207,15 @@
 	<section class="card card-body gap-3" aria-labelledby="tp-players">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<h2 id="tp-players" class="font-display text-base font-bold text-ink">{t('tp.register.roster')}</h2>
-			{#if reg.players_editable}<AddPersonButtons bind:players dates={tn.dates} mandatory={tn.lunch_mode === 'mandatory'} />{/if}
+			{#if reg.players_editable && !adminView}<AddPersonButtons bind:players dates={tn.dates} mandatory={tn.lunch_mode === 'mandatory'} />{/if}
 		</div>
 		{#if reg.players_editable}
 			<form class="grid gap-3" onsubmit={save} novalidate>
 				<p class="text-sm text-muted">{r.status === 'pending' ? t('tp.status.edit_pending') : t('tp.status.edit_approved', { date: dayLabel(tn.start_date) })}</p>
 				{#if formError || Object.keys(errors).length}<Alert kind="error" title={formError || t('reg.err.fix')}>{#each Object.entries(errors).filter(([, m]) => m) as [k, m] (k)}<p>{m}</p>{/each}</Alert>{/if}
 				{#if saved}<Alert kind="success">{t('tp.status.saved')}</Alert>{/if}
-				<PlayersEditor bind:players tournament={tn} {errors} />
-				<button type="submit" class="btn btn-primary gap-2 self-start" disabled={saving}><Save size={16} aria-hidden="true" /> {saving ? t('reg.submitting') : t('tp.status.save')}</button>
+				<fieldset class="contents" disabled={adminView}><PlayersEditor bind:players tournament={tn} {errors} /></fieldset>
+				<button type="submit" class="btn btn-primary gap-2 self-start" disabled={saving || adminView}><Save size={16} aria-hidden="true" /> {saving ? t('reg.submitting') : t('tp.status.save')}</button>
 			</form>
 		{:else}
 			{#if reg.roster_closed}<p class="text-sm text-muted">{t('tp.status.roster_closed')}</p>{/if}
