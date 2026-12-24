@@ -12,6 +12,7 @@ from django.db import connection
 from django.test import Client, TestCase
 from django.utils import timezone
 from django_tenants.utils import schema_context
+from tenant_users.permissions.models import UserTenantPermissions
 
 from authorization.services import assign_role, create_role
 from club.models import Club, Domain
@@ -347,18 +348,41 @@ class TournamentApiTests(TournamentApiCase):
             seen = self.call("get", f"{path}?admin=1", self.owner, **public)
             self.assertEqual((seen.status_code, seen.json()["admin_view"]), (200, True), seen.content)
             self.assertEqual(self.call("get", f"{path}/messages?admin=1", self.owner, **public).status_code, 200)
-            self.assertEqual(self.call("patch", f"{path}/name?admin=1", self.owner, {"name": "Hacked"}, **public).status_code, 401)
+            self.assertEqual(self.call("patch", f"{path}/details?admin=1", self.owner, {"name": "Hacked"}, **public).status_code, 401)
         r.refresh_from_db()
         self.assertEqual((r.foreign_name, r.messages_seen_at), ("Ants", None))
 
         # the team itself, with its password
-        renamed = Client().patch(f"{BASE}/public/tournaments{path}/name", data=json.dumps({"name": " Red Ants "}), content_type="application/json", HTTP_HOST=self.host, **key)
+        renamed = Client().patch(f"{BASE}/public/tournaments{path}/details", data=json.dumps({"name": " Red Ants ", "primary_color": "#112233"}), content_type="application/json", HTTP_HOST=self.host, **key)
         connection.set_tenant(self.club)
         self.assertEqual((renamed.status_code, renamed.json()["registration"]["name"]), (200, "Red Ants"), renamed.content)
+        r.refresh_from_db()
+        self.assertEqual(r.foreign_primary_color, "#112233")
         Tournament.objects.filter(pk=t.pk).update(start_date=timezone.localdate())
-        late = Client().patch(f"{BASE}/public/tournaments{path}/name", data=json.dumps({"name": "Late"}), content_type="application/json", HTTP_HOST=self.host, **key)
+        late = Client().patch(f"{BASE}/public/tournaments{path}/details", data=json.dumps({"name": "Late"}), content_type="application/json", HTTP_HOST=self.host, **key)
         connection.set_tenant(self.club)
         self.assertEqual((late.status_code, late.json()["code"]), (422, "locked"), late.content)
+
+    def test_the_team_link_is_sent_even_while_automated_email_is_paused(self):
+        t = self.make()
+        r = TournamentRegistration.objects.create(tournament=t, foreign_name="Ants", foreign_contact_name="Ann", foreign_contact_email="ants@x.test", status="approved")
+        with mock.patch("rosterchief.mail.email_paused", return_value=True):
+            sent = self.as_("manage", "post", f"/registrations/{r.pk}/access/send")
+        self.assertEqual(sent.status_code, 200, sent.content)
+        self.assertEqual([m.to for m in mail.outbox], [["ants@x.test"]])
+
+    def test_a_real_platform_superuser_gets_the_admin_view(self):
+        t = self.make()
+        r = TournamentRegistration.objects.create(tournament=t, foreign_name="Ants", foreign_contact_name="Ann", foreign_contact_email="ants@x.test")
+        team_access.reset_password(r)
+        admin = make_user("platform@trn.test", first="Pat", last="Platform")
+        with schema_context("public"):
+            UserTenantPermissions.objects.update_or_create(profile=admin, defaults={"is_superuser": True, "is_staff": True})
+        connection.set_tenant(self.club)
+        lock = self.call("get", f"/{t.slug}/registrations/{r.status_token}/lock", admin, prefix="/public/tournaments")
+        self.assertEqual(lock.json(), {"locked": True, "admin": True}, lock.content)
+        seen = self.call("get", f"/{t.slug}/registrations/{r.status_token}?admin=1", admin, prefix="/public/tournaments")
+        self.assertEqual(seen.status_code, 200, seen.content)
 
     def test_the_gap_between_matches_is_a_tournament_setting(self):
         body = {"name": "Gap Cup", "status": "draft", "days": [{"date": "2026-10-03", "starts_at": "09:00", "ends_at": "17:00"}]}

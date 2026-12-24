@@ -26,7 +26,7 @@ from api.routers.tournaments_competition import stages_doc, standings_doc
 from api.routers.tournaments_roster import check_birth_date, check_position, lunch_days_for
 from api.routers.tournaments_timeline import chronological, event_out
 from api.routers.web_push import _valid_keys
-from api.schemas_tournaments import PlayerRowIn, PlayersIn, PublicRegistrationIn
+from api.schemas_tournaments import Color, PlayerRowIn, PlayersIn, PublicRegistrationIn
 from authorization.middleware import mfa_required
 from authorization.permissions import is_platform_owner
 from members.services.errors import Invalid
@@ -464,22 +464,38 @@ def registration_status(request, slug: str, token: str):
     return {**_registration_doc(r), "admin_view": request.team_admin_view}
 
 
-class NameIn(Schema):
-    name: str = Field(min_length=1, max_length=255)
+class DetailsIn(Schema):
+    """Only what is sent changes. The name can be changed until the tournament starts, the colours like the logo."""
+
+    name: str | None = Field(None, max_length=255)
+    primary_color: Color | None = None
+    secondary_color: Color | None = None
 
 
-@router.patch("/{slug}/registrations/{token}/name", summary="Change the team's name (until the tournament starts)", operation_id="public_tournaments_name")
-def rename(request, slug: str, token: str, payload: NameIn):
+@router.patch("/{slug}/registrations/{token}/details", summary="Change the team's name and colours", operation_id="public_tournaments_details")
+def change_details(request, slug: str, token: str, payload: DetailsIn):
     r = _registration(request, slug, token)
     blocked = _throttled(request)
     if blocked is not None:
         return blocked
-    if not _name_editable(r):
-        raise _closed("The team name can no longer be changed.", "locked")
-    name = payload.name.strip()
-    if not name:
-        raise Invalid("Missing details.", {"name": ["This field is required."]})
-    registration_service.rename_guest_team(name, registration=r, team=getattr(r, "tournament_team", None))
+    if r.status == TournamentRegistration.Status.REJECTED or not r.is_foreign:
+        raise _closed("These details can no longer be changed.", "locked")
+    name = None if payload.name is None else payload.name.strip()
+    if name is not None and name != r.foreign_name:
+        if not _name_editable(r):
+            raise _closed("The team name can no longer be changed.", "locked")
+        if not name:
+            raise Invalid("Missing details.", {"name": ["This field is required."]})
+    team = getattr(r, "tournament_team", None)
+    with transaction.atomic():
+        if name and name != r.foreign_name:
+            registration_service.rename_guest_team(name, registration=r, team=team)
+        colors = {f"foreign_{key}": value for key, value in (("primary_color", payload.primary_color), ("secondary_color", payload.secondary_color)) if value is not None}
+        for row in (r, team):
+            if row is not None and colors:
+                for field, value in colors.items():
+                    setattr(row, field, value)
+                row.save(update_fields=list(colors))
     return _registration_doc(_registration(request, slug, token))
 
 
