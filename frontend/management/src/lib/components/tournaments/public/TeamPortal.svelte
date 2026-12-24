@@ -2,6 +2,7 @@
 	import { CircleCheck, CircleX, Clock, Save, Upload } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import ClubCrest from '#lib/components/ClubCrest.svelte';
+	import ColorField from '#lib/components/ColorField.svelte';
 	import AddPersonButtons from '#lib/components/tournaments/AddPersonButtons.svelte';
 	import PlayersEditor from '#lib/components/tournaments/PlayersEditor.svelte';
 	import TeamMessages from '#lib/components/tournaments/public/TeamMessages.svelte';
@@ -22,6 +23,8 @@
 		reg = data.status;
 		players = data.status.players.map(draftFrom);
 		name = data.status.registration.name;
+		primary = data.status.registration.primary_color;
+		secondary = data.status.registration.secondary_color;
 	});
 
 	const base = $derived(`/public/tournaments/${encodeURIComponent(page.params.slug ?? '')}/registrations/${encodeURIComponent(data.token)}`);
@@ -40,9 +43,14 @@
 
 	// svelte-ignore state_referenced_locally
 	let name = $state(data.status.registration.name);
-	let renaming = $state(false);
-	let renamed = $state(false);
-	let nameError = $state('');
+	// svelte-ignore state_referenced_locally
+	let primary = $state(data.status.registration.primary_color);
+	// svelte-ignore state_referenced_locally
+	let secondary = $state(data.status.registration.secondary_color);
+	let savingDetails = $state(false);
+	let detailsSaved = $state(false);
+	let detailsError = $state('');
+	let detailsFields = $state<Record<string, string>>({});
 	const adminView = $derived(!!reg.admin_view);
 
 	const failure = (res: { status: number; code?: string; message?: string }) => {
@@ -81,19 +89,29 @@
 		} else formError = failure(res);
 	}
 
-	async function rename(ev: SubmitEvent) {
+	const color = (v: string) => v.toLowerCase();
+	const detailsChanged = $derived(name.trim() !== r.name || color(primary) !== color(r.primary_color) || color(secondary) !== color(r.secondary_color));
+
+	async function saveDetails(ev: SubmitEvent) {
 		ev.preventDefault();
-		if (renaming || !name.trim()) return;
-		renaming = true;
-		renamed = false;
-		nameError = '';
-		const res = await api<RegistrationStatus>('PATCH', `${base}/name`, { body: { name: name.trim() }, headers: accessHeaders(data.token) });
-		renaming = false;
+		if (savingDetails || adminView || !name.trim()) return;
+		savingDetails = true;
+		detailsSaved = false;
+		detailsError = '';
+		detailsFields = {};
+		const body = { ...(reg.name_editable ? { name: name.trim() } : {}), primary_color: primary, secondary_color: secondary };
+		const res = await api<RegistrationStatus>('PATCH', `${base}/details`, { body, headers: accessHeaders(data.token) });
+		savingDetails = false;
 		if (res.ok && res.data) {
 			reg = { ...reg, registration: res.data.registration };
 			name = res.data.registration.name;
-			renamed = true;
-		} else nameError = res.fields.name || failure(res);
+			primary = res.data.registration.primary_color;
+			secondary = res.data.registration.secondary_color;
+			detailsSaved = true;
+		} else {
+			detailsFields = res.fields;
+			if (!Object.keys(res.fields).length) detailsError = failure(res);
+		}
 	}
 
 	async function uploadLogo(e: Event & { currentTarget: HTMLInputElement }) {
@@ -156,23 +174,27 @@
 		<Alert kind="error" title={t('tp.status.rejected_title')}>{r.rejection_reason || t('tp.status.rejected_body')}</Alert>
 	{/if}
 
-	{#if reg.name_editable}
-		<form class="form-control" onsubmit={rename}>
-			<label class="label" for="st-name"><span class="label-text">{t('tp.f.team_name')}</span></label>
-			<div class="flex max-w-md gap-2">
-				<input id="st-name" class="input input-bordered min-w-0 flex-1" bind:value={name} maxlength="255" required disabled={adminView} />
-				<button class="btn btn-outline" type="submit" disabled={adminView || renaming || !name.trim() || name.trim() === r.name}>{t('common.save')}</button>
-			</div>
-			{#if nameError}<span class="mt-1 block text-xs text-error" role="alert">{nameError}</span>{:else if renamed}<span class="mt-1 block text-xs text-muted" role="status">{t('tp.status.name_saved')}</span>{/if}
-		</form>
-	{/if}
-
 	{#if canLogo}
-		<div class="form-control">
-			<label class="label" for="st-logo"><span class="label-text inline-flex items-center gap-1"><Upload size={13} aria-hidden="true" /> {r.logo_url ? t('tp.status.logo_change') : t('tp.f.logo')}</span></label>
-			<input id="st-logo" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="file-input file-input-bordered w-full max-w-md" onchange={uploadLogo} disabled={uploading || adminView} />
-			<span class="mt-1 block text-xs {logoError ? 'text-error' : 'text-muted'}" role={logoError ? 'alert' : undefined}>{logoError || (uploading ? t('tp.status.uploading') : t('tp.f.logo_help'))}</span>
-		</div>
+		<form class="grid gap-3" onsubmit={saveDetails}>
+			<div class="grid items-start gap-3 sm:grid-cols-2">
+				<div class="form-control w-full">
+					<label class="label" for="st-logo"><span class="label-text inline-flex items-center gap-1"><Upload size={13} aria-hidden="true" /> {r.logo_url ? t('tp.status.logo_change') : t('tp.f.logo')}</span></label>
+					<input id="st-logo" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="file-input file-input-bordered w-full" onchange={uploadLogo} disabled={uploading || adminView} />
+					<span class="mt-1 block text-xs {logoError ? 'text-error' : 'text-muted'}" role={logoError ? 'alert' : undefined}>{logoError || (uploading ? t('tp.status.uploading') : t('tp.f.logo_help'))}</span>
+				</div>
+				<div class="form-control w-full">
+					<label class="label" for="st-name"><span class="label-text">{t('tp.f.team_name')}</span></label>
+					<input id="st-name" class="input input-bordered w-full" bind:value={name} maxlength="255" required disabled={adminView || !reg.name_editable} />
+					{#if detailsFields.name}<span class="mt-1 block text-xs text-error" role="alert">{detailsFields.name}</span>{/if}
+				</div>
+			</div>
+			<fieldset class="grid gap-3 sm:grid-cols-2" disabled={adminView}>
+				<ColorField label={t('tp.f.primary_color')} bind:value={primary} error={detailsFields.primary_color} />
+				<ColorField label={t('tp.f.secondary_color')} bind:value={secondary} error={detailsFields.secondary_color} />
+			</fieldset>
+			{#if detailsError}<Alert kind="error">{detailsError}</Alert>{:else if detailsSaved}<p class="text-xs text-muted" role="status">{t('tp.status.details_saved')}</p>{/if}
+			<button class="btn btn-primary gap-2 self-start justify-self-start" type="submit" disabled={adminView || savingDetails || !name.trim() || !detailsChanged}><Save size={16} aria-hidden="true" /> {t('common.save')}</button>
+		</form>
 	{/if}
 </section>
 

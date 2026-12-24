@@ -49,15 +49,15 @@ def _status_url(registration, *, request=None) -> str:
     return f"{base}{registration.tournament.public_path}/registration/{registration.status_token}"
 
 
-def _send(registration, subject: str, lines: list[str]) -> bool:
+def _send(registration, subject: str, lines: list[str], *, exempt: bool = False) -> bool:
     """Plain-text mail to the registration's contact. Never fatal: the registration exists whether or not the mail leaves."""
-    return _mail(registration.foreign_contact_email, subject, lines)
+    return _mail(registration.foreign_contact_email, subject, lines, exempt=exempt)
 
 
-def _mail(address: str, subject: str, lines: list[str]) -> bool:
+def _mail(address: str, subject: str, lines: list[str], *, exempt: bool = False) -> bool:
     message = EmailMultiAlternatives(subject, "\n\n".join(lines).strip() + "\n", settings.DEFAULT_FROM_EMAIL, [address])
     try:
-        return send_message(message, fail_silently=False)
+        return send_message(message, exempt=exempt, fail_silently=False)
     except OSError:
         # Anything the mail backend raises for an unreachable server or a refused connection.
         log.warning("tournaments.registration_mail_failed", exc_info=True)
@@ -162,7 +162,9 @@ def send_organiser_message_email(registration, body: str, *, request=None) -> bo
 
 
 def send_team_link_email(registration, password: str, *, request=None) -> bool:
-    """Mail a team's responsible person the private link to their team page and its password (roster, logo, messages with the organisers)."""
+    """Mail a team's responsible person the private link to their team page and its password (roster, logo, messages with the organisers).
+
+    Sent even while automated email is paused: somebody pressed the button for this one team (like a password reset)."""
     t = registration.tournament
     lines = [
         _("Hello %(name)s,") % {"name": registration.foreign_contact_name or registration.foreign_name},
@@ -171,7 +173,7 @@ def send_team_link_email(registration, password: str, *, request=None) -> bool:
         _("Password: %(password)s") % {"password": password},
         _("Keep the link and password to yourself: anyone who has both can change your team's details. An earlier password no longer works."),
     ]
-    return _send(registration, _("Your team page for %(tournament)s") % {"tournament": t.name}, lines)
+    return _send(registration, _("Your team page for %(tournament)s") % {"tournament": t.name}, lines, exempt=True)
 
 
 def send_tournament_removed_email(team, *, tournament_name: str, days: str, contact_email: str) -> bool:
