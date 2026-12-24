@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ClipboardList, FileDown, ImageUp, Plus, Trash2, UserMinus, Users } from '@lucide/svelte';
+	import { ClipboardList, FileDown, ImageUp, Pencil, Plus, Trash2, UserMinus, Users } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import NoticeAlert from '#lib/components/NoticeAlert.svelte';
 	import TeamInvoiceButton from '#lib/components/tournaments/TeamInvoiceButton.svelte';
@@ -31,7 +31,14 @@
 	let withdrawReason = $state('');
 	let deleting = $state<TeamDoc | null>(null);
 	let deleteOpen = $state(false);
+	let renaming = $state<TeamDoc | null>(null);
+	let renameOpen = $state(false);
+	let newName = $state('');
 
+	async function rename(e: SubmitEvent) {
+		e.preventDefault();
+		if (renaming && (await run.patch(`/tournaments/teams/${renaming.id}/name`, { name: newName.trim() }))) renameOpen = false;
+	}
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
 		const body = kind === 'club' ? { kind, team_id: clubTeamId } : { kind, ...foreign };
@@ -69,7 +76,7 @@
 
 <div class="grid gap-4">
 	<NoticeAlert message={run.notice} onhide={() => (run.notice = '')} />
-	{#if run.error && !addOpen && !withdrawOpen && !deleteOpen}<Alert kind="error">{run.error}</Alert>{/if}
+	{#if run.error && !addOpen && !withdrawOpen && !deleteOpen && !renameOpen}<Alert kind="error">{run.error}</Alert>{/if}
 	{#if data.error}
 		<Alert kind="error">{t('common.error.generic')}</Alert>
 	{:else if !sorted.length}
@@ -120,6 +127,9 @@
 							<td class="whitespace-nowrap">
 								<div class="flex items-center justify-end gap-1">
 									<a class="btn btn-outline btn-xs btn-square" href="{TBASE}/{tn.id}/teams/{team.id}" title={t('tn.teams.roster')} aria-label={t('tn.teams.roster')}><ClipboardList size={13} aria-hidden="true" /></a>
+									{#if canManage && team.is_foreign}
+										<button class="btn btn-outline btn-xs btn-square" type="button" title={t('tn.teams.rename')} aria-label={t('tn.teams.rename_named', { name: team.name })} onclick={() => { renaming = team; newName = team.name; run.clear(); renameOpen = true; }}><Pencil size={13} aria-hidden="true" /></button>
+									{/if}
 									{#if canOperate}
 										<label class="btn btn-outline btn-xs btn-square focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-club" title={t('tn.teams.logo')}>
 											<ImageUp size={13} aria-hidden="true" /><span class="sr-only">{t('tn.teams.logo')}</span>
@@ -176,6 +186,17 @@
 		<div class="modal-action mt-2 flex justify-end gap-2">
 			<button class="btn btn-outline" type="button" onclick={() => (addOpen = false)}>{t('common.cancel')}</button>
 			<button class="btn btn-primary" type="submit" disabled={run.busy}>{t('tn.teams.add')}</button>
+		</div>
+	</form>
+</Modal>
+
+<Modal bind:open={renameOpen} title={t('tn.teams.rename')}>
+	<form class="grid gap-3" onsubmit={rename}>
+		{#if run.error && !Object.keys(run.fields).length}<Alert kind="error">{run.error}</Alert>{/if}
+		<Field label={t('tn.teams.f.name')} bind:value={newName} error={run.fields.name} required />
+		<div class="modal-action mt-2 flex justify-end gap-2">
+			<button class="btn btn-outline" type="button" onclick={() => (renameOpen = false)}>{t('common.cancel')}</button>
+			<button class="btn btn-primary" type="submit" disabled={run.busy}>{t('common.save')}</button>
 		</div>
 	</form>
 </Modal>

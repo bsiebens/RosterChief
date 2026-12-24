@@ -27,7 +27,7 @@
 
 <dialog
 	bind:this={dialog}
-	class="modal m-auto bg-transparent p-0 outline-none backdrop:bg-ink/60 focus:outline-none focus-visible:outline-none"
+	class="modal m-auto text-left whitespace-normal bg-transparent p-0 outline-none backdrop:bg-ink/60 focus:outline-none focus-visible:outline-none"
 	aria-label={title}
 	onclose={() => {
 		open = false;

@@ -167,6 +167,8 @@ const rows: [string, string, string, string][] = [
 	['tn.teams.payment_for', 'Payment status of {name}', 'Betaalstatus van {name}', 'Statut de paiement de {name}'],
 	['tn.teams.roster', 'Roster', 'Selectie', 'Effectif'],
 	['tn.teams.logo', 'Logo', 'Logo', 'Logo'],
+	['tn.teams.rename', 'Change team name', 'Teamnaam wijzigen', 'Modifier le nom de l’équipe'],
+	['tn.teams.rename_named', 'Change the name of {name}', 'Naam van {name} wijzigen', 'Modifier le nom de {name}'],
 	['tn.teams.withdraw', 'Withdraw', 'Terugtrekken', 'Retirer'],
 	['tn.teams.withdraw_title', 'Withdraw {name}', '{name} terugtrekken', 'Retirer {name}'],
 	['tn.teams.withdraw_reason', 'Reason (optional)', 'Reden (optioneel)', 'Motif (facultatif)'],

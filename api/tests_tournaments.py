@@ -22,6 +22,7 @@ from features.entitlements import Entitlement, Entitlements
 from members.models import Member
 from teams.models import Position, StaffAssignment, Team, TeamMembership
 from tournaments.models import Match, MatchAttribute, MatchAttributeValue, MatchEvent, ScheduleBlock, Tournament, TournamentField, TournamentGroup, TournamentRegistration, TournamentRosterEntry, TournamentStage, TournamentTask, TournamentTeam
+from tournaments.services import team_access
 
 BASE = "/api/v1"
 WITH = Entitlements({"tournaments": Entitlement(True)})
@@ -312,6 +313,52 @@ class TournamentApiTests(TournamentApiCase):
         self.assertEqual(self.as_("manage", "post", f"/teams/{first.pk}/withdraw", {"reason": "Injuries"}).status_code, 200)
         self.assertFalse(self.as_("operate", "get", f"/{t.pk}").json()["is_full"])
         self.assertEqual(self.as_("operate", "post", f"/{t.pk}/teams", body).status_code, 201)
+
+    def test_renaming_a_guest_team_follows_into_its_application(self):
+        t = self.make()
+        registration = TournamentRegistration.objects.create(tournament=t, foreign_name="Ants", foreign_contact_name="Ann", foreign_contact_email="ants@x.test", status="approved")
+        team = TournamentTeam.objects.create(tournament=t, registration=registration, foreign_name="Ants", foreign_contact_name="Ann", foreign_contact_email="ants@x.test")
+        slug = team.slug
+        self.assertEqual(self.as_("operate", "patch", f"/teams/{team.pk}/name", {"name": "Bees"}).status_code, 403)
+        self.assertEqual(self.as_("manage", "patch", f"/teams/{team.pk}/name", {"name": "  "}).status_code, 422)
+        r = self.as_("manage", "patch", f"/teams/{team.pk}/name", {"name": " Red Ants "})
+        self.assertEqual((r.status_code, r.json()["name"], r.json()["slug"]), (200, "Red Ants", slug), r.content)
+        registration.refresh_from_db()
+        self.assertEqual(registration.foreign_name, "Red Ants")
+        club = TournamentTeam.objects.create(tournament=t, team=self.club_team)
+        self.assertEqual(self.as_("manage", "patch", f"/teams/{club.pk}/name", {"name": "Other"}).status_code, 422)
+
+    def test_a_team_renames_itself_and_a_platform_admin_can_look_along(self):
+        t = self.make(status="published", start_date=timezone.localdate() + datetime.timedelta(days=30), end_date=timezone.localdate() + datetime.timedelta(days=31))
+        r = TournamentRegistration.objects.create(tournament=t, foreign_name="Ants", foreign_contact_name="Ann", foreign_contact_email="ants@x.test")
+        team_access.reset_password(r)
+        public = {"prefix": "/public/tournaments"}
+        path = f"/{t.slug}/registrations/{r.status_token}"
+        key = {"HTTP_X_TEAM_ACCESS": team_access.make_access(r)}
+
+        # without the password: nobody but a platform admin, who only reads and only when asking for it
+        self.assertEqual(self.call("get", f"{path}?admin=1", None, **public).status_code, 401)
+        self.assertEqual(self.call("get", f"{path}?admin=1", self.users["manage"], **public).status_code, 401)
+        with mock.patch("api.routers.public_tournaments.is_platform_owner", return_value=False):
+            self.assertFalse(self.call("get", f"{path}/lock", self.owner, **public).json()["admin"])
+        with mock.patch("api.routers.public_tournaments.is_platform_owner", return_value=True):
+            self.assertTrue(self.call("get", f"{path}/lock", self.owner, **public).json()["admin"])
+            self.assertEqual(self.call("get", path, self.owner, **public).status_code, 401)
+            seen = self.call("get", f"{path}?admin=1", self.owner, **public)
+            self.assertEqual((seen.status_code, seen.json()["admin_view"]), (200, True), seen.content)
+            self.assertEqual(self.call("get", f"{path}/messages?admin=1", self.owner, **public).status_code, 200)
+            self.assertEqual(self.call("patch", f"{path}/name?admin=1", self.owner, {"name": "Hacked"}, **public).status_code, 401)
+        r.refresh_from_db()
+        self.assertEqual((r.foreign_name, r.messages_seen_at), ("Ants", None))
+
+        # the team itself, with its password
+        renamed = Client().patch(f"{BASE}/public/tournaments{path}/name", data=json.dumps({"name": " Red Ants "}), content_type="application/json", HTTP_HOST=self.host, **key)
+        connection.set_tenant(self.club)
+        self.assertEqual((renamed.status_code, renamed.json()["registration"]["name"]), (200, "Red Ants"), renamed.content)
+        Tournament.objects.filter(pk=t.pk).update(start_date=timezone.localdate())
+        late = Client().patch(f"{BASE}/public/tournaments{path}/name", data=json.dumps({"name": "Late"}), content_type="application/json", HTTP_HOST=self.host, **key)
+        connection.set_tenant(self.club)
+        self.assertEqual((late.status_code, late.json()["code"]), (422, "locked"), late.content)
 
     def test_the_gap_between_matches_is_a_tournament_setting(self):
         body = {"name": "Gap Cup", "status": "draft", "days": [{"date": "2026-10-03", "starts_at": "09:00", "ends_at": "17:00"}]}

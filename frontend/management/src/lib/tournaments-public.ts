@@ -94,6 +94,9 @@ export type RegistrationStatus = {
 	registration: { status: 'pending' | 'approved' | 'rejected'; name: string; contact_name: string; contact_email: string; contact_phone: string; primary_color: string; secondary_color: string; logo_url: string | null; rejection_reason: string; submitted_at: string };
 	team: { slug: string; withdrawn_at: string | null; withdrawal_reason: string; payment_status: 'unpaid' | 'deposit_received' | 'fully_paid' } | null;
 	players: PlayerRow[];
+	name_editable: boolean;
+	/** Set when a platform admin reads the page without the password: everything is read-only. */
+	admin_view?: boolean;
 	players_editable: boolean;
 	roster_closed: boolean;
 	lunch_is_mandatory: boolean;

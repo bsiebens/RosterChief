@@ -49,6 +49,7 @@
 			{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 			<button class="btn btn-primary" type="submit" disabled={busy || !password.trim()}>{t('ts.team.pw_open')}</button>
 			<p class="text-xs text-muted">{t('ts.team.pw_lost')}</p>
+			{#if data.platformAdmin}<a class="btn btn-outline" href="?admin=1" data-sveltekit-reload>{t('ts.team.pw_admin')}</a>{/if}
 		</form>
 	</section>
 {:else}

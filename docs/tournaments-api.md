@@ -27,6 +27,7 @@ Tournament doc (list item): `id, slug, name, season{id,name}, start_date, end_da
 | POST `/registrations/{rid}/reject` | manage | `{reason?}` -> registration doc |
 | GET `/{id}/teams` | view | `{results:[team], payment_statuses}` |
 | POST `/{id}/teams` | operate | `{kind:"club", team_id}` or `{kind:"foreign", foreign_name, foreign_contact_name, foreign_contact_email, foreign_contact_phone?, foreign_primary_color?, foreign_secondary_color?}` -> 201 team |
+| PATCH `/teams/{team_id}/name` | manage | `{name}` -> 200 team. Guest teams only (422 `not_foreign` for a club team); also renames the application behind it. The `slug` stays, so shared links keep working |
 | POST `/teams/{team}/logo` | operate | multipart `logo` (image) -> team |
 | PATCH `/teams/{team}/payment` | manage | `{payment_status: unpaid|deposit_received|fully_paid}` -> team |
 | POST `/teams/{team}/withdraw` | manage | `{reason?}` -> team (409 `cannot_withdraw`, e.g. home team) |
@@ -124,6 +125,8 @@ Task doc: `id,title,description,starts_at,ends_at,location_label,needed_quantity
 - POST `/{slug}/registrations` `{foreign_name, foreign_contact_name, foreign_contact_email, foreign_contact_phone?, foreign_primary_color? (#rrggbb), foreign_secondary_color?, players:[{first_name,last_name (both required for a non-blank row), jersey_number?, role?, position_label?, date_of_birth?, license_number?, dietary_restrictions?, lunch_days?}], website:""(honeypot, keep empty)}` -> 201 `{status_token, status, age_flagged_count}`. 404 unless the tournament is draft/published; 422 `closed` when closed or full; 429 rate limited. Birth year outside earliest/latest is never an error (flagged for staff). The confirmation email links to `/tournaments/<slug>/registration/<token>` in the frontend.
 - GET `/{slug}/registrations/{token}` -> `{tournament, registration:{status,name,contact_*,colors,logo_url,rejection_reason,submitted_at}, team:{slug,withdrawn_at,withdrawal_reason,payment_status}|null, players, players_editable, roster_closed, lunch_is_mandatory, mandatory_total, lunch_total, amount_owed}`.
 - PUT `/{slug}/registrations/{token}/players` `{players:[...]}` replaces the list while pending, or the live roster of an approved foreign team before the start date; else 422 `locked`.
+- PATCH `/{slug}/registrations/{token}/name` `{name}`: a visiting team renames itself (pending or approved, not withdrawn) until the start date; else 422 `locked`.
+- A signed-in platform admin can read a locked page (never change it) with `?admin=1` on the two GETs (status, messages); the status doc then has `admin_view: true` and `.../lock` answers `admin: true`.
 - POST `/{slug}/registrations/{token}/logo` multipart `logo` (max 2 MB image).
 
 ## Portal `/portal/tournaments` (signed-in member; 404 without the feature)

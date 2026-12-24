@@ -7,7 +7,7 @@
 	import { dateTimeLabel } from '#lib/tournaments-public.ts';
 
 	/** A team's conversation with the organisers, on its private page. Opening it marks the organisers' messages as read. */
-	let { base, token, onread }: { base: string; token: string; onread?: () => void } = $props();
+	let { base, token, adminView = false, onread }: { base: string; token: string; adminView?: boolean; onread?: () => void } = $props();
 	type Msg = { id: string; sender: 'organiser' | 'team'; author: string; body: string; created: string; broadcast: boolean };
 	let messages = $state<Msg[]>([]);
 	let text = $state('');
@@ -15,7 +15,7 @@
 	let error = $state('');
 
 	async function load() {
-		const res = await api<{ messages: Msg[] }>('GET', `${base}/messages`, { headers: accessHeaders(token) });
+		const res = await api<{ messages: Msg[] }>('GET', `${base}/messages`, { query: { admin: adminView ? 1 : undefined }, headers: accessHeaders(token) });
 		messages = res.data?.messages ?? [];
 		onread?.();
 	}
@@ -24,7 +24,7 @@
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
 		const body = text.trim();
-		if (!body || busy) return;
+		if (!body || busy || adminView) return;
 		busy = true;
 		error = '';
 		const res = await api('POST', `${base}/messages`, { body: { body }, headers: accessHeaders(token) });
@@ -54,7 +54,7 @@
 	</div>
 	<form class="grid gap-2 border-t border-line p-4" onsubmit={send}>
 		{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
-		<textarea class="textarea min-h-20 w-full" bind:value={text} maxlength="4000" placeholder={t('ts.team.msg_placeholder')} aria-label={t('ts.team.msg_placeholder')}></textarea>
-		<div class="flex justify-end"><button class="btn btn-primary gap-2" type="submit" disabled={busy || !text.trim()}><Send size={15} aria-hidden="true" /> {t('ts.team.msg_send')}</button></div>
+		<textarea class="textarea min-h-20 w-full" bind:value={text} disabled={adminView} maxlength="4000" placeholder={t('ts.team.msg_placeholder')} aria-label={t('ts.team.msg_placeholder')}></textarea>
+		<div class="flex justify-end"><button class="btn btn-primary gap-2" type="submit" disabled={adminView || busy || !text.trim()}><Send size={15} aria-hidden="true" /> {t('ts.team.msg_send')}</button></div>
 	</form>
 </section>
