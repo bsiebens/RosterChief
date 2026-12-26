@@ -115,7 +115,7 @@ class PublicStoreTests(ShopClubMixin, TestCase):
         self.assertGreaterEqual(len(body["token"]), 40)
         order = Order.objects.get()
         self.assertEqual((order.public_token, str(order.pk)), (body["token"], body["order_id"]))
-        self.assertEqual((order.purchaser.email, order.purchaser.first_name, order.purchaser.last_name), ("pat@example.test", "Pat", "Public"))
+        self.assertEqual((order.purchaser, order.payer_email, order.payer_name), (None, "pat@example.test", "Pat Public"))
         receipt = self.call("get", f"/orders/{body['token']}").json()
         self.assertEqual(set(receipt), {"number", "total", "payment_status", "fulfillment_status", "lines", "payment_url", "created"})
         self.assertEqual((receipt["total"], receipt["payment_status"], receipt["fulfillment_status"]), ("80.00", "pending", "not_ready"))
@@ -136,7 +136,7 @@ class PublicStoreTests(ShopClubMixin, TestCase):
         first = self.call("post", "/orders", payload)
         second = self.call("post", "/orders", payload)
         self.assertEqual((second.status_code, second.json()), (201, first.json()))
-        self.assertEqual((Order.objects.count(), Member.objects.filter(email="pat@example.test").count()), (1, 1))
+        self.assertEqual((Order.objects.count(), Member.objects.filter(email="pat@example.test").count()), (1, 0))
 
     def test_cart_changed_unknown_product_and_discount(self):
         stale = self.call("post", "/orders", {**self.payload(), "lines": [{**self.payload()["lines"][0], "unit_price": "39.00"}]})

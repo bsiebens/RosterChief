@@ -1,5 +1,6 @@
 <script lang="ts">
 		import { goto } from '$app/navigation';
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { FileDown, FileText } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import FilterTabs from '#lib/components/FilterTabs.svelte';
@@ -72,7 +73,7 @@
 							<tr class="hover:bg-paper {data.canOrders ? 'cursor-pointer' : ''}" onclick={(e) => { if (data.canOrders && !(e.target as HTMLElement).closest('a, button, input, label, select, dialog')) goto(orderHref(i.order.id)); }}>
 								<td class="font-mono text-xs font-semibold"><span class="flex items-center gap-1">{i.number}{#if i.number_editable}<InvoiceNumberEdit number={i.number} id={i.id} />{/if}</span></td>
 								<td class="hidden lg:table-cell">{#if data.canOrders}<a class="link font-mono text-xs" href={orderHref(i.order.id)}>{i.order.number}</a>{:else}<span class="font-mono text-xs">{i.order.number}</span>{/if}</td>
-								<td class="font-semibold">{i.purchaser.name}</td>
+								<td class="font-semibold">{i.purchaser.name}{#if !i.purchaser.id} <OutsidePayerBadge />{/if}</td>
 								<td class="hidden font-mono text-xs whitespace-nowrap text-muted xl:table-cell">{day(i.issued_at)}</td>
 								<td class="hidden font-mono text-xs whitespace-nowrap xl:table-cell {i.is_overdue ? 'font-semibold text-error' : 'text-muted'}">{i.due_date ? day(i.due_date) : '—'}</td>
 								<td class="hidden text-right font-mono text-sm lg:table-cell">{money(i.total)}</td>

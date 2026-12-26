@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { History, ArrowLeft, Download, Factory, Pencil, Send, Trash2, Truck } from '@lucide/svelte';
@@ -100,7 +101,7 @@
 								<tr class="hover:bg-paper">
 									<td><input type="checkbox" class="checkbox checkbox-sm" bind:group={selected} value={l.id} aria-label={lineLabel(l)} /></td>
 									<td><a class="link font-mono text-xs" href={orderHref(l.order.id)}>{l.order.number}</a></td>
-									<td class="text-sm">{l.purchaser.name}{#if l.beneficiary && l.beneficiary.id !== l.purchaser.id}<div class="text-xs text-muted">{t('shop.prod.for', { name: l.beneficiary.name })}</div>{/if}</td>
+									<td class="text-sm">{l.purchaser.name}{#if !l.purchaser.id} <OutsidePayerBadge />{/if}{#if l.beneficiary && l.beneficiary.id !== l.purchaser.id}<div class="text-xs text-muted">{t('shop.prod.for', { name: l.beneficiary.name })}</div>{/if}</td>
 									<td class="text-sm font-semibold">{lineLabel(l)}{#if personalization(l)}<div class="font-mono text-xs font-normal text-muted">{personalization(l)}</div>{/if}</td>
 									<td class="text-right font-mono text-sm">{l.quantity}</td>
 									<td class="font-mono text-xs whitespace-nowrap text-muted">{dateTime(l.order_created)}</td>

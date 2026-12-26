@@ -37,6 +37,6 @@ Embedders must keep the hidden `website` field out of their own forms' data (it 
 - 429 `rate_limited` with `Retry-After`: per address (and per email for orders, and wrong discount codes).
 
 ## Notes
-- The buyer becomes a login-less `Member` found/created by email (`payers.external_payer`). Orders with a `public_token` are hidden from the member portal's order history; the token is the only way to look them up.
+- A buyer whose email matches a member is linked to that member; anyone else gets no member record, their name and email are kept on the order (`Order.payer_name` / `payer_email`, `payers.resolve_payer`). Orders with a `public_token` are hidden from the member portal's order history; the token is the only way to look them up.
 - A payment link is created at checkout when a provider is configured and something is due; otherwise `payment_url` is null and `/pay` can be used later.
 - The "placed" notification/email is the existing one (no token link).

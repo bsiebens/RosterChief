@@ -2,7 +2,8 @@
 
 * An agreement (``SponsorAgreement``) lists the installments (date and amount), the contact the invoices go to and a grace period.
 * Each installment is invoiced ``lead_days`` before its date as a shop *charge* (the invoice, its payments, reminders and PDF are finance's own)
-  to a login-less member made from the contact (``shop.services.payers``). The daily job does it once; an invoice that is cancelled is made again.
+  to the contact as it is then: a member with that email address is linked, anyone else gets no member record (``shop.services.payers``).
+  The daily job does it once; an invoice that is cancelled is made again.
 * An installment's status follows the payments of its invoice (``payments.sync_payment_status`` calls ``on_order_changed``).
 * A sponsor with an installment unpaid for more than ``grace_days`` past its due date is made inactive (``Sponsor.suspended_at``: no longer in
   ``Sponsor.active()``, so gone from the app and the public pages); it is active again once nothing is over the grace period any more."""
@@ -99,9 +100,7 @@ def save_agreement(sponsor: Sponsor, values: dict, installments: list[dict]) -> 
         if row["amount"] is None or Decimal(row["amount"]) <= 0:
             raise Invalid("Invalid amount.", {f"installments.{i}": ["The amount must be more than zero."]})
     with transaction.atomic():
-        agreement, created = SponsorAgreement.objects.select_for_update().get_or_create(sponsor=sponsor, defaults={"contact_name": name, "contact_email": email})
-        if not created and (agreement.contact_name, agreement.contact_email.lower()) != (name, email.lower()):
-            agreement.payer = None  # a new contact: the next invoice goes to them
+        agreement, _created = SponsorAgreement.objects.select_for_update().get_or_create(sponsor=sponsor, defaults={"contact_name": name, "contact_email": email})
         agreement.contact_name, agreement.contact_email = name, email
         agreement.description = (values.get("description") or "").strip()[:150]
         agreement.lead_days, agreement.grace_days = values.get("lead_days", 30), values.get("grace_days", 14)
@@ -135,11 +134,9 @@ def save_agreement(sponsor: Sponsor, values: dict, installments: list[dict]) -> 
 # ------------------------------------------------------------------------------------------------- invoicing
 
 
-def payer_for(agreement: SponsorAgreement):
-    if agreement.payer_id is None:
-        agreement.payer = payers.external_payer(agreement.contact_name, agreement.contact_email, fallback_name=agreement.sponsor.name)
-        agreement.save(update_fields=["payer", "modified"])
-    return agreement.payer
+def payer_for(agreement: SponsorAgreement) -> payers.Payer:
+    """Who the next invoice is addressed to: the agreement's current contact."""
+    return payers.resolve_payer(agreement.contact_name, agreement.contact_email, fallback_name=agreement.sponsor.name)
 
 
 def _label(installment: SponsorInstallment) -> str:
@@ -159,7 +156,7 @@ def invoice_installment(installment: SponsorInstallment, actor=None, *, today: d
         return None
     agreement = installment.agreement
     order = charges.create_draft(
-        actor, member=payer_for(agreement), lines=[charges.ChargeLine(_label(installment), 1, installment.amount)], due_date=max(installment.due_date, today),
+        actor, payer=payer_for(agreement), lines=[charges.ChargeLine(_label(installment), 1, installment.amount)], due_date=max(installment.due_date, today),
         notes=_("Sponsor installment"), invoice_text=agreement.description,
     )  # fmt: skip
     charges.send(actor, order)

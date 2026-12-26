@@ -9,6 +9,7 @@ from formbuilder.services.management import Conflict
 from members.services.errors import Invalid
 from shop.models import Order, ProductVariant
 from shop.services import catalog, inventory, orders
+from shop.services.payers import Payer
 
 MAX_SUBTOTAL = Decimal("99999999.99")
 WRONG_CODE_LIMIT = 10
@@ -63,7 +64,7 @@ def build_specs(lines, *, product_ok, people: dict | None = None) -> list[orders
     return specs
 
 
-def place_order(actor, *, purchaser, lines, discount_code: str, order_id, product_ok, people: dict | None = None, attempt_keys=()) -> Order:
+def place_order(actor, *, purchaser=None, payer: Payer | None = None, lines, discount_code: str, order_id, product_ok, people: dict | None = None, attempt_keys=()) -> Order:
     """Validate the cart and create the order (call inside a transaction). A wrong discount code is counted on every key of ``attempt_keys``
     (cache counters); once one reached the limit ``TooManyCodeAttempts`` is raised before a code is even tried."""
     discount_code = discount_code.strip()
@@ -71,7 +72,7 @@ def place_order(actor, *, purchaser, lines, discount_code: str, order_id, produc
         raise TooManyCodeAttempts
     specs = build_specs(lines, product_ok=product_ok, people=people)
     try:
-        return orders.create_order(actor, purchaser=purchaser, specs=specs, discount_code=discount_code, order_id=order_id)
+        return orders.create_order(actor, purchaser=purchaser, payer=payer, specs=specs, discount_code=discount_code, order_id=order_id)
     except Invalid as error:
         if "discount_code" not in error.errors:
             raise

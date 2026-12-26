@@ -9,7 +9,7 @@ from ninja.errors import HttpError
 
 from api.auth import AUTHENTICATORS
 from api.routers.shop_common import access, gate, page
-from api.routers.shop_orders import num, ref
+from api.routers.shop_orders import buyer_ref, num, ref
 from api.schemas_shop_orders import BatchDetailOut, BatchIn, BatchListOut, BatchPatch, ReceiveIn, ToOrderListOut
 from shop.models import ProductionBatch
 from shop.services import production as svc
@@ -27,7 +27,7 @@ def _variant(v):
 
 def _to_order(ln) -> dict:
     return {
-        "id": ln.pk, "order": num(ln.order), "purchaser": ref(ln.order.purchaser), "product": ref(ln.product), "variant": _variant(ln.variant), "quantity": ln.quantity,
+        "id": ln.pk, "order": num(ln.order), "purchaser": buyer_ref(ln.order), "product": ref(ln.product), "variant": _variant(ln.variant), "quantity": ln.quantity,
         "beneficiary": ref(ln.beneficiary), "team": ref(ln.team), "personalization_number": ln.personalization_number, "personalization_name": ln.personalization_name, "order_created": ln.order.created,
     }  # fmt: skip
 
@@ -47,7 +47,7 @@ def _detail(b: ProductionBatch) -> dict:
         **_item(b),
         "lines": [
             {
-                "id": ln.pk, "order": num(ln.order), "purchaser": ref(ln.order.purchaser), "product": ref(ln.product), "variant": _variant(ln.variant), "quantity": ln.quantity, "received_quantity": ln.received_quantity,
+                "id": ln.pk, "order": num(ln.order), "purchaser": buyer_ref(ln.order), "product": ref(ln.product), "variant": _variant(ln.variant), "quantity": ln.quantity, "received_quantity": ln.received_quantity,
                 "production_status": ln.production_status, "beneficiary": ref(ln.beneficiary), "team": ref(ln.team), "personalization_number": ln.personalization_number, "personalization_name": ln.personalization_name,
             }
             for ln in lines

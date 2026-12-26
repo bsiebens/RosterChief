@@ -85,6 +85,8 @@ def record_payment(order, *, amount: Decimal, method: str, reference: str = "", 
     if method == Method.VOUCHER:
         if voucher is None:
             raise Invalid("A voucher is required.", {"voucher_number": ["Required for a voucher payment."]})
+        if order.purchaser_id is None and voucher.issued_to_id is not None:  # a personal voucher never pays for an outsider
+            raise Invalid("This voucher belongs to a member.", {"voucher_number": ["Only a general voucher can pay an order of someone outside the club."]})
         try:
             vouchers.consume(voucher, amount)
         except vouchers.VoucherError as error:

@@ -12,7 +12,7 @@ from ninja.errors import HttpError
 
 from api.auth import AUTHENTICATORS
 from api.routers.shop_common import access, gate
-from api.routers.shop_orders import num, ref
+from api.routers.shop_orders import buyer_ref, num
 from api.schemas_shop_orders import InvoiceCreateIn, InvoiceDetailOut, InvoiceItemOut, InvoiceListOut, InvoiceNumberIn, InvoiceReleaseIn
 from club import invoice_numbers
 from shop.models import Invoice, Order
@@ -32,7 +32,7 @@ def _item(inv: Invoice) -> dict:
     due = max(Decimal("0"), o.total - paid)
     overdue = bool(not inv.held and inv.due_date and inv.due_date < timezone.localdate() and due > 0 and o.fulfillment_status != Order.FulfillmentStatus.CANCELLED)
     return {
-        "id": inv.pk, "number": inv.number, "order": num(o), "purchaser": ref(o.purchaser), "issued_at": inv.issued_at, "due_date": inv.due_date, "total": o.total,
+        "id": inv.pk, "number": inv.number, "order": num(o), "purchaser": buyer_ref(o), "issued_at": inv.issued_at, "due_date": inv.due_date, "total": o.total,
         "amount_paid": paid, "amount_due": due, "payment_status": o.payment_status, "is_overdue": overdue, "number_editable": invoice_numbers.externally_managed(), "held": inv.held and o.fulfillment_status != Order.FulfillmentStatus.CANCELLED,
     }  # fmt: skip
 
@@ -57,7 +57,7 @@ def list_invoices(
     _gate(request)
     qs = Invoice.objects.filter(order__kind=Order.Kind.SHOP).select_related("order__purchaser").order_by("-issued_at")
     if q:
-        qs = qs.filter(Q(number__icontains=q) | Q(order__number__icontains=q) | Q(order__purchaser__first_name__icontains=q) | Q(order__purchaser__last_name__icontains=q))
+        qs = qs.filter(Q(number__icontains=q) | Q(order__number__icontains=q) | Q(order__purchaser__first_name__icontains=q) | Q(order__purchaser__last_name__icontains=q) | Q(order__payer_name__icontains=q))
     if issued_from:
         qs = qs.filter(issued_at__date__gte=issued_from)
     if issued_to:

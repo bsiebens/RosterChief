@@ -1,15 +1,28 @@
-"""Billing someone who is not a member: finance invoices need a member as the purchaser, so an outside party (a guest team's contact, a sponsor,
-anyone invoiced once) gets a login-less ``Member`` record made from a name and an email address."""
+"""Who an order is billed to. A member of the club is linked; anyone else (a guest team's contact, a sponsor, a web store guest, someone
+invoiced once) gets no member record, their name and email are stored on the order (``Order.payer_name`` / ``payer_email``)."""
+
+from dataclasses import dataclass
 
 from members.models import Member
 
 
-def external_payer(name: str, email: str = "", *, fallback_name: str = "") -> Member:
-    """The member record for an outside payer: found by email (any case) when that address is known, else made (without membership or login)."""
+@dataclass(frozen=True)
+class Payer:
+    """Either ``member``, or ``name`` (and usually ``email``) of someone outside the club."""
+
+    member: Member | None = None
+    name: str = ""
+    email: str = ""
+
+    def order_fields(self) -> dict:
+        """The ``Order`` fields that say who it is for; always all three, so assigning them replaces an earlier payer completely."""
+        return {"purchaser": self.member, "payer_name": "" if self.member else self.name, "payer_email": "" if self.member else self.email}
+
+
+def resolve_payer(name: str, email: str = "", *, fallback_name: str = "") -> Payer:
+    """The member with this email address (any case) when there is one, else an outside payer."""
     email = (email or "").strip()
     member = Member.objects.filter(email__iexact=email).first() if email else None
     if member is not None:
-        return member
-    name = (name or fallback_name or "").strip()
-    first, _sep, last = name.partition(" ")
-    return Member.objects.create(first_name=first[:75] or fallback_name[:75] or "?", last_name=last[:75], email=email)
+        return Payer(member=member)
+    return Payer(name=((name or "").strip() or (fallback_name or "").strip() or email or "?")[:255], email=email)

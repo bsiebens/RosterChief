@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { ArrowLeft, BellRing, ClipboardList, Download, ListOrdered, Save, Send, Settings2, Trash2, XCircle } from '@lucide/svelte';
@@ -21,6 +22,9 @@
 
 	// The draft's editable state starts from what was saved and is reset when the saved invoice changes (after a save).
 	let memberId = $state('');
+	let outside = $state(false);
+	let payerName = $state('');
+	let payerEmail = $state('');
 	let lines = $state<LineDraft[]>([]);
 	let dueDate = $state('');
 	let notes = $state('');
@@ -29,7 +33,10 @@
 	$effect(() => {
 		const saved = data.charge;
 		untrack(() => {
-			memberId = saved.member.id;
+			memberId = saved.member.id ?? '';
+			outside = saved.member.id === null;
+			payerName = outside ? saved.member.name : '';
+			payerEmail = outside ? saved.recipient_email : '';
 			lines = saved.lines.map((l) => newLine({ description: l.description, quantity: l.quantity, unit_price: l.unit_price }));
 			dueDate = saved.due_date ?? '';
 			notes = saved.notes;
@@ -50,7 +57,7 @@
 	const errors = $derived<Record<string, string>>(op === 'save' && form && 'fields' in form ? ((form.fields as Record<string, string>) ?? {}) : {});
 	const payload = $derived(
 		JSON.stringify({
-			member_id: memberId,
+			...(outside ? { payer: { name: payerName.trim(), email: payerEmail.trim() } } : { member_id: memberId }),
 			lines: lines.map((l) => ({ description: l.description.trim(), quantity: Number(l.quantity) || 0, unit_price: String(l.unit_price) })),
 			due_date: dueDate || null,
 			notes,
@@ -58,7 +65,7 @@
 			payment_instructions: paymentInstructions
 		})
 	);
-	const complete = $derived(!!memberId && lines.length > 0 && lines.every((l) => l.description.trim() && lineTotal(l) > 0));
+	const complete = $derived((outside ? !!payerName.trim() && payerEmail.includes('@') : !!memberId) && lines.length > 0 && lines.every((l) => l.description.trim() && lineTotal(l) > 0));
 	const reminderLine = $derived(c.reminders_sent === 0 ? t('chg.d.reminders_none') : c.reminders_sent === 1 ? t('chg.d.reminders_one', { date: day(c.last_reminder_at) }) : t('chg.d.reminders', { n: c.reminders_sent, date: day(c.last_reminder_at) }));
 
 	const run = (close: () => void) => () => {
@@ -111,7 +118,7 @@
 			<input type="hidden" name="payload" value={payload} />
 			<div class="grid items-start gap-5 xl:grid-cols-3">
 				<div class="xl:col-span-2">
-					<ChargeForm bind:memberId bind:lines bind:dueDate bind:notes bind:invoiceText bind:paymentInstructions defaultInstructions={c.default_payment_instructions} memberName={c.member.name} {errors} />
+					<ChargeForm bind:memberId bind:outside bind:payerName bind:payerEmail allowOutside bind:lines bind:dueDate bind:notes bind:invoiceText bind:paymentInstructions defaultInstructions={c.default_payment_instructions} memberName={c.member.id ? c.member.name : ''} {errors} />
 				</div>
 				<aside class="grid content-start gap-5 xl:sticky xl:top-20">
 					<section class="card card-body card-hl gap-3">
@@ -139,7 +146,7 @@
 					<h2 class="flex items-center gap-2 font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase"><ListOrdered size={16} aria-hidden="true" /> {t('chg.d.lines')}</h2>
 					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
 						{#if c.number_editable && c.number}<div class="sm:col-span-3"><dt class="text-muted">{t('invnum.label')}</dt><dd class="flex items-center gap-1 font-mono text-ink">{c.number} <InvoiceNumberEdit number={c.number} /></dd></div>{/if}
-						<div><dt class="text-muted">{t('chg.col.member')}</dt><dd class="font-semibold text-ink">{c.member.name}</dd></div>
+						<div><dt class="text-muted">{t('chg.col.member')}</dt><dd class="font-semibold text-ink">{c.member.name}{#if !c.member.id} <OutsidePayerBadge />{/if}</dd></div>
 						<div><dt class="text-muted">{t(c.invoices_external || c.held ? 'chg.d.created_on' : 'chg.d.issued')}</dt><dd class="font-mono text-ink">{day(c.issued_at)}</dd></div>
 						<div><dt class="text-muted">{t('chg.d.due')}</dt><dd class="font-mono text-ink {c.status === 'overdue' ? 'font-semibold text-danger' : ''}">{day(c.due_date)}</dd></div>
 					</dl>

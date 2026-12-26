@@ -15,7 +15,8 @@ export type ChargeItem = {
 	status: ChargeStatus;
 	/** The invoice number once sent; a draft has none yet. */
 	number: string | null;
-	member: { id: string; name: string };
+	/** `id` is null for someone outside the club. */
+	member: { id: string | null; name: string };
 	summary: string;
 	total: string;
 	amount_paid: string;

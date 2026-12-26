@@ -2,7 +2,8 @@
 fee minus the deposit, plus lunches) once the roster is final; both are shop *charges*, so they live and are paid in finance like any other
 invoice, and the team's payment status follows the payments instead of being set by hand.
 
-* The payer of an outside team is its contact person, kept as a member record without membership (finance needs a member to bill).
+* The payer of an outside team is its contact person as named on the team when the invoice is made: a member with that email address is linked,
+  anyone else gets no member record (``shop.services.payers``).
 * A sent invoice is never edited: a roster that changes after the balance invoice was sent is handled in finance (a supplementary charge).
 * Home (club) teams are not invoiced. A tournament without fees creates nothing."""
 
@@ -13,7 +14,6 @@ from decimal import Decimal
 from django.db.models import Q
 from django.utils.translation import gettext as _
 
-from members.models import Member
 from shop.models import Order
 from shop.services import charges, payers, payments
 
@@ -41,14 +41,9 @@ def billable(team: TournamentTeam) -> bool:
     return team.team_id is None and team.withdrawn_at is None
 
 
-def payer_for(team: TournamentTeam) -> Member:
-    """The contact person as a member record (found by email, else made): the person the invoices are addressed to."""
-    if team.payer_id:
-        return team.payer
-    member = payers.external_payer(team.foreign_contact_name or team.foreign_name, team.foreign_contact_email, fallback_name=team.foreign_name)
-    team.payer = member
-    team.save(update_fields=["payer"])
-    return member
+def payer_for(team: TournamentTeam) -> payers.Payer:
+    """Who the next invoice is addressed to: the team's current contact person."""
+    return payers.resolve_payer(team.foreign_contact_name or team.foreign_name, team.foreign_contact_email, fallback_name=team.foreign_name)
 
 
 def _alive(order) -> bool:
@@ -60,7 +55,7 @@ def ensure_deposit_invoice(team: TournamentTeam, actor=None) -> Order | None:
     t = team.tournament
     if not billable(team) or _alive(team.deposit_order) or not t.deposit_amount or t.deposit_amount <= 0:
         return team.deposit_order if _alive(team.deposit_order) else None
-    order = charges.create_draft(actor, member=payer_for(team), lines=[charges.ChargeLine(_("Deposit %(team)s, %(tournament)s") % {"team": team.display_name, "tournament": t.name}, 1, t.deposit_amount)])
+    order = charges.create_draft(actor, payer=payer_for(team), lines=[charges.ChargeLine(_("Deposit %(team)s, %(tournament)s") % {"team": team.display_name, "tournament": t.name}, 1, t.deposit_amount)])
     charges.send(actor, order)
     team.deposit_order = order
     team.save(update_fields=["deposit_order"])
@@ -91,7 +86,7 @@ def ensure_balance_invoice(team: TournamentTeam, actor=None) -> Order | None:
     lines = balance_lines(team)
     if not lines:
         return None
-    order = charges.create_draft(actor, member=payer_for(team), lines=lines)
+    order = charges.create_draft(actor, payer=payer_for(team), lines=lines)
     charges.send(actor, order)
     team.balance_order = order
     team.save(update_fields=["balance_order"])
@@ -154,7 +149,7 @@ def invoice_due_balances(today: datetime.date | None = None) -> int:
     today = today or datetime.date.today()
     n = 0
     for tournament in Tournament.objects.filter(status__in=[Tournament.Status.PUBLISHED, Tournament.Status.IN_PROGRESS], start_date__lte=today + datetime.timedelta(days=BALANCE_LEAD_DAYS), end_date__gte=today):
-        for team in tournament.teams.filter(team__isnull=True, withdrawn_at__isnull=True).select_related("tournament", "deposit_order", "balance_order", "payer"):
+        for team in tournament.teams.filter(team__isnull=True, withdrawn_at__isnull=True).select_related("tournament", "deposit_order", "balance_order"):
             try:
                 if ensure_balance_invoice(team) is not None:
                     n += 1

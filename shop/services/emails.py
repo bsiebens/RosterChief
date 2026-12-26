@@ -4,7 +4,8 @@
 ``shop.notify_order`` Celery task, so the PDF rendering and the SMTP work stay off the request). Rules:
 
 * recipients are the ones the inbox notification goes to (the purchaser's own login, the guardians of a child), each in their own
-  language; a purchaser without a login is reached on their member email address;
+  language; a purchaser without a login is reached on their member email address, an outside payer on the address kept on the order
+  (greeted by the first word of their name, in the default language);
 * the account's own preferences apply: category ``shop``, the master email switch and the email mode
   (``notifications.preferences.should_email``);
 * one email per distinct address per order event;
@@ -376,25 +377,24 @@ def send_order_emails(kind: str, order, extra: dict | None, entries: list[tuple[
     invoice_number = Invoice.objects.filter(order=order, held=False).values_list("number", flat=True).first() or ""
     seen, sent = set(), 0
     for user, child, lang in entries:
-        address = (user.email if user is not None else "") or (member.contact_email if child is None else "")
+        address = (user.email if user is not None else "") or (order.buyer_email if child is None else "")
         key = address.strip().lower()
         if not key or key in seen:
             continue
         if user is not None and not preferences.should_email(user, CATEGORY, club):
             continue
         seen.add(key)
-        recipient = child if child is not None else member
         if child is not None:  # a guardian is greeted by their own name
             from members.models import Member
 
             guardian = Member.objects.filter(user=user).first()
             name = guardian.first_name if guardian else ""
         else:
-            name = member.first_name
+            name = member.first_name if member else (order.payer_name.split() or [""])[0]
         try:
             ctx = build_context(
                 club, kind, lang, **data, how_to_pay=how_to_pay, pickup_instructions=(order.pickup_instructions or "").strip(), name=name,
-                on_behalf_of=recipient.first_name if child is not None else "", has_invoice=attachment is not None, due_date=due_date, invoice_number=invoice_number,
+                on_behalf_of=child.first_name if child is not None else "", has_invoice=attachment is not None, due_date=due_date, invoice_number=invoice_number,
             )  # fmt: skip
             subject, text, html = render(ctx)
             message = EmailMultiAlternatives(subject, text, to=[address])

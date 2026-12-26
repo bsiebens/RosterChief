@@ -34,7 +34,7 @@ def _club():
 
 def billing_snapshot(order) -> dict:
     club = _club()
-    snap = {"club": {}, "purchaser": {"name": str(order.purchaser), "email": order.purchaser.contact_email}, "vat_mode": ShopSettings.current().vat_mode}
+    snap = {"club": {}, "purchaser": {"name": order.buyer_name, "email": order.buyer_email}, "vat_mode": ShopSettings.current().vat_mode}
     if club is not None:
         snap["club"] = {
             "name": club.legal_name or club.name, "address": club.legal_address, "zip_code": club.legal_zip_code, "city": club.legal_city,

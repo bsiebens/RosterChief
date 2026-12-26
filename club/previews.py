@@ -162,7 +162,7 @@ def _sample_invoice_context(club, logo: str) -> dict:
         product=SimpleNamespace(name="Training cap"), variant=None, beneficiary=None,
         quantity=1, unit_price=Decimal("15.00"), line_total=Decimal("15.00"), personalization_number="", personalization_name="",
     )  # fmt: skip
-    order = SimpleNamespace(number="2026-0042", total=Decimal("85.50"), payment_status="partially_paid", purchaser="Alex Sample")
+    order = SimpleNamespace(number="2026-0042", total=Decimal("85.50"), payment_status="partially_paid", buyer_name="Alex Sample")
     invoice = SimpleNamespace(number="INV-2026-0017", issued_at=now, due_date=(now + datetime.timedelta(days=30)).date())
     snapshot = {
         "club": {"name": club.legal_name or club.name, "address": club.legal_address or "Sample Street 1", "zip_code": club.legal_zip_code or "1000", "city": club.legal_city or "Brussels", "contact_email": club.contact_email, "vat_id": club.vat_id,

@@ -132,13 +132,15 @@ def available_for_order(order) -> list[dict]:
       (a manager ordering for a member),
     - ``family``: anyone in the family of the purchaser or of a beneficiary (any parent, guardian or child),
     - ``general``: issued to nobody.
-    Own first, then beneficiary, family, general; soonest expiry first within each."""
+    Own first, then beneficiary, family, general; soonest expiry first within each. An outside payer only gets general ones."""
     from django.db.models import F, Q
 
-    purchaser = order.purchaser
-    beneficiaries = set(order.lines.exclude(beneficiary__isnull=True).values_list("beneficiary_id", flat=True)) - {purchaser.pk}
-    families = _family_of({purchaser.pk, *beneficiaries}) - {purchaser.pk, *beneficiaries}
-    holders = {purchaser.pk, *beneficiaries, *families}
+    purchaser_id = order.purchaser_id
+    beneficiaries, families = set(), set()
+    if purchaser_id:
+        beneficiaries = set(order.lines.exclude(beneficiary__isnull=True).values_list("beneficiary_id", flat=True)) - {purchaser_id}
+        families = _family_of({purchaser_id, *beneficiaries}) - {purchaser_id, *beneficiaries}
+    holders = {purchaser_id, *beneficiaries, *families} if purchaser_id else set()
     today = timezone.localdate()
     qs = (
         Voucher.objects.filter(is_active=True, expiry_date__gte=today, amount__gt=F("consumed_amount"))
@@ -150,7 +152,7 @@ def available_for_order(order) -> list[dict]:
     for v in qs:
         if v.issued_to_id is None:
             scope = "general"
-        elif v.issued_to_id == purchaser.pk:
+        elif v.issued_to_id == purchaser_id:
             scope = "own"
         elif v.issued_to_id in beneficiaries:
             scope = "beneficiary"

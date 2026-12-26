@@ -47,6 +47,10 @@ def ref(obj):
     return {"id": obj.pk, "name": str(obj)} if obj is not None else None
 
 
+def buyer_ref(order: Order):
+    return {"id": order.purchaser_id, "name": order.buyer_name}
+
+
 def num(obj):
     return {"id": obj.pk, "number": obj.number} if obj is not None else None
 
@@ -55,7 +59,7 @@ def order_item(o: Order) -> dict:
     paid = payments.amount_paid(o)
     invoice = getattr(o, "invoice", None) if hasattr(o, "invoice") else None
     return {
-        "id": o.pk, "number": o.number, "purchaser": ref(o.purchaser), "payment_status": o.payment_status, "fulfillment_status": o.fulfillment_status,
+        "id": o.pk, "number": o.number, "purchaser": buyer_ref(o), "payment_status": o.payment_status, "fulfillment_status": o.fulfillment_status,
         "production_status": o.production_status if o.has_production_lines else None, "member_status": svc.member_status(o), "total": o.total,
         "amount_paid": paid, "amount_due": max(Decimal("0"), o.total - paid), "line_count": o.lines.count(), "notes": o.notes,
         "pickup_instructions": o.pickup_instructions, "is_closed": o.is_closed, "ready_to_confirm": pickup.is_candidate(o), "invoice": num(invoice), "created": o.created,
@@ -144,7 +148,7 @@ def list_orders(
     _gate(request)
     qs = Order.objects.filter(kind=Order.Kind.SHOP).select_related("purchaser").order_by("-created")
     if q:
-        qs = qs.filter(Q(number__icontains=q) | Q(purchaser__first_name__icontains=q) | Q(purchaser__last_name__icontains=q))
+        qs = qs.filter(Q(number__icontains=q) | Q(purchaser__first_name__icontains=q) | Q(purchaser__last_name__icontains=q) | Q(payer_name__icontains=q))
     for field, value in (("payment_status", payment_status), ("fulfillment_status", fulfillment_status), ("production_status", production_status)):
         if value:
             qs = qs.filter(**{field: value})

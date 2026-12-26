@@ -40,7 +40,8 @@ def _gate(request):
 
 
 class MemberRef(Schema):
-    id: uuid.UUID
+    #: Null for someone outside the club (no member record).
+    id: uuid.UUID | None
     name: str
 
 
@@ -51,9 +52,10 @@ class ChargeLineIn(Schema):
 
 
 class PayerIn(Schema):
-    """Someone who is not a member (a sponsor, an outside club, a company): they are invoiced through a login-less member record made from this."""
+    """Someone who is not a member (a sponsor, an outside club, a company): the name and address are kept on the invoice itself. An
+    address that belongs to a member links that member instead."""
 
-    name: str = Field(max_length=150)
+    name: str = Field(max_length=255)
     email: str = Field(max_length=254)
 
 
@@ -72,7 +74,9 @@ class ChargeIn(Schema):
 
 
 class ChargePatch(Schema):
+    #: ``member_id`` or ``payer`` changes who the draft is for; neither keeps it.
     member_id: uuid.UUID | None = None
+    payer: PayerIn | None = None
     lines: list[ChargeLineIn] | None = Field(None, min_length=1, max_length=svc.MAX_LINES)
     due_date: datetime.date | None = None  # null clears it
     notes: str | None = Field(None, max_length=2000)
@@ -224,7 +228,7 @@ def _item(order, today: datetime.date) -> dict:
     paid = payments.amount_paid(order) if paid is None else paid
     return {
         "id": order.pk, "status": svc.status_for(order, invoice, today), "number": invoice.number if invoice else None,
-        "member": {"id": order.purchaser_id, "name": str(order.purchaser)}, "summary": _summary_text(order), "total": order.total,
+        "member": {"id": order.purchaser_id, "name": order.buyer_name}, "summary": _summary_text(order), "total": order.total,
         "amount_paid": paid, "amount_due": max(Decimal("0"), order.total - paid), "due_date": invoice.due_date if invoice else order.due_date,
         "issued_at": invoice.issued_at if invoice else None, "created": order.created, "reminders_sent": invoice.reminders_sent if invoice else 0, "held": bool(invoice and invoice.held),
     }  # fmt: skip
@@ -251,7 +255,7 @@ def _detail(order_id) -> dict:
         "can_cancel": not draft and not cancelled and item["amount_paid"] <= 0,
         "can_remind": not draft and not cancelled and not paid_in_full and not item["held"],
         "can_record_payment": not draft and not cancelled and not paid_in_full,
-        "recipient_email": order.purchaser.contact_email,
+        "recipient_email": order.buyer_email,
         "number_editable": invoice is not None and invoice_numbers.externally_managed(),
         "invoices_external": invoice_numbers.externally_managed(),
     }
@@ -271,10 +275,10 @@ def _member(member_id) -> Member:
     return member
 
 
-def _payer(payload) -> Member:
-    """The member of an invoice: the one chosen, or the login-less record of an outside payer (found by email, else made)."""
+def _payer(payload) -> payers.Payer:
+    """Who an invoice is for: the member chosen, or an outside payer (the member with that address when there is one)."""
     if payload.member_id:
-        return _member(payload.member_id)
+        return payers.Payer(member=_member(payload.member_id))
     payer = payload.payer
     if payer is None:
         raise Invalid("Choose who this invoice is for.", {"member_id": ["Choose a member or enter an outside payer."]})
@@ -282,7 +286,7 @@ def _payer(payload) -> Member:
         raise Invalid("Enter a name.", {"payer.name": ["Enter a name."]})
     if "@" not in payer.email:
         raise Invalid("Enter an email address.", {"payer.email": ["Invoices are sent to this address."]})
-    return payers.external_payer(payer.name, payer.email)
+    return payers.resolve_payer(payer.name, payer.email)
 
 
 def _lines(lines) -> list[svc.ChargeLine]:
@@ -341,7 +345,7 @@ def list_charges(request, status: Status = "all", q: str = "", member_id: uuid.U
     if q.strip():
         qs = qs.filter(
             Q(purchaser__first_name__icontains=q.strip()) | Q(purchaser__last_name__icontains=q.strip()) | Q(invoice__number__icontains=q.strip())
-            | Q(lines__description__icontains=q.strip())
+            | Q(payer_name__icontains=q.strip()) | Q(lines__description__icontains=q.strip())
         ).distinct()  # fmt: skip
     qs = qs.order_by("-created")
     return {
@@ -353,7 +357,7 @@ def list_charges(request, status: Status = "all", q: str = "", member_id: uuid.U
 @router.post("", response={201: ChargeDetailOut}, summary="Write a charge invoice (a draft)", operation_id="create_charge")
 def create(request, payload: ChargeIn):
     _gate(request)
-    order = svc.create_draft(request.user, member=_payer(payload), lines=_lines(payload.lines), due_date=payload.due_date, notes=payload.notes, invoice_text=payload.invoice_text, payment_instructions=payload.payment_instructions)
+    order = svc.create_draft(request.user, payer=_payer(payload), lines=_lines(payload.lines), due_date=payload.due_date, notes=payload.notes, invoice_text=payload.invoice_text, payment_instructions=payload.payment_instructions)
     return 201, _detail(order.pk)
 
 
@@ -370,7 +374,7 @@ def update(request, charge_id: uuid.UUID, payload: ChargePatch):
     order = _get(charge_id)
     data = payload.dict(exclude_unset=True)
     svc.update_draft(
-        request.user, order, member=_member(data["member_id"]) if data.get("member_id") else None,
+        request.user, order, payer=_payer(payload) if payload.member_id or payload.payer else None,
         lines=_lines(payload.lines) if payload.lines is not None else None, due_date=data["due_date"] if "due_date" in data else "keep", notes=data.get("notes"),
         invoice_text=data.get("invoice_text"), payment_instructions=data.get("payment_instructions"),
     )  # fmt: skip

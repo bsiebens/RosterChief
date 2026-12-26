@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { BellRing, ChevronRight, FilePlus2, FileText } from '@lucide/svelte';
@@ -115,7 +116,7 @@
 							<tr class="cursor-pointer hover:bg-paper" onclick={(e) => { if (!(e.target as HTMLElement).closest('a, button')) goto(r.href); }}>
 								<td><a class="link font-mono text-xs font-semibold" href={r.href}>{r.number ?? t('inv.draft')}</a></td>
 								{#if data.types.length > 1}<td class="hidden sm:table-cell"><span class="badge badge-sm badge-outline">{t(`inv.type.${r.type}_one`)}</span></td>{/if}
-								<td class="font-semibold whitespace-nowrap">{r.member?.name ?? '—'}</td>
+								<td class="font-semibold whitespace-nowrap">{r.member?.name ?? '—'}{#if r.member && !r.member.id} <OutsidePayerBadge />{/if}</td>
 								<td class="hidden max-w-64 truncate text-sm md:table-cell" title={r.summary}>{r.summary}</td>
 								<td><div class="flex flex-wrap gap-1"><span class="badge badge-sm {statusBadge(r.status)}">{t(`inv.status.${r.status}`)}</span>{#if r.held && r.status !== 'cancelled'}<NotSentBadge />{/if}</div></td>
 								<td class="hidden text-right font-mono text-sm lg:table-cell">{money(r.total)}</td>

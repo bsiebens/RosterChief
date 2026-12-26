@@ -182,7 +182,7 @@ def batch_csv(batch) -> str:
                     line.personalization_number,
                     line.personalization_name,
                     line.order.number,
-                    line.order.purchaser,
+                    line.order.buyer_name,
                     line.beneficiary or "",
                     line.team.name if line.team else "",
                 )

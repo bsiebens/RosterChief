@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { ArrowLeft, Bell, PackageCheck } from '@lucide/svelte';
@@ -112,7 +113,7 @@
 									<tr class="hover:bg-paper">
 										<td><input type="checkbox" class="checkbox checkbox-sm" bind:group={selected} value={o.id} aria-label={o.number} /></td>
 										<td><a class="link font-mono text-xs font-semibold" href={orderHref(o.id)}>{o.number}</a></td>
-										<td class="font-semibold">{o.purchaser.name}{#if o.beneficiaries.length}<div class="text-xs font-normal text-muted">{t('shop.pickup.for', { names: o.beneficiaries.join(', ') })}</div>{/if}</td>
+										<td class="font-semibold">{o.purchaser.name}{#if !o.purchaser.id} <OutsidePayerBadge />{/if}{#if o.beneficiaries.length}<div class="text-xs font-normal text-muted">{t('shop.pickup.for', { names: o.beneficiaries.join(', ') })}</div>{/if}</td>
 										<td class="hidden font-mono text-sm whitespace-nowrap lg:table-cell">{t('shop.pickup.items', { lines: o.line_count, qty: o.quantity })}</td>
 										<td>
 											<span class="badge badge-sm {paymentBadge(o.payment_status)}">{t(`shop.orders.payment.${o.payment_status}`)}</span>
