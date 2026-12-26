@@ -65,7 +65,7 @@ export default {
 		'spb.total': 'Total',
 		'spb.locked_help': 'An installment that has an invoice is fixed. Cancel its invoice in finance to change or remove it.',
 		'chg.form.outside': 'Not a member',
-		'chg.form.outside_help': 'Invoice someone outside the club (a sponsor, another club, a company). A record without login is made for them.',
+		'chg.form.outside_help': 'Invoice someone outside the club (a sponsor, another club, a company). No member record is made; an email address that belongs to a member links that member.',
 		'chg.form.payer_name': 'Name',
 		'chg.form.payer_email': 'Email',
 		'chg.form.payer_required': 'Enter a name and an email address.'
@@ -135,7 +135,7 @@ export default {
 		'spb.total': 'Totaal',
 		'spb.locked_help': 'Een termijn met een factuur ligt vast. Annuleer de factuur in de financiën om hem te wijzigen of te verwijderen.',
 		'chg.form.outside': 'Geen lid',
-		'chg.form.outside_help': 'Factureer iemand buiten de club (een sponsor, een andere club, een bedrijf). Er wordt een record zonder login voor aangemaakt.',
+		'chg.form.outside_help': 'Factureer iemand buiten de club (een sponsor, een andere club, een bedrijf). Er wordt geen lid voor aangemaakt; een e-mailadres van een lid koppelt dat lid.',
 		'chg.form.payer_name': 'Naam',
 		'chg.form.payer_email': 'E-mail',
 		'chg.form.payer_required': 'Geef een naam en een e-mailadres op.'
@@ -205,7 +205,7 @@ export default {
 		'spb.total': 'Total',
 		'spb.locked_help': 'Une échéance facturée est figée. Annulez sa facture dans la finance pour la modifier ou la supprimer.',
 		'chg.form.outside': 'Pas un membre',
-		'chg.form.outside_help': 'Facturez quelqu’un en dehors du club (un sponsor, un autre club, une entreprise). Une fiche sans connexion est créée pour lui.',
+		'chg.form.outside_help': 'Facturez quelqu’un en dehors du club (un sponsor, un autre club, une entreprise). Aucune fiche membre n’est créée ; une adresse e-mail appartenant à un membre associe ce membre.',
 		'chg.form.payer_name': 'Nom',
 		'chg.form.payer_email': 'E-mail',
 		'chg.form.payer_required': 'Saisissez un nom et une adresse e-mail.'

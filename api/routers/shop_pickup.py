@@ -24,7 +24,7 @@ def _order(o) -> dict:
     return {
         "id": o.pk,
         "number": o.number,
-        "purchaser": {"id": o.purchaser_id, "name": str(o.purchaser)},
+        "purchaser": {"id": o.purchaser_id, "name": o.buyer_name},
         "beneficiaries": beneficiaries,
         "line_count": len(lines),
         "quantity": sum(ln.quantity for ln in lines),

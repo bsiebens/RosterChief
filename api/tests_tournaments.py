@@ -1034,7 +1034,12 @@ class TournamentApiTests(TournamentApiCase):
         self.assertEqual((doc["invoices"]["deposit"]["total"], doc["payment_status"]), ("30.00", "unpaid"))  # the deposit invoice exists straight away
         self.assertEqual(self.as_("manage", "patch", f"/teams/{team.pk}/payment", {"payment_status": "fully_paid"}).status_code, 409)  # no hand-setting once finance has it
         dep = Order.objects.get(pk=doc["invoices"]["deposit"]["id"])
+        # the contact is not a member and does not become one: the name and address are on the order
+        self.assertEqual((dep.purchaser_id, dep.payer_name, dep.payer_email), (None, "Vic Visitor", "vic@x.test"))
+        self.assertFalse(Member.objects.filter(email__iexact="vic@x.test").exists())
         payments.record_payment(dep, amount=Decimal("30"), method="bank_transfer")
+        # the balance invoice goes to whoever is the contact by then
+        TournamentTeam.objects.filter(pk=team.pk).update(foreign_contact_name="Wes Newcontact", foreign_contact_email="wes@x.test")
         team.refresh_from_db()
         self.assertEqual(team.payment_status, "deposit_received")
         # the roster is final: lunches go into the balance invoice (entry fee minus the deposit, plus 3 person-days)
@@ -1044,10 +1049,22 @@ class TournamentApiTests(TournamentApiCase):
         self.assertEqual(r.status_code, 200, r.content)
         bal = Order.objects.get(pk=r.json()["invoices"]["balance"]["id"])
         self.assertEqual(bal.total, Decimal("100"))  # 70 left of the fee + 3 x 10 lunch
+        self.assertEqual((bal.purchaser_id, bal.payer_name, bal.payer_email), (None, "Wes Newcontact", "wes@x.test"))
         self.assertEqual(self.as_("manage", "post", f"/teams/{team.pk}/invoices/balance").json()["invoices"]["balance"]["id"], str(bal.pk))  # once
         payments.record_payment(bal, amount=Decimal("100"), method="cash")
         team.refresh_from_db()
         self.assertEqual(team.payment_status, "fully_paid")
+
+    def test_a_guest_contact_who_is_a_member_is_linked_to_the_member(self):
+        from shop.models import Order
+
+        t = self.make(status="published", entry_fee_amount="100", deposit_amount="30")
+        member = self.users["plain_member"]
+        body = {"kind": "foreign", "foreign_name": "Visitors", "foreign_contact_name": "Someone Else", "foreign_contact_email": member.email.upper()}
+        r = self.as_("manage", "post", f"/{t.pk}/teams", body)
+        self.assertEqual(r.status_code, 201, r.content)
+        order = Order.objects.get(pk=r.json()["invoices"]["deposit"]["id"])
+        self.assertEqual((order.purchaser_id, order.payer_name, order.payer_email), (member.pk, "", ""))
 
     def test_public_endpoints_are_404_without_feature(self):
         t = self.make(status="published")

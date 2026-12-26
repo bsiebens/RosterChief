@@ -3,7 +3,9 @@
 ``dispatch(kind, order_id)`` queues a Celery task (tenant-aware); ``send(kind, order)`` does the work. Each recipient gets the
 text in their own language (``Member.language``; empty/unknown means the club's own, Dutch). Kinds: ``placed``, ``ready``,
 ``cancelled``, ``payment_received``, ``production`` (all made-to-order items of the order are now ordered from the supplier) and
-``production_partial`` (some of them; the others wait for another batch). The production kinds carry ``extra['items']``."""
+``production_partial`` (some of them; the others wait for another batch). The production kinds carry ``extra['items']``.
+
+An outside payer (``order.purchaser`` empty) has no account: they only get the emails, in the default language."""
 
 import logging
 
@@ -97,10 +99,10 @@ def send(kind: str, order, extra: dict | None = None) -> int:
     if order.kind == "charge" and invoice is not None and invoice.held:
         return 0  # the member does not know about this invoice yet: nothing about it goes out
     member = order.purchaser
-    language = _lang(member.language)
+    language = _lang(member.language if member else "")
     told = 0
     mail_to = []  # (user, on behalf of, language) for the branded email of the placed / ready events
-    entries = recipients.recipients(member)
+    entries = recipients.recipients(member) if member else []
     for user, child in entries:
         # a guardian reads in their own language
         from members.models import Member

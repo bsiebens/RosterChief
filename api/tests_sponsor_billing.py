@@ -12,7 +12,7 @@ from members.models import Member
 from shop.models import Invoice, Order
 from shop.services import charges
 from sponsoring import billing
-from sponsoring.models import Sponsor, SponsorInstallment
+from sponsoring.models import Sponsor, SponsorAgreement, SponsorInstallment
 
 TODAY = timezone.localdate()
 
@@ -33,6 +33,9 @@ class SponsorBillingTests(ChargesBase):
 
     def installments(self):
         return list(SponsorInstallment.objects.filter(agreement__sponsor=self.sponsor).order_by("due_date"))
+
+    def agreement_contact(self, name, email):
+        SponsorAgreement.objects.filter(sponsor=self.sponsor).update(contact_name=name, contact_email=email)
 
     def pay(self, installment, amount):
         installment.refresh_from_db()
@@ -88,13 +91,12 @@ class SponsorBillingTests(ChargesBase):
         self.assertEqual(Order.objects.filter(kind=Order.Kind.CHARGE).count(), 1)
         first.refresh_from_db()
         order = first.order
-        self.assertEqual((order.total, order.purchaser.email, order.purchaser.first_name, order.purchaser.last_name), (Decimal("100.00"), "ann@acme.test", "Ann", "Baker"))
-        self.assertIsNone(order.purchaser.user_id if hasattr(order.purchaser, "user_id") else None)  # a login-less record
+        self.assertEqual((order.total, order.purchaser_id, order.payer_name, order.payer_email), (Decimal("100.00"), None, "Ann Baker", "ann@acme.test"))
         self.assertEqual(Invoice.objects.get(order=order).due_date, first.due_date)
         self.assertEqual(billing.invoice_due(days(75)), 1)
         second.refresh_from_db()
-        self.assertEqual(second.order.purchaser_id, order.purchaser_id)  # the same payer record
-        self.assertEqual(Member.objects.filter(email="ann@acme.test").count(), 1)
+        self.assertEqual((second.order.purchaser_id, second.order.payer_email), (None, "ann@acme.test"))
+        self.assertFalse(Member.objects.filter(email__iexact="ann@acme.test").exists())
         self.assertEqual(billing.invoice_due(days(75)), 0)
 
     def test_a_cancelled_invoice_is_made_again_and_the_send_button_resends_an_open_one(self):
@@ -115,6 +117,22 @@ class SponsorBillingTests(ChargesBase):
         row.refresh_from_db()
         self.pay(row, "100.00")
         self.assertEqual(self.call("post", url, who="owner").status_code, 409)  # paid: nothing to send
+
+    def test_a_contact_who_is_a_member_is_linked_to_the_member(self):
+        self.agreement(rows=((10, "100.00"),), contact_email=self.buyer.email.upper())
+        billing.invoice_due(TODAY)
+        order = self.installments()[0].order
+        self.assertEqual((order.purchaser_id, order.payer_name, order.payer_email), (self.buyer.pk, "", ""))
+
+    def test_the_next_invoice_goes_to_the_current_contact(self):
+        self.agreement()
+        billing.invoice_due(TODAY)
+        first = self.installments()[0]
+        self.agreement_contact("Carl Cook", "carl@acme.test")
+        billing.invoice_due(days(75))
+        second = self.installments()[1]
+        self.assertEqual((second.order.payer_name, second.order.payer_email), ("Carl Cook", "carl@acme.test"))
+        self.assertEqual(Order.objects.get(pk=first.order_id).payer_email, "ann@acme.test")  # an invoice already made stays
 
     # ------------------------------------------------------------------------------------------ status from the payments
 
@@ -272,18 +290,18 @@ class SponsorBillingTests(ChargesBase):
 
 
 class ExternalInvoiceTests(ChargesBase):
-    """A charge for someone who is not a member: the payer record is made behind the scenes."""
+    """A charge for someone who is not a member: no member record is made, the order says who it is for."""
 
     LINE = {"description": "Pitch rental", "quantity": 2, "unit_price": "50.00"}
 
-    def test_an_invoice_for_an_outside_payer_makes_the_login_less_record_and_reuses_it(self):
+    def test_an_invoice_for_an_outside_payer_keeps_them_on_the_order(self):
         body = {"payer": {"name": "Chris Outsider", "email": "Chris@Outside.test"}, "lines": [self.LINE]}
         r = self.call("post", "/finance/charges", data=body)
         self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual((r.json()["member"]["name"], r.json()["total"], r.json()["status"], r.json()["recipient_email"]), ("Chris Outsider", "100.00", "draft", "Chris@Outside.test"))
-        again = self.call("post", "/finance/charges", data=body).json()
-        self.assertEqual(again["member"]["id"], r.json()["member"]["id"])
-        self.assertEqual(Member.objects.filter(email__iexact="chris@outside.test").count(), 1)
+        self.assertEqual((r.json()["total"], r.json()["status"], r.json()["recipient_email"]), ("100.00", "draft", "Chris@Outside.test"))
+        order = Order.objects.get(pk=r.json()["id"])
+        self.assertEqual((order.purchaser_id, order.payer_name, order.payer_email), (None, "Chris Outsider", "Chris@Outside.test"))
+        self.assertFalse(Member.objects.filter(email__iexact="chris@outside.test").exists())
         sent = self.call("post", f"/finance/charges/{r.json()['id']}/send", data={})
         self.assertEqual(sent.status_code, 200, sent.content)
 

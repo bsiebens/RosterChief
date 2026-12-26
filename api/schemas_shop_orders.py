@@ -17,6 +17,13 @@ class Ref(Schema):
     name: str
 
 
+class PartyRef(Schema):
+    """Who an order is billed to: a member, or (``id`` null) someone outside the club."""
+
+    id: uuid.UUID | None
+    name: str
+
+
 class NumberRef(Schema):
     id: uuid.UUID
     number: str
@@ -129,7 +136,7 @@ class AppliedDiscountOut(Schema):
 class OrderItemOut(Schema):
     id: uuid.UUID
     number: str
-    purchaser: Ref
+    purchaser: PartyRef
     payment_status: str
     fulfillment_status: str
     production_status: str | None
@@ -348,7 +355,7 @@ class WebhookOut(Schema):
 class ToOrderLineOut(Schema):
     id: uuid.UUID
     order: NumberRef
-    purchaser: Ref
+    purchaser: PartyRef
     product: Ref
     variant: Ref | None
     quantity: int
@@ -367,7 +374,7 @@ class ToOrderListOut(Schema):
 class BatchLineOut(Schema):
     id: uuid.UUID
     order: NumberRef
-    purchaser: Ref
+    purchaser: PartyRef
     product: Ref
     variant: Ref | None
     quantity: int
@@ -436,7 +443,7 @@ class InvoiceItemOut(Schema):
     id: uuid.UUID
     number: str
     order: NumberRef
-    purchaser: Ref
+    purchaser: PartyRef
     issued_at: datetime.datetime
     due_date: datetime.date | None
     total: Money
@@ -499,7 +506,7 @@ class StatsOut(Schema):
 class PickupOrderOut(Schema):
     id: uuid.UUID
     number: str
-    purchaser: Ref
+    purchaser: PartyRef
     beneficiaries: list[str]
     line_count: int
     quantity: int
@@ -539,7 +546,7 @@ class DeliveryItemOut(Schema):
 class DeliveryOrderOut(Schema):
     id: uuid.UUID
     number: str
-    purchaser: Ref
+    purchaser: PartyRef
     beneficiaries: list[str]
     items: list[DeliveryItemOut]
     total: Money

@@ -78,8 +78,6 @@ class SponsorAgreement(UUIDModel):
     #: When the contact was last mailed that the sponsor was paused / shown again (one mail per state change).
     suspension_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
     reactivation_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
-    #: The login-less member the invoices are addressed to (made from the contact); reset when the contact changes.
-    payer = models.ForeignKey("members.Member", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
     class Meta:
         verbose_name = _("sponsor agreement")

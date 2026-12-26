@@ -25,6 +25,7 @@ from members.models import Member
 from members.services.errors import Invalid
 from shop.models import Invoice, Order, OrderLine, Payment, Product, ProductionStatus
 from shop.services import invoices, notifications, orders, payments
+from shop.services.payers import Payer
 from shop.settings_models import ShopSettings
 
 logger = logging.getLogger(__name__)
@@ -130,12 +131,13 @@ def _write_lines(order, lines: list[ChargeLine]) -> None:
 
 
 @transaction.atomic
-def create_draft(actor, *, member: Member, lines: list[ChargeLine], due_date: datetime.date | None = None, notes: str = "", invoice_text: str = "", payment_instructions: str = "") -> Order:
+def create_draft(actor, *, member: Member | None = None, payer: Payer | None = None, lines: list[ChargeLine], due_date: datetime.date | None = None, notes: str = "", invoice_text: str = "", payment_instructions: str = "") -> Order:
     clean = _clean_lines(lines)
     _check_due(due_date)
+    payer = payer or Payer(member=member)
     user = actor if getattr(actor, "pk", None) else None
     order = Order.objects.create(
-        kind=Kind.CHARGE, purchaser=member, total=Decimal("0"), notes=(notes or "").strip(), invoice_text=(invoice_text or "").strip()[:2000],
+        kind=Kind.CHARGE, **payer.order_fields(), total=Decimal("0"), notes=(notes or "").strip(), invoice_text=(invoice_text or "").strip()[:2000],
         payment_instructions=(payment_instructions or "").strip()[:2000], due_date=due_date, created_by=user,
     )  # fmt: skip
     _write_lines(order, clean)
@@ -145,14 +147,16 @@ def create_draft(actor, *, member: Member, lines: list[ChargeLine], due_date: da
 
 @transaction.atomic
 def update_draft(
-    actor, order, *, member: Member | None = None, lines: list[ChargeLine] | None = None, due_date="keep", notes: str | None = None, invoice_text: str | None = None,
+    actor, order, *, member: Member | None = None, payer: Payer | None = None, lines: list[ChargeLine] | None = None, due_date="keep", notes: str | None = None, invoice_text: str | None = None,
     payment_instructions: str | None = None,
 ) -> Order:
     order = _lock(order)
     if not is_draft(order):
         raise Conflict("Only a draft can be changed. A sent invoice is fixed: cancel it and write a new one.", code="not_a_draft")
-    if member is not None:
-        order.purchaser = member
+    payer = payer or (Payer(member=member) if member is not None else None)
+    if payer is not None:
+        for field, value in payer.order_fields().items():
+            setattr(order, field, value)
     if due_date != "keep":
         _check_due(due_date)
         order.due_date = due_date

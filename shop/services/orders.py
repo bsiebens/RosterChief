@@ -14,6 +14,7 @@ from members.models import Member
 from members.services.errors import Invalid
 from shop.models import AppliedDiscount, Discount, InventoryMovement, Order, OrderLine, Payment, Product, ProductionBatch, ProductionStatus, ProductVariant, Voucher
 from shop.services import catalog, defaults, inventory, notifications, payments, pricing, production, vouchers
+from shop.services.payers import Payer
 from shop.settings_models import ShopSettings
 from teams.models import Team
 
@@ -90,13 +91,13 @@ def _make_line(order, spec: LineSpec) -> OrderLine:
     return line
 
 
-def find_discount(code: str, member) -> Discount | None:
+def find_discount(code: str, member, email: str = "") -> Discount | None:
     """None for an empty code; 422 ``discount_code`` for an unknown or unusable one. Row-locks the discount."""
     code = (code or "").strip()
     if not code:
         return None
     discount = Discount.objects.select_for_update().filter(code=code.upper()).first()
-    reason = "This discount code isn't valid." if discount is None else pricing.validate_discount(discount, member)
+    reason = "This discount code isn't valid." if discount is None else pricing.validate_discount(discount, member, email=email)
     if reason:
         raise Invalid(reason, {"discount_code": [reason]})
     return discount
@@ -124,8 +125,8 @@ def ensure_shop_open() -> None:
 
 
 @transaction.atomic
-def create_order(actor, *, purchaser: Member, specs: list[LineSpec], discount_code: str = "", notes: str = "", voucher_payments=(), order_id: uuid.UUID | None = None) -> Order:
-    """Create an order for ``purchaser``: stock checked under lock and booked, prices snapshotted, discount applied,
+def create_order(actor, *, purchaser: Member | None = None, payer: Payer | None = None, specs: list[LineSpec], discount_code: str = "", notes: str = "", voucher_payments=(), order_id: uuid.UUID | None = None) -> Order:
+    """Create an order for the member ``purchaser``, or for ``payer`` (which may be someone outside the club): stock checked under lock and booked, prices snapshotted, discount applied,
     optional voucher payments (``[(Voucher, amount)]``) recorded in the same transaction."""
     if not specs:
         raise Invalid("Add at least one line.", {"lines": ["Add at least one line."]})
@@ -139,9 +140,10 @@ def create_order(actor, *, purchaser: Member, specs: list[LineSpec], discount_co
         inventory.check_available(specs)
     except inventory.InventoryError as error:
         raise Conflict(str(error), code="insufficient_stock") from error
-    discount = find_discount(discount_code, purchaser)
+    payer = payer or Payer(member=purchaser)
+    discount = find_discount(discount_code, payer.member, payer.email)
     user = actor if getattr(actor, "pk", None) else None
-    order = Order.objects.create(pk=order_id or uuid.uuid4(), purchaser=purchaser, total=Decimal("0"), notes=notes, created_by=user)
+    order = Order.objects.create(pk=order_id or uuid.uuid4(), **payer.order_fields(), total=Decimal("0"), notes=notes, created_by=user)
     lines = [_make_line(order, s) for s in specs]
     inventory.take_for_order_lines(lines)
     if discount is not None:
@@ -179,7 +181,7 @@ def apply_discount_code(order, code: str, *, actor=None) -> AppliedDiscount:
         raise Conflict("A discount code can only be added to an order that is not paid yet.", code="not_editable")
     if not (code or "").strip():
         raise Invalid("Enter a discount code.", {"code": ["Enter a discount code."]})
-    discount = find_discount(code, order.purchaser)
+    discount = find_discount(code, order.purchaser, order.payer_email)
     if order.applied_discounts.exists():
         raise Conflict("This order already has a discount. Remove it first to use another code.", code="discount_exists")
     who = Member.objects.filter(user=actor).first() if getattr(actor, "pk", None) else None

@@ -25,6 +25,7 @@ def waiting_queryset(q: str = ""):
             Q(number__icontains=q)
             | Q(purchaser__first_name__icontains=q)
             | Q(purchaser__last_name__icontains=q)
+            | Q(payer_name__icontains=q)
             | Q(lines__beneficiary__first_name__icontains=q)
             | Q(lines__beneficiary__last_name__icontains=q)
         ).distinct()

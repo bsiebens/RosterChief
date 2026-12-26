@@ -32,7 +32,7 @@ def _order(o, due) -> dict:
     return {
         "id": o.pk,
         "number": o.number,
-        "purchaser": {"id": o.purchaser_id, "name": str(o.purchaser)},
+        "purchaser": {"id": o.purchaser_id, "name": o.buyer_name},
         "beneficiaries": sorted({str(ln.beneficiary) for ln in lines if ln.beneficiary_id}),
         "items": [_item(ln) for ln in lines],
         "total": o.total,

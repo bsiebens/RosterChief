@@ -35,7 +35,8 @@ ZERO = Decimal("0")
 
 
 class MemberRef(Schema):
-    id: uuid.UUID
+    #: Null for someone outside the club (no member record).
+    id: uuid.UUID | None
     name: str
 
 
@@ -120,7 +121,7 @@ def _orders_filtered(kind, status, q, today):
         qs = qs.filter(cancelled)
     term = q.strip()
     if term:
-        match = Q(purchaser__first_name__icontains=term) | Q(purchaser__last_name__icontains=term) | Q(invoice__number__icontains=term) | Q(number__icontains=term)
+        match = Q(purchaser__first_name__icontains=term) | Q(purchaser__last_name__icontains=term) | Q(invoice__number__icontains=term) | Q(number__icontains=term) | Q(payer_name__icontains=term)
         match |= Q(lines__description__icontains=term) if kind == Kind.CHARGE else Q(lines__product__name__icontains=term)
         qs = qs.filter(match).distinct()
     return qs
@@ -139,7 +140,7 @@ def _order_row(order, today) -> dict:
     paid = order.paid
     return {
         "type": "charge" if kind == Kind.CHARGE else "shop", "id": order.pk, "number": invoice.number if invoice else None,
-        "member": {"id": order.purchaser_id, "name": str(order.purchaser)}, "summary": _order_summary(order, kind),
+        "member": {"id": order.purchaser_id, "name": order.buyer_name}, "summary": _order_summary(order, kind),
         "status": "open" if status == "sent" else status, "total": order.total, "amount_paid": paid, "amount_due": max(ZERO, order.total - paid),
         "due_date": invoice.due_date if invoice else order.due_date, "issued_at": invoice.issued_at if invoice else None,
         "href": f"/finance/charges/{order.pk}" if kind == Kind.CHARGE else f"/shop/orders/{order.pk}", "held": bool(invoice and invoice.held),

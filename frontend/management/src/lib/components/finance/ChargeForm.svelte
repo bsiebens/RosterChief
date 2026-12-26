@@ -50,7 +50,7 @@
 		{#if outside}
 			<p class="text-xs text-muted">{t('chg.form.outside_help')}</p>
 			<div class="grid gap-3 sm:grid-cols-2">
-				<Field label={t('chg.form.payer_name')} name="payer_name" bind:value={payerName} maxlength={150} error={errors['payer.name'] ?? (tried && !payerName.trim() ? t('chg.form.payer_required') : undefined)} />
+				<Field label={t('chg.form.payer_name')} name="payer_name" bind:value={payerName} maxlength={255} error={errors['payer.name'] ?? (tried && !payerName.trim() ? t('chg.form.payer_required') : undefined)} />
 				<Field label={t('chg.form.payer_email')} name="payer_email" type="email" bind:value={payerEmail} maxlength={254} error={errors['payer.email'] ?? (tried && !payerEmail.includes('@') ? t('chg.form.payer_required') : undefined)} />
 			</div>
 		{:else if showName}

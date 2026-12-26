@@ -6,7 +6,7 @@ import secrets
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
-from django.db.models import Q, UniqueConstraint
+from django.db.models import CheckConstraint, Q, UniqueConstraint
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.text import get_valid_filename, slugify
@@ -285,7 +285,11 @@ class Order(UUIDModel):
     invoice_text = models.TextField(_("text on the invoice"), blank=True, max_length=2000)
     #: Charges only: how to pay this invoice, replacing the club's standard payment instructions (empty: use those).
     payment_instructions = models.TextField(_("payment instructions"), blank=True, max_length=2000)
-    purchaser = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="shop_orders", verbose_name=_("purchaser"))
+    purchaser = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="shop_orders", verbose_name=_("purchaser"), null=True, blank=True)
+    #: Someone outside the club (a guest team's contact, a sponsor, a web store guest) has no member record: who they are is kept on the
+    #: order itself. Set exactly when ``purchaser`` is empty.
+    payer_name = models.CharField(_("payer name"), max_length=255, blank=True)
+    payer_email = models.EmailField(_("payer email"), blank=True)
     payment_status = models.CharField(_("payment status"), max_length=255, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     fulfillment_status = models.CharField(_("fulfillment status"), max_length=255, choices=FulfillmentStatus.choices, default=FulfillmentStatus.NOT_READY)
     #: Rolled up from the merchandise lines (PENDING while all are, RECEIVED once all are, ORDERED in between).
@@ -301,10 +305,22 @@ class Order(UUIDModel):
         verbose_name = _("order")
         verbose_name_plural = _("orders")
         ordering = ["-created"]
-        constraints = [UniqueConstraint(fields=["number"], name="unique_shop_order_number")]
+        constraints = [
+            UniqueConstraint(fields=["number"], name="unique_shop_order_number"),
+            CheckConstraint(condition=Q(purchaser__isnull=False, payer_name="", payer_email="") | (Q(purchaser__isnull=True) & ~Q(payer_name="")), name="shop_order_member_xor_outside_payer"),
+        ]
 
     def __str__(self):
         return self.number
+
+    @property
+    def buyer_name(self) -> str:
+        """Who the order is for, member or not. Use this and ``buyer_email`` wherever only a name or an address is needed."""
+        return str(self.purchaser) if self.purchaser_id else self.payer_name
+
+    @property
+    def buyer_email(self) -> str:
+        return self.purchaser.contact_email if self.purchaser_id else self.payer_email
 
     @property
     def is_closed(self) -> bool:

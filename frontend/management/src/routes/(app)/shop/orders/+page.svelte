@@ -1,5 +1,6 @@
 <script lang="ts">
 		import { enhance } from '$app/forms';
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { goto } from '$app/navigation';
 	import { CircleCheck, Factory, PackageCheck, Plus, ShoppingBag, TriangleAlert, Truck, ChevronRight } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
@@ -117,7 +118,7 @@
 							<tr class="cursor-pointer hover:bg-paper" onclick={(e) => { if (!(e.target as HTMLElement).closest('a, button, input, label, select')) goto(orderHref(o.id)); }}>
 								<td>{#if o.fulfillment_status !== 'cancelled'}<input type="checkbox" class="checkbox checkbox-sm" bind:group={selected} value={o.id} aria-label={o.number} />{/if}</td>
 								<td><a class="link font-mono text-xs font-semibold" href={orderHref(o.id)}>{o.number}</a><div class="text-xs text-muted">{t('shop.orders.lines_n', { n: o.line_count })}</div></td>
-								<td class="font-semibold">{o.purchaser.name}</td>
+								<td class="font-semibold">{o.purchaser.name}{#if !o.purchaser.id} <OutsidePayerBadge />{/if}</td>
 								<td><OrderBadges payment={o.payment_status} fulfillment={o.fulfillment_status} production={o.production_status} readyToConfirm={highlight(o)} /></td>
 								<td class="hidden text-right font-mono text-sm lg:table-cell">{money(o.total)}</td>
 								<td class="text-right font-mono text-sm {Number(o.amount_due) > 0 && o.fulfillment_status !== 'cancelled' ? 'font-semibold text-warn-text' : 'text-muted'}">{o.fulfillment_status === 'cancelled' ? '' : money(o.amount_due)}</td>

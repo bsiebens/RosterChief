@@ -44,7 +44,7 @@ td { padding: 2mm 0; border-bottom: 1px solid #eee; }
   </div>
 </div>
 <div class="header">
-  <div><div class="muted">Billed to</div><strong>{{ snapshot.purchaser.name|default:order.purchaser }}</strong></div>
+  <div><div class="muted">Billed to</div><strong>{{ snapshot.purchaser.name|default:order.buyer_name }}</strong></div>
   <div class="right"><div class="muted">{% if order.kind != "charge" %}Order{% elif slip %}Payment slip{% else %}Invoice{% endif %}</div>{% if order.kind == "charge" %}{{ invoice.number }}{% else %}{{ order.number }}{% endif %}
     {% if qr_data_uri %}<div><img class="qr" src="{{ qr_data_uri }}" alt=""></div>{% endif %}</div>
 </div>

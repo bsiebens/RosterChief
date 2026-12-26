@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { lineLabel, orderHref, personalization, type BatchLine } from '#lib/shop-orders.ts';
 
@@ -15,7 +16,7 @@
 			{#each lines as l (l.id)}
 				<tr>
 					<td><a class="link font-mono text-xs" href={orderHref(l.order.id)}>{l.order.number}</a></td>
-					<td class="text-sm">{l.purchaser.name}{#if l.beneficiary && l.beneficiary.id !== l.purchaser.id}<div class="text-xs text-muted">{t('shop.prod.for', { name: l.beneficiary.name })}</div>{/if}</td>
+					<td class="text-sm">{l.purchaser.name}{#if !l.purchaser.id} <OutsidePayerBadge />{/if}{#if l.beneficiary && l.beneficiary.id !== l.purchaser.id}<div class="text-xs text-muted">{t('shop.prod.for', { name: l.beneficiary.name })}</div>{/if}</td>
 					<td class="text-sm font-semibold">{lineLabel(l)}{#if personalization(l)}<div class="font-mono text-xs font-normal text-muted">{personalization(l)}</div>{/if}</td>
 					<td class="text-right font-mono text-sm">{l.quantity}</td>
 					{#if showReceived}<td class="text-right font-mono text-sm">{l.received_quantity}</td>{/if}

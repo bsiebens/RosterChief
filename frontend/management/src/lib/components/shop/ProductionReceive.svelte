@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { enhance } from '$app/forms';
 	import { PackageCheck } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
@@ -40,7 +41,7 @@
 				{#each batch.lines as l (l.id)}
 					{@const left = outstanding(l)}
 					<tr class={left === 0 ? 'text-muted' : ''}>
-						<td><a class="link font-mono text-xs" href={orderHref(l.order.id)}>{l.order.number}</a><div class="text-xs text-muted">{l.purchaser.name}</div></td>
+						<td><a class="link font-mono text-xs" href={orderHref(l.order.id)}>{l.order.number}</a><div class="text-xs text-muted">{l.purchaser.name}{#if !l.purchaser.id} <OutsidePayerBadge />{/if}</div></td>
 						<td class="text-sm font-semibold">{lineLabel(l)}{#if personalization(l)}<div class="font-mono text-xs font-normal text-muted">{personalization(l)}</div>{/if}</td>
 						<td class="text-right font-mono text-sm">{l.quantity}</td>
 						<td class="text-right font-mono text-sm">{l.received_quantity}</td>

@@ -13,6 +13,8 @@ export const shopOrdersOn = (me: Me) => me.features.includes('shop') && !!me.can
 /** The shop is on for the club and the user may manage invoices. */
 export const shopInvoicesOn = (me: Me) => me.features.includes('shop') && !!me.can_manage_shop_invoices;
 
+/** Who an order is billed to: a member, or (`id` null) someone outside the club. */
+export type Party = { id: string | null; name: string };
 export type PaymentStatus = 'pending' | 'partially_paid' | 'paid' | 'refunded';
 export type FulfillmentStatus = 'not_ready' | 'ready_for_pickup' | 'delivered' | 'cancelled';
 export type ProductionStatus = 'pending' | 'ordered' | 'received';
@@ -22,7 +24,7 @@ export const FULFILLMENT_STATUSES: FulfillmentStatus[] = ['not_ready', 'ready_fo
 export type OrderItem = {
 	id: string;
 	number: string;
-	purchaser: Ref;
+	purchaser: Party;
 	payment_status: PaymentStatus;
 	fulfillment_status: FulfillmentStatus;
 	production_status: ProductionStatus | null;
@@ -132,7 +134,7 @@ export type BatchItem = {
 export type BatchLine = {
 	id: string;
 	order: { id: string; number: string };
-	purchaser: Ref;
+	purchaser: Party;
 	product: Ref;
 	variant: Ref | null;
 	quantity: number;
@@ -151,7 +153,7 @@ export type InvoiceItem = {
 	id: string;
 	number: string;
 	order: { id: string; number: string };
-	purchaser: Ref;
+	purchaser: Party;
 	issued_at: string;
 	due_date: string | null;
 	total: string;
@@ -177,7 +179,7 @@ export type ShopSettings = { can_edit_invoice_numbering: boolean; numbering: Num
 export type PickupOrder = {
 	id: string;
 	number: string;
-	purchaser: Ref;
+	purchaser: Party;
 	beneficiaries: string[];
 	line_count: number;
 	quantity: number;
@@ -191,7 +193,7 @@ export type PickupList = { orders: PickupOrder[]; pickup_instructions: string; p
 export type DeliveryOrder = {
 	id: string;
 	number: string;
-	purchaser: Ref;
+	purchaser: Party;
 	beneficiaries: string[];
 	items: { label: string; quantity: number; personalization: string }[];
 	total: string;

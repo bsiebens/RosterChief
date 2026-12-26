@@ -17,7 +17,8 @@ export type InvoiceRow = {
 	number: string | null;
 	/** Issued but not sent to the member yet. */
 	held: boolean;
-	member: { id: string; name: string } | null;
+	/** `id` is null for someone outside the club. */
+	member: { id: string | null; name: string } | null;
 	summary: string;
 	status: InvoiceStatus;
 	total: string;

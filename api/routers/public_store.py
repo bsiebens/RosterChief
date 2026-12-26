@@ -1,6 +1,6 @@
 """``/public/store``: the club's public web store, no login. Products flagged ``show_in_public_store`` can be ordered by anyone with a name and
-an email address; the buyer becomes a login-less ``Member`` (``payers.external_payer``) and gets an unguessable order ``token`` to look the order up
-and pay it later. It is independent of the members' shop switch (``ShopSettings.shop_open``): the store has its own ``public_shop_open``.
+an email address; the order is linked to the member with that address, else the name and email are only kept on the order
+(``payers.resolve_payer``, no member record). The buyer gets an unguessable order ``token`` to look the order up and pay it later. It is independent of the members' shop switch (``ShopSettings.shop_open``): the store has its own ``public_shop_open``.
 
 Contract: unknown club host / the platform host / a club without the ``shop`` feature answer 404 (as does an unknown order token).
 409 ``store_closed`` (the store is closed), ``cart_changed`` (a price, ordering deadline or delivery estimate moved), ``insufficient_stock``,
@@ -293,9 +293,9 @@ def place(request, payload: StoreCheckout):
     keys = [f"public-store:discount:{schema}:{_address(request)}", f"public-store:discount:{schema}:{payload.email.lower()}"]
     try:
         with transaction.atomic():
-            purchaser = payers.external_payer(payload.name, payload.email, fallback_name=payload.email)
+            payer = payers.resolve_payer(payload.name, payload.email, fallback_name=payload.email)
             order = checkout.place_order(
-                None, purchaser=purchaser, lines=payload.lines, discount_code=payload.discount_code, order_id=order_id, product_ok=_store_product, attempt_keys=keys,
+                None, payer=payer, lines=payload.lines, discount_code=payload.discount_code, order_id=order_id, product_ok=_store_product, attempt_keys=keys,
             )  # fmt: skip
             order.public_token = secrets.token_urlsafe(TOKEN_BYTES)
             order.save(update_fields=["public_token"])

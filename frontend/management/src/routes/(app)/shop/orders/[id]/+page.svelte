@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { enhance } from '$app/forms';
 	import { Activity, NotebookPen, UserRound, ArrowLeft, ArrowRight, Bell, CircleCheck, PackageCheck, RotateCcw, Save, X, ListOrdered } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
@@ -183,7 +184,11 @@
 
 			<section class="card card-body card-hl gap-2">
 				<h2 class="font-display text-sm font-extrabold tracking-[.08em] text-ink uppercase flex items-center gap-2"><UserRound size={16} class="shrink-0" aria-hidden="true" /> {t('shop.orders.card.purchaser')}</h2>
-				<a class="link text-lg font-semibold" href="/members/{order.purchaser.id}">{order.purchaser.name}</a>
+				{#if order.purchaser.id}
+					<a class="link text-lg font-semibold" href="/members/{order.purchaser.id}">{order.purchaser.name}</a>
+				{:else}
+					<div class="flex flex-wrap items-center gap-2"><span class="text-lg font-semibold text-ink">{order.purchaser.name}</span><OutsidePayerBadge /></div>
+				{/if}
 			</section>
 
 			<OrderInvoiceCard {order} canInvoice={data.canInvoice} numberEditable={data.numberEditable} held={data.invoiceHeld} {form} />

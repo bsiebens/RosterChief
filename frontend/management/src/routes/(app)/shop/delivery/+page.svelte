@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OutsidePayerBadge from '#lib/components/OutsidePayerBadge.svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { ArrowLeft, CircleCheck, PackageCheck, TriangleAlert } from '@lucide/svelte';
@@ -91,7 +92,7 @@
 								<span class="badge badge-sm {paymentBadge(o.payment_status)}">{t(`shop.orders.payment.${o.payment_status}`)}</span>
 								<span class="font-mono text-xs text-muted">{t('shop.delivery.ready_since', { date: dateTime(o.ready_since) })}</span>
 							</div>
-							<div class="text-lg font-semibold">{o.purchaser.name}{#if o.beneficiaries.length}<span class="ml-2 text-sm font-normal text-muted">{t('shop.delivery.for', { names: o.beneficiaries.join(', ') })}</span>{/if}</div>
+							<div class="text-lg font-semibold">{o.purchaser.name}{#if !o.purchaser.id} <OutsidePayerBadge />{/if}{#if o.beneficiaries.length}<span class="ml-2 text-sm font-normal text-muted">{t('shop.delivery.for', { names: o.beneficiaries.join(', ') })}</span>{/if}</div>
 							<ul class="text-sm">
 								{#each o.items as it, i (i)}
 									<li>{it.label} <span class="font-mono">x {it.quantity}</span>{#if it.personalization}<span class="ml-2 font-mono text-xs text-muted">{it.personalization}</span>{/if}</li>
