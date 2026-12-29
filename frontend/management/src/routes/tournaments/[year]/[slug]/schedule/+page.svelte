@@ -15,8 +15,10 @@
 
 	const teams = $derived([...new Map(all.flatMap((x) => [x.m.home_team, x.m.away_team]).filter((x) => !!x).map((x) => [x!.id, x!])).values()].sort((a, b) => a.name.localeCompare(b.name, getLang())));
 	const fields = $derived([...new Map(all.filter((x) => x.m.field).map((x) => [x.m.field!.id, x.m.field!])).values()].sort((a, b) => a.name.localeCompare(b.name, getLang(), { numeric: true })));
-	const days = $derived([...new Set(all.filter((x) => x.start).map((x) => dayKey(x.start!)))].sort());
-	const current = $derived(day || days[0] || '');
+	// a day with only blocks (set-up, an evening ceremony ...) gets a tab too
+	const shown = (b: PublicBlock) => b.team_ids.length === 0 || (!!team && b.team_ids.includes(team));
+	const days = $derived([...new Set([...all.filter((x) => x.start).map((x) => dayKey(x.start!)), ...data.schedule.blocks.filter(shown).map((b) => dayKey(b.starts_at))])].sort());
+	const current = $derived(days.includes(day) ? day : (days[0] ?? ''));
 
 	type Item = { at: string; tie?: Tie; block?: PublicBlock };
 	const items = $derived.by(() => {
@@ -30,7 +32,7 @@
 		// shared blocks always; a team's own (lunch ...) when that team is picked
 		for (const b of data.schedule.blocks) {
 			if (dayKey(b.starts_at) !== current) continue;
-			if (b.team_ids.length === 0 || (team && b.team_ids.includes(team))) out.push({ at: b.starts_at, block: b });
+			if (shown(b)) out.push({ at: b.starts_at, block: b });
 		}
 		return out.sort((a, b) => a.at.localeCompare(b.at));
 	});
