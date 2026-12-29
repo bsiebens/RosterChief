@@ -1,8 +1,12 @@
-"""Table stages: seeding a knockout from a stage without groups, home and away games, and the head to head tie-breaker."""
+"""Tournament scheduling and table stages: seeding a knockout from a stage without groups, home and away games, and the head to head tie-breaker."""
+
+import datetime
+
+from django.utils import timezone
 
 from api.tests_tournaments import TournamentApiCase
-from tournaments.models import Match, TournamentGroup, TournamentStage
-from tournaments.services.scheduling import compute_standings
+from tournaments.models import Match, TournamentDay, TournamentField, TournamentGroup, TournamentStage
+from tournaments.services.scheduling import PX_PER_MINUTE, compute_standings, field_timeline
 
 
 class SeedFromTableStageTests(TournamentApiCase):
@@ -125,3 +129,15 @@ class ReturnGameTests(TournamentApiCase):
             Match.objects.create(stage=final, home_team=bees, away_team=ants, score_home=5, score_away=0, status="complete")
         order = [row["team"].pk for row in compute_standings(league)]
         self.assertLess(order.index(ants.pk), order.index(bees.pk))
+
+
+class BoardPositionTests(TournamentApiCase):
+    def test_the_first_game_of_a_day_sits_at_its_own_time(self):
+        t = self.make()
+        TournamentDay.objects.create(tournament=t, date=t.start_date, starts_at=datetime.time(9, 0), ends_at=datetime.time(18, 0))
+        field = TournamentField.objects.create(tournament=t, name="Rink", availability=[{"date": t.start_date.isoformat(), "start": "09:00", "end": "18:00"}])
+        stage = TournamentStage.objects.create(tournament=t, name="League", format="round_robin", sequence=1)
+        start = timezone.make_aware(datetime.datetime.combine(t.start_date, datetime.time(10, 20)))
+        Match.objects.create(stage=stage, field=field, scheduled_start=start)
+        slots = field_timeline(t)[0]["days"][0]["slots"]
+        self.assertEqual((slots[0]["type"], slots[0]["top_px"]), ("match", round(80 * PX_PER_MINUTE)))

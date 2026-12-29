@@ -9,8 +9,8 @@
 	/**
 	 * Per field: the rink (or just its name) on the left, and a calendar on the right with one column per day on a shared hour axis. Games
 	 * are positioned by minute (`px_per_minute`) with the idle time between them as breaks, and the schedule blocks (lunch, ceremonies)
-	 * stand in their own lane. Drag a game onto any day column to place it at the dropped time (snapped to 5 minutes), or click it to type
-	 * the field and time by hand.
+	 * stand in their own lane. Drag a game onto any day column to move it: a ghost shows the start and end it would get (snapped to 5
+	 * minutes). Or click it to type the field and time by hand.
 	 */
 	let { board, blocks = [], canOperate, busy, onmove, onedit }: { board: BoardData; blocks?: ScheduleBlock[]; canOperate: boolean; busy: boolean; onmove: (match: MatchDoc, fieldId: string, startsAt: string) => void; onedit: (match: MatchDoc) => void } = $props();
 
@@ -29,6 +29,23 @@
 
 	let dragging = $state<MatchDoc | null>(null);
 	let hover = $state<string>('');
+	/** Where in the game it was picked up and how tall it is, and the minute (from the top of the axis) it would land on. */
+	let grab = $state({ offset: 0, height: 0 });
+	let target = $state(0);
+	/** Stands in for the browser's drag image, which is a frozen snapshot: the ghost in the column shows the time instead. */
+	let blank: HTMLElement;
+
+	function lift(e: DragEvent, m: MatchDoc, height: number) {
+		grab = { offset: e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top, height };
+		e.dataTransfer?.setData('text/plain', m.id);
+		e.dataTransfer?.setDragImage(blank, 0, 0);
+		dragging = m;
+	}
+	function release() {
+		dragging = null;
+		hover = '';
+	}
+	const minuteAt = (e: DragEvent) => Math.max(0, Math.round((e.clientY - grab.offset - (e.currentTarget as HTMLElement).getBoundingClientRect().top) / ppm / 5) * 5);
 
 	/** The shared time axis of a field: from 5 minutes before the earliest opening to 5 minutes after the latest closing of its days. */
 	function axis(days: { start: string; end: string }[]) {
@@ -66,15 +83,14 @@
 
 	function drop(e: DragEvent, fieldId: string, date: string, axisStart: number) {
 		e.preventDefault();
-		hover = '';
 		const m = dragging;
-		dragging = null;
+		release();
 		if (!m || busy) return;
-		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		const minutes = Math.max(0, Math.round((e.clientY - rect.top) / ppm / 5) * 5);
-		onmove(m, fieldId, fromLocalInput(`${date}T${hhmm(axisStart + minutes)}`));
+		onmove(m, fieldId, fromLocalInput(`${date}T${hhmm(axisStart + minuteAt(e))}`));
 	}
 </script>
+
+<span bind:this={blank} class="pointer-events-none fixed top-0 left-0 h-px w-px opacity-0" aria-hidden="true"></span>
 
 <div class="grid gap-10">
 	{#each board.fields as f (f.field.id)}
@@ -145,10 +161,14 @@
 								style:height="{height}px"
 								ondragover={(e) => {
 									if (!canOperate) return;
+									if (!dragging) return;
 									e.preventDefault();
 									hover = f.field.id + day.date;
+									target = minuteAt(e);
 								}}
-								ondragleave={() => (hover = '')}
+								ondragleave={(e) => {
+									if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hover = '';
+								}}
 								ondrop={(e) => canOperate && drop(e, f.field.id, day.date, ax.start)}>
 								<!-- closed hours -->
 								<span class="pointer-events-none absolute inset-x-0 top-0 border-b border-slate-300" style:height="{open * ppm}px" style="background-image: repeating-linear-gradient(135deg, rgb(148 163 184 / 0.45) 0 2px, transparent 2px 7px); background-color: rgb(241 245 249);"></span>
@@ -168,10 +188,10 @@
 											<button
 												type="button"
 												draggable={canOperate}
-												ondragstart={() => (dragging = m)}
-												ondragend={() => (dragging = null)}
+												ondragstart={(e) => lift(e, m, s.height_px)}
+												ondragend={release}
 												onclick={() => canOperate && onedit(m)}
-												class="absolute inset-x-0 overflow-hidden rounded border border-line bg-white px-1.5 py-0.5 text-left text-[11px] leading-tight shadow-sm {canOperate ? 'cursor-grab hover:border-ink' : ''} {m.status === 'completed' ? 'opacity-70' : ''}"
+												class="absolute inset-x-0 overflow-hidden rounded border border-line bg-white px-1.5 py-0.5 text-left text-[11px] leading-tight shadow-sm {canOperate ? 'cursor-grab hover:border-ink' : ''} {m.status === 'completed' ? 'opacity-70' : ''} {dragging?.id === m.id ? 'opacity-30' : ''}"
 												style:top="{open * ppm + s.top_px}px"
 												style:height="{s.height_px}px"
 												title="{m.home_display} – {m.away_display}">
@@ -185,6 +205,14 @@
 										{/if}
 									{/each}
 								</div>
+
+								<!-- the game being dragged, where it would land -->
+								{#if dragging && hover === f.field.id + day.date}
+									<div class="pointer-events-none absolute right-1.5 left-1.5 z-10 overflow-hidden rounded border-2 border-dashed border-primary bg-white/90 px-1.5 text-[11px] leading-tight shadow-md" style:top="{target * ppm}px" style:height="{Math.max(30, grab.height)}px">
+										<span class="block font-mono text-sm font-bold text-ink">{hhmm(ax.start + target)}–{hhmm(ax.start + target + Math.round(grab.height / ppm))}</span>
+										<span class="block truncate font-semibold text-ink">{dragging.home_display} – {dragging.away_display}</span>
+									</div>
+								{/if}
 
 								<!-- schedule blocks -->
 								{#if lane.items.length}

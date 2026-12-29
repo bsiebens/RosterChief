@@ -822,15 +822,13 @@ def field_timeline(tournament) -> list[dict]:
             if cursor < window_end:
                 slots.append(_gap_slot(cursor, window_end, blackout_rules))
 
-            # Absolute-positioning offset, one running total per day -- kept
-            # here rather than computed in the template, which has no way to
-            # accumulate a value across a loop.
-            top_px = 0
+            # Each slot sits at its own start time, not stacked on the one before: the first game may start well after the window
+            # opens, and has no gap slot in front of it.
             for slot in slots:
-                slot["top_px"] = top_px
-                top_px += slot["height_px"]
+                slot["top_px"] = _px_offset((slot["start"] - window_start).total_seconds() / 60)
+            height_px = max((slot["top_px"] + slot["height_px"] for slot in slots), default=0)
 
-            days.append({"date": window_start.date(), "start": window_start, "end": window_end, "slots": slots, "height_px": top_px, "hour_marks": _hour_marks(window_start, window_end)})
+            days.append({"date": window_start.date(), "start": window_start, "end": window_end, "slots": slots, "height_px": height_px, "hour_marks": _hour_marks(window_start, window_end)})
 
         result.append({"field": field, "rules": field_rules, "days": days})
 
