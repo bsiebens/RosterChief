@@ -88,9 +88,9 @@ def _team_colour(team, club_colour: str) -> str:
 
 
 def _block_rows(tournament) -> list[dict]:
-    """The schedule's blocks (lunch, ceremony ...) at their real times, one row per distinct title, time and place."""
+    """The schedule's blocks (lunch, ceremony ...) at their real times, one row per distinct title, time and place. Private blocks are not printed."""
     rows: dict = {}
-    for block in tournament.schedule_blocks.select_related("field").prefetch_related("teams"):
+    for block in tournament.schedule_blocks.filter(is_private=False).select_related("field").prefetch_related("teams"):
         lunch = block.kind == ScheduleBlock.Kind.LUNCH
         start = timezone.localtime(block.lunch_start if lunch and block.lunch_start else block.starts_at)
         end = timezone.localtime(block.lunch_end if lunch and block.lunch_end else block.ends_at)

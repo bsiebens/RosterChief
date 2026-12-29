@@ -139,7 +139,7 @@ def send_due_alerts(now=None) -> int:
             if fresh:
                 where = f" · {match.field.name}" if match.field_id else ""
                 sent += notify(tournament, _team_ids(match), "pre_game", _game_href(match), where=where, **_match_ctx(match))
-        blocks = ScheduleBlock.objects.filter(tournament=tournament, kind=ScheduleBlock.Kind.BLOCK, starts_at__gt=now, starts_at__lte=now + LEAD).prefetch_related("teams").select_related("field")
+        blocks = ScheduleBlock.objects.filter(tournament=tournament, kind=ScheduleBlock.Kind.BLOCK, is_private=False, starts_at__gt=now, starts_at__lte=now + LEAD).prefetch_related("teams").select_related("field")
         for block in blocks:
             _, fresh = TournamentAlertLog.objects.get_or_create(tournament=tournament, kind="block", key=str(block.pk))
             if fresh:

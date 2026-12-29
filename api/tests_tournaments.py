@@ -625,6 +625,25 @@ class TournamentApiTests(TournamentApiCase):
         r = self.as_("operate", "put", f"/{t.pk}/lunch", {"settings": {**body["settings"], "location": " Club bar "}, "days": []})
         self.assertEqual(r.json()["settings"]["location"], "Club bar", r.content)
 
+    def test_private_blocks_show_on_management_only(self):
+        from tournaments.services import printouts
+
+        t = self.make(status="in_progress")
+        a = self.foreign(t, "Alpha")
+        payload = {"title": "Keep free", "starts_at": "2026-09-19T09:00:00Z", "ends_at": "2026-09-19T09:30:00Z", "team_ids": [str(a.pk)], "is_private": True}
+        r = self.as_("operate", "post", f"/{t.pk}/schedule-blocks", payload)
+        self.assertEqual((r.status_code, r.json()["is_private"]), (201, True), r.content)
+        bid = r.json()["id"]
+        self.assertEqual([(b["title"], b["is_private"]) for b in self.as_("operate", "get", f"/{t.pk}/schedule").json()["blocks"]], [("Keep free", True)])
+        public = lambda: [self.call("get", f"/{t.slug}{path}", prefix="/public/tournaments").json()["blocks"] for path in ("/schedule", f"/teams/{a.slug}")]  # noqa: E731
+        self.assertEqual(public(), [[], []])
+        self.assertEqual(printouts._block_rows(t), [])
+        # a patch that does not name it leaves it private; switching it off publishes it
+        self.assertTrue(self.as_("operate", "patch", f"/{t.pk}/schedule-blocks/{bid}", {"title": "Still free"}).json()["is_private"])
+        self.assertFalse(self.as_("operate", "patch", f"/{t.pk}/schedule-blocks/{bid}", {"is_private": False}).json()["is_private"])
+        self.assertEqual([len(blocks) for blocks in public()], [1, 1])
+        self.assertEqual(len(printouts._block_rows(t)), 1)
+
     def test_clear_all_shifts(self):
         t = self.make()
         gen = {"title": "Clock", "location_label": "Box", "starts_at": "2026-09-19T09:00:00Z", "ends_at": "2026-09-19T12:00:00Z", "shift_minutes": 60, "needed_quantity": 2}
@@ -890,10 +909,12 @@ class TournamentApiTests(TournamentApiCase):
         block.teams.add(a)
         lunch = ScheduleBlock.objects.create(tournament=t, title="Lunch", kind="lunch", starts_at=soon, ends_at=soon + datetime.timedelta(hours=1))
         lunch.teams.add(a)
+        private = ScheduleBlock.objects.create(tournament=t, title="Keep free", starts_at=soon, ends_at=soon + datetime.timedelta(hours=1), is_private=True)
+        private.teams.add(a)
         sent = []
         ok = gateways.GatewayResult(gateways.SENT)
         with mock.patch.object(gateways.WebPushGateway, "send", side_effect=lambda target, message, **kw: sent.append((message.title, message.body, message.data["href"])) or ok):
-            self.assertEqual(alerts.send_due_alerts(), 2)  # my game and the block; not the other game, not the lunch
+            self.assertEqual(alerts.send_due_alerts(), 2)  # my game and the block; not the other game, the lunch or the private block
             self.assertEqual(alerts.send_due_alerts(), 0)  # never twice
             self.assertEqual(sorted(x[0] for x in sent), ["Opening over 5 minuten", "Wedstrijd over 5 minuten"])
             sent.clear()
