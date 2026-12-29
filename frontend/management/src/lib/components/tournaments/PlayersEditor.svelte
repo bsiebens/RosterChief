@@ -96,7 +96,7 @@
 			{#if optional}
 				<div class="mt-3">
 					<div class="flex flex-wrap items-center gap-x-3">
-						<span class="label-text">{t('tp.f.lunch_days')}{#if tournament.lunch_price_per_day} <span class="text-muted">({t('tp.lunch.per_day', { price: money(tournament.lunch_price_per_day) })})</span>{/if}</span>
+						<span class="label-text">{t('tp.f.lunch_days')}{#if tournament.lunch_price_per_day}<span class="ml-1 text-muted">({t('tp.lunch.per_day', { price: money(tournament.lunch_price_per_day) })})</span>{/if}</span>
 						<button type="button" class="link text-xs" onclick={() => allDays(p, p.lunch_days.length < tournament.dates.length)}>{p.lunch_days.length < tournament.dates.length ? t('tp.lunch.all') : t('tp.lunch.none')}</button>
 					</div>
 					<div class="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
