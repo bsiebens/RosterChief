@@ -984,15 +984,17 @@ def compute_standings(stage: TournamentStage, *, group: TournamentGroup | None =
     for row in rows.values():
         row["goal_diff"] = row["goals_for"] - row["goals_against"]
 
-    return _ranked(list(rows.values()), tiebreakers)
+    return _ranked(list(rows.values()), tiebreakers, matches)
 
 
-def _ranked(rows: list[dict], tiebreakers: list) -> list[dict]:
+def _ranked(rows: list[dict], tiebreakers: list, matches=None) -> list[dict]:
+    """``matches`` are the games the table is made of: head to head looks at nothing else."""
+    matches = Match.objects.none() if matches is None else matches
     tiebreakers = normalise_tiebreakers(tiebreakers)
     rows.sort(key=lambda row: row["points"], reverse=True)
     ranked: list[dict] = []
     for _points, group in _group_by(rows, key=lambda row: row["points"]):
-        ranked.extend(_break_ties(group, tiebreakers))
+        ranked.extend(_break_ties(group, tiebreakers, matches))
     for index, row in enumerate(ranked, start=1):
         row["rank"] = index
     return ranked
@@ -1017,7 +1019,7 @@ def _criterion_value(row: dict, criterion: str):
     return row.get(criterion, 0)
 
 
-def _break_ties(tied_rows: list[dict], tiebreakers: list[dict]) -> list[dict]:
+def _break_ties(tied_rows: list[dict], tiebreakers: list[dict], matches) -> list[dict]:
     """Orders ``tied_rows`` by the first criterion, then breaks only the teams still level with the rest of the chain."""
     if len(tied_rows) <= 1 or not tiebreakers:
         return tied_rows
@@ -1027,7 +1029,7 @@ def _break_ties(tied_rows: list[dict], tiebreakers: list[dict]) -> list[dict]:
     if criterion == "head_to_head":
         team_ids = {row["team"].id for row in tied_rows}
         mini_table = {row["team"].id: 0 for row in tied_rows}
-        head_to_head_matches = Match.objects.filter(status=Match.Status.COMPLETE, score_home__isnull=False, score_away__isnull=False, home_team_id__in=team_ids, away_team_id__in=team_ids).select_related("home_team", "away_team")
+        head_to_head_matches = matches.filter(home_team_id__in=team_ids, away_team_id__in=team_ids).select_related("home_team", "away_team")
         for match in head_to_head_matches:
             decided = match.winner  # the score, or the shootout when the score is level
             if decided is not None:
@@ -1042,7 +1044,7 @@ def _break_ties(tied_rows: list[dict], tiebreakers: list[dict]) -> list[dict]:
 
     result: list[dict] = []
     for _value, group in _group_by(tied_rows, key=sort_key):
-        result.extend(_break_ties(group, rest))
+        result.extend(_break_ties(group, rest, matches))
     return result
 
 

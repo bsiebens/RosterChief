@@ -1,7 +1,8 @@
-"""Table stages: seeding a knockout from a stage without groups, and home and away games."""
+"""Table stages: seeding a knockout from a stage without groups, home and away games, and the head to head tie-breaker."""
 
 from api.tests_tournaments import TournamentApiCase
 from tournaments.models import Match, TournamentGroup, TournamentStage
+from tournaments.services.scheduling import compute_standings
 
 
 class SeedFromTableStageTests(TournamentApiCase):
@@ -96,3 +97,15 @@ class ReturnGameTests(TournamentApiCase):
 
     def test_custom_has_no_return_games(self):
         self.stage(format="custom")
+
+    def test_head_to_head_ignores_games_of_other_stages(self):
+        ants, bees = self.teams[:2]
+        league = TournamentStage.objects.create(tournament=self.t, name="League", format="round_robin", sequence=1, standings_config={"tiebreakers": [{"criterion": "head_to_head", "direction": "most"}]})
+        final = TournamentStage.objects.create(tournament=self.t, name="Final", format="single_elim", sequence=2)
+        cats, dogs = self.teams[2:]
+        for home, away, score_home, score_away in ((ants, bees, 1, 0), (ants, cats, 0, 1), (bees, dogs, 1, 0)):
+            Match.objects.create(stage=league, home_team=home, away_team=away, score_home=score_home, score_away=score_away, status="complete")
+        for _ in range(2):  # the rematches go the other way
+            Match.objects.create(stage=final, home_team=bees, away_team=ants, score_home=5, score_away=0, status="complete")
+        order = [row["team"].pk for row in compute_standings(league)]
+        self.assertLess(order.index(ants.pk), order.index(bees.pk))
