@@ -1,4 +1,4 @@
-"""Table stages: seeding a knockout from a stage without groups."""
+"""Table stages: seeding a knockout from a stage without groups, and home and away games."""
 
 from api.tests_tournaments import TournamentApiCase
 from tournaments.models import Match, TournamentGroup, TournamentStage
@@ -58,3 +58,41 @@ class SeedFromTableStageTests(TournamentApiCase):
         self.seed(str(self.league.pk))
         self.as_("operate", "post", f"/matches/{self.game.pk}/result", {"score_home": 1, "score_away": 0})
         self.assertEqual(self.as_("operate", "post", f"/{self.t.pk}/stages/{self.league.pk}/next-phase", {}).status_code, 422)
+
+
+class ReturnGameTests(TournamentApiCase):
+    def setUp(self):
+        super().setUp()
+        self.t = self.make()
+        self.teams = [self.foreign(self.t, n) for n in ("Ants", "Bees", "Cats", "Dogs")]
+
+    def stage(self, **data):
+        response = self.as_("operate", "post", f"/{self.t.pk}/stages", {"name": "League", "sequence": 1, "two_legged": True, **data})
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["two_legged"], data["format"] != "custom")
+        return TournamentStage.objects.get(pk=response.json()["id"])
+
+    def generate(self, stage):
+        response = self.as_("operate", "post", f"/{self.t.pk}/stages/{stage.pk}/generate-matches", {})
+        self.assertEqual(response.status_code, 200, response.content)
+        return [(m.home_team_id, m.away_team_id) for m in stage.matches.all()]
+
+    def assert_home_and_away(self, games, pairings):
+        self.assertEqual(len(games), 2 * pairings)
+        self.assertEqual(len(set(games)), len(games))  # never the same way round twice
+        self.assertTrue(all((away, home) in games for home, away in games))
+        self.assertFalse(Match.objects.filter(leg_of__isnull=False).exists())  # separate games, nothing added up
+
+    def test_round_robin(self):
+        self.assert_home_and_away(self.generate(self.stage(format="round_robin")), 6)
+
+    def test_groups(self):
+        self.assert_home_and_away(self.generate(self.stage(format="groups", num_groups=2)), 2)
+
+    def test_swiss_keeps_both_games_in_one_round(self):
+        stage = self.stage(format="swiss", rounds=1)
+        self.assert_home_and_away(self.generate(stage), 2)
+        self.assertEqual({m.round_number for m in stage.matches.all()}, {1})
+
+    def test_custom_has_no_return_games(self):
+        self.stage(format="custom")

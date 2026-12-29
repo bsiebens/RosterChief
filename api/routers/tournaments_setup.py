@@ -79,7 +79,7 @@ def _stage_values(stage: TournamentStage, payload: dict):
     if not knockout and allow_draws is False:
         stage.config["allow_draws"] = False  # "draws allowed" is the default, so only the exception is stored
     two_legged = payload["two_legged"] if payload.get("two_legged") is not None else stored.get("two_legged", False)
-    if knockout and two_legged:
+    if two_legged and merged["format"] != TournamentStage.Format.CUSTOM:  # knockout: two periods added up; table: home and away
         stage.config["two_legged"] = True
     duration = payload["match_duration_minutes"] if "match_duration_minutes" in payload else stored.get("match_duration_minutes")
     if duration:

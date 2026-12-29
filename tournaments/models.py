@@ -573,6 +573,12 @@ class TournamentStage(UUIDModel):
         return self.is_knockout and bool((self.config or {}).get("two_legged"))
 
     @property
+    def plays_return_games(self) -> bool:
+        """Home and away in a table stage: every pairing is two separate games with the sides swapped, each counting on its own
+        (unlike ``is_two_legged``, where a knockout tie adds them up). Not for custom stages, whose games are added by hand."""
+        return not self.is_knockout and self.format != self.Format.CUSTOM and bool((self.config or {}).get("two_legged"))
+
+    @property
     def match_minutes(self) -> int:
         """How long a game of this stage takes: its own setting, else the tournament's default."""
         return int((self.config or {}).get("match_duration_minutes") or self.tournament.default_match_duration_minutes)

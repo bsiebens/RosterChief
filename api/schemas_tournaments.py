@@ -250,7 +250,7 @@ class StageIn(Schema):
     num_groups: int | None = Field(None, ge=1, le=1000)
     placement: bool = False  # single or double elimination only: keep playing for every place, so each team ends with a final rank
     allow_draws: bool = True  # table stages only: a level game may stay level; knockouts always need a winner
-    two_legged: bool = False  # knockouts: every tie is two games, the scores added together
+    two_legged: bool = False  # knockouts: every tie is two games added together; table stages (not custom): home and away, each game counting
     match_duration_minutes: int | None = Field(None, ge=5, le=600)  # game length of this stage; blank = the tournament's
     penalty_shots: bool | None = None  # when draws are not allowed: decide a level game with penalty shots (default on for knockouts)
     points_win: int = Field(3, ge=0, le=1000)

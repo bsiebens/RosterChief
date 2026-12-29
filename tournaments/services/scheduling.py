@@ -180,9 +180,17 @@ def sync_first_leg(match: Match) -> None:
         leg.save(update_fields=list(_LEG_COPIED))
 
 
+def _table_rounds(stage, entries):
+    """The round robin rounds of ``entries``; with return games, the same rounds again with home and away swapped."""
+    rounds = round_robin_pairings(entries)
+    if stage.plays_return_games:
+        rounds += [[(away, home) for home, away in pairs] for pairs in rounds]
+    return rounds
+
+
 def _generate_round_robin(stage, entries):
     matches = []
-    for round_number, pairs in enumerate(round_robin_pairings(entries), start=1):
+    for round_number, pairs in enumerate(_table_rounds(stage, entries), start=1):
         for sequence, (home, away) in enumerate(pairs):
             matches.append(Match(stage=stage, round_number=round_number, sequence=sequence, home_team=home, away_team=away))
     return Match.objects.bulk_create(matches)
@@ -197,7 +205,7 @@ def _generate_groups(stage, entries):
     matches = []
     for group_index, group_entries in enumerate(seeded_groups):
         group = TournamentGroup.objects.create(stage=stage, name=_("Group %(letter)s") % {"letter": chr(ord("A") + group_index)}, sequence=group_index)
-        for round_number, pairs in enumerate(round_robin_pairings(group_entries), start=1):
+        for round_number, pairs in enumerate(_table_rounds(stage, group_entries), start=1):
             for sequence, (home, away) in enumerate(pairs):
                 matches.append(Match(stage=stage, group=group, round_number=round_number, sequence=sequence, home_team=home, away_team=away))
     return Match.objects.bulk_create(matches)
@@ -334,6 +342,8 @@ def generate_next_swiss_round(stage: TournamentStage, *, entries: list | None = 
         half = len(entries) // 2
         pairs = list(zip(entries[:half], entries[half:], strict=False))
 
+    if stage.plays_return_games:  # both games belong to the same Swiss round, so the configured round count keeps its meaning
+        pairs += [(away, home) for home, away in pairs]
     matches = [Match(stage=stage, round_number=next_round_number, sequence=sequence, home_team=home, away_team=away) for sequence, (home, away) in enumerate(pairs)]
     return Match.objects.bulk_create(matches)
 
