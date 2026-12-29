@@ -123,6 +123,8 @@ export type MatchDoc = {
 	score_home: number | null;
 	score_away: number | null;
 	went_to_overtime: boolean;
+	/** The name a scorekeeper typed; blank when staff entered the result. */
+	result_entered_by?: string;
 	penalty_home: number | null;
 	penalty_away: number | null;
 	home_team: TTeamRef | null;
@@ -174,6 +176,8 @@ export type GameTimeline = {
 	ice_hockey: boolean;
 	penalty_codes: { code: string; name: string }[];
 	penalty_lengths: string[];
+	/** The extra per-match numbers that are typed in with the final score. */
+	manual_attributes: { key: string; name: string }[];
 	rosters: { home: RosterPerson[]; away: RosterPerson[] };
 };
 /** One step of a stage's ranking chain: `criterion` is a built-in name or `attr:<key>` for a match statistic. */

@@ -468,7 +468,7 @@
 											<span class="mt-1 flex flex-wrap items-center gap-1">
 												<span class="badge badge-sm badge-outline">{t(`tn.format.${s.format}`)}</span>
 												{#if s.placement}<span class="badge badge-sm badge-info">{t('tn.setup.full_ranking')}</span>{/if}
-												{#if s.two_legged}<span class="badge badge-sm badge-info">{t('tn.setup.two_legs_badge')}</span>{/if}
+												{#if s.two_legged}<span class="badge badge-sm badge-info">{t(isKnockout(s) ? 'tn.setup.two_legs_badge' : 'tn.setup.return_badge')}</span>{/if}
 												{#if s.match_duration_minutes}<span class="badge badge-sm badge-outline">{s.match_duration_minutes} min</span>{/if}
 												<span class="badge badge-sm {s.status === 'active' ? 'badge-success' : s.status === 'complete' ? 'badge-neutral' : 'badge-ghost'}">{t(`tn.stage_status.${s.status}`)}</span>
 											</span>
@@ -519,8 +519,8 @@
 								{#if i < stageList.length - 1}
 									<div class="flex flex-col items-center justify-center gap-1.5 px-2 py-1 text-muted md:w-28">
 										<ArrowRight size={20} class="rotate-90 md:rotate-0" aria-hidden="true" />
-										{#if s.format === 'groups' && isKnockout(stageList[i + 1])}<span class="text-center text-[11px] leading-tight">{t('tn.setup.feeds_advance')}</span>{/if}
-										{#if canOperate && s.format === 'groups'}
+										{#if !isKnockout(s) && isKnockout(stageList[i + 1])}<span class="text-center text-[11px] leading-tight">{t('tn.setup.feeds_advance')}</span>{/if}
+										{#if canOperate && !isKnockout(s) && (s.format === 'groups' || isKnockout(stageList[i + 1]))}
 											<a class="btn btn-outline btn-xs mt-1 w-full whitespace-nowrap" href="{TBASE}/{tn.id}/stages/{s.id}/next-phase">{t('tn.setup.next_phase')}</a>
 										{/if}
 									</div>
@@ -773,6 +773,15 @@
 			</div>
 		{:else}
 			<div class="grid gap-3 rounded-lg border border-line p-3">
+				{#if sf.format !== 'custom'}
+					<label class="flex cursor-pointer items-start gap-3">
+						<input type="checkbox" class="checkbox mt-0.5" bind:checked={sf.two_legged} />
+						<span class="min-w-0">
+							<span class="block text-sm font-semibold text-ink">{t('tn.setup.return_games')}</span>
+							<span class="block text-xs text-muted">{t('tn.setup.return_games_help')}</span>
+						</span>
+					</label>
+				{/if}
 				<label class="flex cursor-pointer items-start gap-3">
 					<input type="checkbox" class="checkbox mt-0.5" bind:checked={sf.allow_draws} />
 					<span class="min-w-0">

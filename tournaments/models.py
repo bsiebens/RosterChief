@@ -481,6 +481,24 @@ class BreakRule(UUIDModel):
         return f"{scope}: {trigger}, {gap} ({mode})"
 
 
+def _generate_scorekeeper_pin() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+class TournamentScorekeeper(UUIDModel):
+    """The link that lets someone without an account keep score on one field (``tournaments.services.scorekeeper``). Deleting the row
+    revokes the link and every session opened with it. The PIN is stored readable on purpose: organisers look it up on the day."""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name="scorekeepers", verbose_name=_("tournament"))
+    field = models.OneToOneField("TournamentField", on_delete=models.CASCADE, related_name="scorekeeper", verbose_name=_("field"))
+    token = models.CharField(_("token"), max_length=64, unique=True, default=_generate_status_token, editable=False)
+    pin = models.CharField(_("PIN"), max_length=6, default=_generate_scorekeeper_pin, editable=False)
+
+    class Meta:
+        verbose_name = _("scorekeeper link")
+        verbose_name_plural = _("scorekeeper links")
+
+
 class TournamentStage(UUIDModel):
     """One phase of a tournament's format -- "Group Stage", then "Final Four".
     Not itself club-scoped -- its club is reached through ``tournament``.
@@ -530,6 +548,20 @@ class TournamentStage(UUIDModel):
         return self.format in (self.Format.SINGLE_ELIM, self.Format.DOUBLE_ELIM)
 
     @property
+    def ranks_as_one_group(self) -> bool:
+        """A table stage without groups (round robin, Swiss, custom): for seeding and "next phase" the whole stage is one group. That
+        group is a placeholder, made when a later stage is first seeded from it; no match is ever assigned to it."""
+        return not self.is_knockout and self.format != self.Format.GROUPS
+
+    @property
+    def is_finished(self) -> bool:
+        """Every game is played, and a Swiss stage has had all its rounds."""
+        matches = list(self.matches.values_list("status", "round_number"))
+        if not matches or any(status != Match.Status.COMPLETE for status, _round in matches):
+            return False
+        return self.format != self.Format.SWISS or len({number for _status, number in matches}) >= int((self.config or {}).get("rounds") or 0)
+
+    @property
     def allows_draws(self) -> bool:
         """Whether a game of this stage may end level. A knockout never can (someone has to advance); a table stage can unless its
         setting says otherwise."""
@@ -539,6 +571,12 @@ class TournamentStage(UUIDModel):
     def is_two_legged(self) -> bool:
         """Knockout ties played back and forth: two games per tie, the two scores added together."""
         return self.is_knockout and bool((self.config or {}).get("two_legged"))
+
+    @property
+    def plays_return_games(self) -> bool:
+        """Home and away in a table stage: every pairing is two separate games with the sides swapped, each counting on its own
+        (unlike ``is_two_legged``, where a knockout tie adds them up). Not for custom stages, whose games are added by hand."""
+        return not self.is_knockout and self.format != self.Format.CUSTOM and bool((self.config or {}).get("two_legged"))
 
     @property
     def match_minutes(self) -> int:
@@ -564,6 +602,11 @@ class TournamentGroup(UUIDModel):
         verbose_name = _("tournament group")
         verbose_name_plural = _("tournament groups")
         ordering = ["stage", "sequence"]
+
+    @property
+    def ranked_matches(self):
+        """The games this group's ranking is made of: its own, or all of the stage's for a whole-stage placeholder."""
+        return self.stage.matches.all() if self.stage.ranks_as_one_group else self.matches.all()
 
     def __str__(self):
         return f"{self.stage} - {self.name}"
@@ -931,6 +974,9 @@ class Match(UUIDModel):
     home_source_rank = models.PositiveSmallIntegerField(_("home source rank"), null=True, blank=True)
     away_source_group = models.ForeignKey(TournamentGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name="feeds_away_rank", verbose_name=_("away source group"))
     away_source_rank = models.PositiveSmallIntegerField(_("away source rank"), null=True, blank=True)
+
+    #: The name a scorekeeper (field link, no account) typed, when they entered the final score. Blank when staff did.
+    result_entered_by = models.CharField(_("result entered by"), max_length=80, blank=True, editable=False)
 
     #: A two-legged tie ("back and forth") is two rows: the bracket match itself is the second leg (later rounds feed from it), and the
     #: first leg points at it. Both carry the same teams/sources; the tie's result is the two scores added together.

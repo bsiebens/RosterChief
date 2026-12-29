@@ -95,14 +95,14 @@ def standings_doc(tournament) -> dict:
 
 
 def stages_doc(tournament, *, with_flags=False) -> list[dict]:
-    """Every match grouped by stage then round. ``with_flags`` adds what the results page needs: a finished groups stage that others
+    """Every match grouped by stage then round. ``with_flags`` adds what the results page needs: a finished table stage that others
     depend on can ``ready_for_next_phase``; a Swiss stage whose last round is in can ``swiss_ready_for_next_round``."""
     out = []
     for stage, matches in itertools.groupby(c.stage_matches(tournament), key=lambda m: m.stage):
         doc = {"stage": c.stage_summary(stage), "rounds": c.round_groups(list(matches))}
         if with_flags:
             has_dependents = Match.objects.filter(Q(home_source_group__stage=stage) | Q(away_source_group__stage=stage)).exists()
-            doc["ready_for_next_phase"] = stage.format == TournamentStage.Format.GROUPS and has_dependents and stage.matches.exists() and not stage.matches.exclude(status=Match.Status.COMPLETE).exists()
+            doc["ready_for_next_phase"] = not stage.is_knockout and has_dependents and stage.is_finished
             doc["swiss_ready_for_next_round"] = False
             if stage.format == TournamentStage.Format.SWISS and doc["rounds"]:
                 last = doc["rounds"][-1]
@@ -288,7 +288,11 @@ def _decided_result(match, payload) -> tuple[int | None, int | None]:
 @router.post("/matches/{match_id}/result", summary="Enter the final score; later bracket slots fill in from it", operation_id="tournaments_match_result")
 def result(request, match_id: uuid.UUID, payload: ResultIn):
     c.gate_operate(request)
-    match = _match(match_id)
+    return record_score(_match(match_id), payload)
+
+
+def record_score(match: Match, payload: ResultIn, entered_by: str = "") -> dict:
+    """Store a final score and advance the bracket. ``entered_by`` is the name of a scorekeeper, blank for staff."""
     if match.home_team_id is None or match.away_team_id is None:
         raise Invalid("Both teams must be known before a score can be recorded.", {"detail": ["Both teams must be known before a score can be recorded."]}, code="teams_unknown")
     values = _manual_values(match.stage.tournament, payload.attributes)
@@ -297,11 +301,13 @@ def result(request, match_id: uuid.UUID, payload: ResultIn):
         updated = svc.record_result(
             match, score_home=payload.score_home, score_away=payload.score_away, went_to_overtime=payload.went_to_overtime, penalty_home=penalty_home, penalty_away=penalty_away
         )  # fmt: skip
+        match.result_entered_by = entered_by
+        match.save(update_fields=["result_entered_by"])
         for attribute, value in values:
             MatchAttributeValue.objects.update_or_create(match=match, attribute=attribute, defaults={"home_value": value.home, "away_value": value.away})
     if match.leg_of_id is None:  # the end of a game, not of its first period
         alerts.after_commit(alerts.game_ended, match.pk)
-    return {"match": c.match_out(_match(match_id)), "updated_match_ids": [m.pk for m in updated]}
+    return {"match": c.match_out(_match(match.pk)), "updated_match_ids": [m.pk for m in updated]}
 
 
 class GoaliesIn(Schema):
@@ -327,7 +333,10 @@ def _set_goalies(match, payload: GoaliesIn) -> None:
 @router.post("/matches/{match_id}/start", summary="Start a game: it goes live; the goalies in goal can be marked", operation_id="tournaments_match_start")
 def start(request, match_id: uuid.UUID, payload: GoaliesIn | None = None):
     c.gate_operate(request)
-    match = _match(match_id)
+    return start_match(_match(match_id), payload)
+
+
+def start_match(match: Match, payload: GoaliesIn | None) -> dict:
     if match.status != Match.Status.SCHEDULED:
         raise Conflict("This game has already been started.", "already_started")
     if match.home_team_id is None or match.away_team_id is None:
@@ -338,7 +347,7 @@ def start(request, match_id: uuid.UUID, payload: GoaliesIn | None = None):
     match.save(update_fields=["status", "home_goalie", "away_goalie"])
     if match.first_leg is None:  # followers hear about the start of a game once, not again for its second period
         alerts.after_commit(alerts.game_started, match.pk)
-    return c.match_out(_match(match_id))
+    return c.match_out(_match(match.pk))
 
 
 @router.put("/matches/{match_id}/goalies", summary="Mark the goalies in goal", operation_id="tournaments_match_goalies")

@@ -180,9 +180,17 @@ def sync_first_leg(match: Match) -> None:
         leg.save(update_fields=list(_LEG_COPIED))
 
 
+def _table_rounds(stage, entries):
+    """The round robin rounds of ``entries``; with return games, the same rounds again with home and away swapped."""
+    rounds = round_robin_pairings(entries)
+    if stage.plays_return_games:
+        rounds += [[(away, home) for home, away in pairs] for pairs in rounds]
+    return rounds
+
+
 def _generate_round_robin(stage, entries):
     matches = []
-    for round_number, pairs in enumerate(round_robin_pairings(entries), start=1):
+    for round_number, pairs in enumerate(_table_rounds(stage, entries), start=1):
         for sequence, (home, away) in enumerate(pairs):
             matches.append(Match(stage=stage, round_number=round_number, sequence=sequence, home_team=home, away_team=away))
     return Match.objects.bulk_create(matches)
@@ -197,7 +205,7 @@ def _generate_groups(stage, entries):
     matches = []
     for group_index, group_entries in enumerate(seeded_groups):
         group = TournamentGroup.objects.create(stage=stage, name=_("Group %(letter)s") % {"letter": chr(ord("A") + group_index)}, sequence=group_index)
-        for round_number, pairs in enumerate(round_robin_pairings(group_entries), start=1):
+        for round_number, pairs in enumerate(_table_rounds(stage, group_entries), start=1):
             for sequence, (home, away) in enumerate(pairs):
                 matches.append(Match(stage=stage, group=group, round_number=round_number, sequence=sequence, home_team=home, away_team=away))
     return Match.objects.bulk_create(matches)
@@ -334,6 +342,8 @@ def generate_next_swiss_round(stage: TournamentStage, *, entries: list | None = 
         half = len(entries) // 2
         pairs = list(zip(entries[:half], entries[half:], strict=False))
 
+    if stage.plays_return_games:  # both games belong to the same Swiss round, so the configured round count keeps its meaning
+        pairs += [(away, home) for home, away in pairs]
     matches = [Match(stage=stage, round_number=next_round_number, sequence=sequence, home_team=home, away_team=away) for sequence, (home, away) in enumerate(pairs)]
     return Match.objects.bulk_create(matches)
 
@@ -812,15 +822,13 @@ def field_timeline(tournament) -> list[dict]:
             if cursor < window_end:
                 slots.append(_gap_slot(cursor, window_end, blackout_rules))
 
-            # Absolute-positioning offset, one running total per day -- kept
-            # here rather than computed in the template, which has no way to
-            # accumulate a value across a loop.
-            top_px = 0
+            # Each slot sits at its own start time, not stacked on the one before: the first game may start well after the window
+            # opens, and has no gap slot in front of it.
             for slot in slots:
-                slot["top_px"] = top_px
-                top_px += slot["height_px"]
+                slot["top_px"] = _px_offset((slot["start"] - window_start).total_seconds() / 60)
+            height_px = max((slot["top_px"] + slot["height_px"] for slot in slots), default=0)
 
-            days.append({"date": window_start.date(), "start": window_start, "end": window_end, "slots": slots, "height_px": top_px, "hour_marks": _hour_marks(window_start, window_end)})
+            days.append({"date": window_start.date(), "start": window_start, "end": window_end, "slots": slots, "height_px": height_px, "hour_marks": _hour_marks(window_start, window_end)})
 
         result.append({"field": field, "rules": field_rules, "days": days})
 
@@ -924,7 +932,7 @@ def compute_standings(stage: TournamentStage, *, group: TournamentGroup | None =
     attribute_keys = list(MatchAttribute.objects.filter(tournament_id=stage.tournament_id).values_list("key", flat=True))
 
     matches = stage.matches.filter(status=Match.Status.COMPLETE, score_home__isnull=False, score_away__isnull=False)
-    if group is not None:
+    if group is not None and not stage.ranks_as_one_group:
         matches = matches.filter(group=group)
 
     rows: dict = {}
@@ -974,15 +982,17 @@ def compute_standings(stage: TournamentStage, *, group: TournamentGroup | None =
     for row in rows.values():
         row["goal_diff"] = row["goals_for"] - row["goals_against"]
 
-    return _ranked(list(rows.values()), tiebreakers)
+    return _ranked(list(rows.values()), tiebreakers, matches)
 
 
-def _ranked(rows: list[dict], tiebreakers: list) -> list[dict]:
+def _ranked(rows: list[dict], tiebreakers: list, matches=None) -> list[dict]:
+    """``matches`` are the games the table is made of: head to head looks at nothing else."""
+    matches = Match.objects.none() if matches is None else matches
     tiebreakers = normalise_tiebreakers(tiebreakers)
     rows.sort(key=lambda row: row["points"], reverse=True)
     ranked: list[dict] = []
     for _points, group in _group_by(rows, key=lambda row: row["points"]):
-        ranked.extend(_break_ties(group, tiebreakers))
+        ranked.extend(_break_ties(group, tiebreakers, matches))
     for index, row in enumerate(ranked, start=1):
         row["rank"] = index
     return ranked
@@ -1007,7 +1017,7 @@ def _criterion_value(row: dict, criterion: str):
     return row.get(criterion, 0)
 
 
-def _break_ties(tied_rows: list[dict], tiebreakers: list[dict]) -> list[dict]:
+def _break_ties(tied_rows: list[dict], tiebreakers: list[dict], matches) -> list[dict]:
     """Orders ``tied_rows`` by the first criterion, then breaks only the teams still level with the rest of the chain."""
     if len(tied_rows) <= 1 or not tiebreakers:
         return tied_rows
@@ -1017,7 +1027,7 @@ def _break_ties(tied_rows: list[dict], tiebreakers: list[dict]) -> list[dict]:
     if criterion == "head_to_head":
         team_ids = {row["team"].id for row in tied_rows}
         mini_table = {row["team"].id: 0 for row in tied_rows}
-        head_to_head_matches = Match.objects.filter(status=Match.Status.COMPLETE, score_home__isnull=False, score_away__isnull=False, home_team_id__in=team_ids, away_team_id__in=team_ids).select_related("home_team", "away_team")
+        head_to_head_matches = matches.filter(home_team_id__in=team_ids, away_team_id__in=team_ids).select_related("home_team", "away_team")
         for match in head_to_head_matches:
             decided = match.winner  # the score, or the shootout when the score is level
             if decided is not None:
@@ -1032,7 +1042,7 @@ def _break_ties(tied_rows: list[dict], tiebreakers: list[dict]) -> list[dict]:
 
     result: list[dict] = []
     for _value, group in _group_by(tied_rows, key=sort_key):
-        result.extend(_break_ties(group, rest))
+        result.extend(_break_ties(group, rest, matches))
     return result
 
 
@@ -1084,6 +1094,11 @@ def group_standings_preview(group: TournamentGroup) -> list[dict]:
     return standings
 
 
+def phase_started(matches) -> bool:
+    """Whether a game has been played, or is being played, in any stage that ``matches`` belong to. Byes (walkovers) don't count."""
+    return Match.objects.filter(stage_id__in={match.stage_id for match in matches}, status__in=(Match.Status.IN_PROGRESS, Match.Status.COMPLETE)).exists()
+
+
 def resolve_group_slots(group: TournamentGroup, *, team_order: list | None = None) -> tuple[list[Match], list[str]]:
     """ "Start next phase"'s own confirm step: pushes ``group``'s final
     standings into every downstream slot that sources from it (the
@@ -1109,7 +1124,8 @@ def resolve_group_slots(group: TournamentGroup, *, team_order: list | None = Non
     ``conflicts`` is a list of human-readable violation strings for the view
     to flash as a warning. Never blocks the resolve itself -- the standings
     are locked in either way, staff just get told to look at the schedule."""
-    if group.matches.exclude(status=Match.Status.COMPLETE).exists():
+    unfinished = not group.stage.is_finished if group.stage.ranks_as_one_group else group.matches.exclude(status=Match.Status.COMPLETE).exists()
+    if unfinished:
         raise SchedulingError(_("Not every match in this group is complete yet."))
 
     if team_order is not None:
@@ -1119,6 +1135,16 @@ def resolve_group_slots(group: TournamentGroup, *, team_order: list | None = Non
         by_rank = {row["rank"]: row["team"] for row in standings}
 
     dependents = {match.pk: match for match in Match.objects.filter(Q(home_source_group=group) | Q(away_source_group=group)).select_related("field", "stage__tournament")}
+    # Once the phase being fed has started, a team that is in place stays there. A slot that is still empty may be filled: with several
+    # groups, one group's games can be under way before another group is confirmed.
+    if phase_started(dependents.values()):
+        for dependent in dependents.values():
+            for side in ("home", "away"):
+                placed = getattr(dependent, f"{side}_team_id")
+                team = by_rank.get(getattr(dependent, f"{side}_source_rank"))
+                if getattr(dependent, f"{side}_source_group_id") == group.id and placed is not None and placed != getattr(team, "pk", None):
+                    raise SchedulingError(_("The next phase has already started, so its teams can't be changed any more."))
+
     for dependent in dependents.values():
         if dependent.home_source_group_id == group.id:
             dependent.home_team = by_rank.get(dependent.home_source_rank)

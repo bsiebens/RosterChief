@@ -4,6 +4,8 @@ import type { PageServerLoad } from './$types';
 
 export type NextPhase = {
 	stage: { id: string; name: string };
+	/** The fed phase is under way and nothing is left to fill. */
+	locked: boolean;
 	groups: {
 		group: { id: string; name: string } | null;
 		standings: {

@@ -1,0 +1,143 @@
+"""Tournament scheduling and table stages: seeding a knockout from a stage without groups, home and away games, and the head to head tie-breaker."""
+
+import datetime
+
+from django.utils import timezone
+
+from api.tests_tournaments import TournamentApiCase
+from tournaments.models import Match, TournamentDay, TournamentField, TournamentGroup, TournamentStage
+from tournaments.services.scheduling import PX_PER_MINUTE, compute_standings, field_timeline
+
+
+class SeedFromTableStageTests(TournamentApiCase):
+    def setUp(self):
+        super().setUp()
+        self.t = self.make()
+        self.league = TournamentStage.objects.create(tournament=self.t, name="League", format=TournamentStage.Format.ROUND_ROBIN, sequence=1)
+        self.final = TournamentStage.objects.create(tournament=self.t, name="Final", format=TournamentStage.Format.SINGLE_ELIM, sequence=2)
+        self.teams = [self.foreign(self.t, n) for n in ("Ants", "Bees")]
+        self.game = Match.objects.create(stage=self.league, home_team=self.teams[0], away_team=self.teams[1])
+
+    def form(self):
+        return self.as_("operate", "get", f"/{self.t.pk}/stages/{self.final.pk}/seed").json()
+
+    def seed(self, source, ranks=(1, 2)):
+        slots = [{"type": "group", "group_id": source, "rank": rank} for rank in ranks]
+        return self.as_("operate", "post", f"/{self.t.pk}/stages/{self.final.pk}/seed", {"slots": slots})
+
+    def test_the_stage_is_offered_and_fills_the_knockout_after_next_phase(self):
+        (source,) = self.form()["groups"]
+        self.assertEqual((source["name"], source["stage_id"]), ("League", str(self.league.pk)))
+        self.assertFalse(TournamentGroup.objects.exists())  # looking makes nothing
+        self.assertEqual(self.seed(source["id"]).status_code, 200)
+        final = self.final.matches.get()
+        self.assertEqual(final.home_display, "1st of League")
+        self.assertEqual(TournamentGroup.objects.count(), 1)
+        self.assertIsNone(Match.objects.get(pk=self.game.pk).group_id)
+        self.assertEqual([g["name"] for g in self.form()["groups"]], ["League"])  # still listed once
+
+        url = f"/{self.t.pk}/stages/{self.league.pk}/next-phase"
+        self.assertEqual(self.as_("operate", "post", url, {}).status_code, 422)  # not played yet
+        self.as_("operate", "post", f"/matches/{self.game.pk}/result", {"score_home": 0, "score_away": 3})
+        scores = self.as_("operate", "get", f"/{self.t.pk}/scores").json()
+        self.assertTrue(scores["stages"][0]["ready_for_next_phase"])
+        self.assertEqual([r["team"]["name"] for r in self.as_("operate", "get", url).json()["groups"][0]["standings"]], ["Bees", "Ants"])
+        self.assertEqual(self.as_("operate", "post", url, {}).status_code, 200)
+        final.refresh_from_db()
+        self.assertEqual((final.home_team, final.away_team), (self.teams[1], self.teams[0]))
+
+    def test_teams_are_final_once_the_next_phase_has_started(self):
+        self.seed(str(self.league.pk))
+        self.as_("operate", "post", f"/matches/{self.game.pk}/result", {"score_home": 2, "score_away": 0})
+        url = f"/{self.t.pk}/stages/{self.league.pk}/next-phase"
+        self.as_("operate", "post", url, {})
+        final = self.final.matches.get()
+        self.assertFalse(self.as_("operate", "get", url).json()["locked"])
+        self.as_("operate", "post", f"/matches/{final.pk}/start", {})
+        self.assertTrue(self.as_("operate", "get", url).json()["locked"])
+        group = TournamentGroup.objects.get()
+        swapped = {"order": {str(group.pk): [str(self.teams[1].pk), str(self.teams[0].pk)]}}
+        self.assertEqual(self.as_("operate", "post", url, swapped).status_code, 422)
+        final.refresh_from_db()
+        self.assertEqual((final.home_team, final.away_team), (self.teams[0], self.teams[1]))
+        self.assertEqual(self.as_("operate", "post", url, {}).status_code, 200)  # the same order changes nothing
+
+    def test_refused_seed_leaves_nothing(self):
+        self.assertEqual(self.seed(str(self.league.pk), ranks=(1, 1)).status_code, 422)
+        self.assertFalse(TournamentGroup.objects.exists())
+
+    def test_renaming_follows_and_a_seeded_from_stage_keeps_its_format(self):
+        self.seed(str(self.league.pk))
+        url = f"/{self.t.pk}/stages/{self.league.pk}"
+        self.assertEqual(self.as_("operate", "patch", url, {"name": "Pool"}).status_code, 200)
+        self.assertEqual(self.final.matches.get().home_display, "1st of Pool")
+        self.assertEqual(self.as_("operate", "patch", url, {"format": "groups", "num_groups": 2}).status_code, 409)
+
+    def test_swiss_needs_all_its_rounds(self):
+        self.league.format, self.league.config = TournamentStage.Format.SWISS, {"rounds": 2}
+        self.league.save()
+        self.seed(str(self.league.pk))
+        self.as_("operate", "post", f"/matches/{self.game.pk}/result", {"score_home": 1, "score_away": 0})
+        self.assertEqual(self.as_("operate", "post", f"/{self.t.pk}/stages/{self.league.pk}/next-phase", {}).status_code, 422)
+
+
+class ReturnGameTests(TournamentApiCase):
+    def setUp(self):
+        super().setUp()
+        self.t = self.make()
+        self.teams = [self.foreign(self.t, n) for n in ("Ants", "Bees", "Cats", "Dogs")]
+
+    def stage(self, **data):
+        response = self.as_("operate", "post", f"/{self.t.pk}/stages", {"name": "League", "sequence": 1, "two_legged": True, **data})
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["two_legged"], data["format"] != "custom")
+        return TournamentStage.objects.get(pk=response.json()["id"])
+
+    def generate(self, stage):
+        response = self.as_("operate", "post", f"/{self.t.pk}/stages/{stage.pk}/generate-matches", {})
+        self.assertEqual(response.status_code, 200, response.content)
+        return [(m.home_team_id, m.away_team_id) for m in stage.matches.all()]
+
+    def assert_home_and_away(self, games, pairings):
+        self.assertEqual(len(games), 2 * pairings)
+        self.assertEqual(len(set(games)), len(games))  # never the same way round twice
+        self.assertTrue(all((away, home) in games for home, away in games))
+        self.assertFalse(Match.objects.filter(leg_of__isnull=False).exists())  # separate games, nothing added up
+
+    def test_round_robin(self):
+        self.assert_home_and_away(self.generate(self.stage(format="round_robin")), 6)
+
+    def test_groups(self):
+        self.assert_home_and_away(self.generate(self.stage(format="groups", num_groups=2)), 2)
+
+    def test_swiss_keeps_both_games_in_one_round(self):
+        stage = self.stage(format="swiss", rounds=1)
+        self.assert_home_and_away(self.generate(stage), 2)
+        self.assertEqual({m.round_number for m in stage.matches.all()}, {1})
+
+    def test_custom_has_no_return_games(self):
+        self.stage(format="custom")
+
+    def test_head_to_head_ignores_games_of_other_stages(self):
+        ants, bees = self.teams[:2]
+        league = TournamentStage.objects.create(tournament=self.t, name="League", format="round_robin", sequence=1, standings_config={"tiebreakers": [{"criterion": "head_to_head", "direction": "most"}]})
+        final = TournamentStage.objects.create(tournament=self.t, name="Final", format="single_elim", sequence=2)
+        cats, dogs = self.teams[2:]
+        for home, away, score_home, score_away in ((ants, bees, 1, 0), (ants, cats, 0, 1), (bees, dogs, 1, 0)):
+            Match.objects.create(stage=league, home_team=home, away_team=away, score_home=score_home, score_away=score_away, status="complete")
+        for _ in range(2):  # the rematches go the other way
+            Match.objects.create(stage=final, home_team=bees, away_team=ants, score_home=5, score_away=0, status="complete")
+        order = [row["team"].pk for row in compute_standings(league)]
+        self.assertLess(order.index(ants.pk), order.index(bees.pk))
+
+
+class BoardPositionTests(TournamentApiCase):
+    def test_the_first_game_of_a_day_sits_at_its_own_time(self):
+        t = self.make()
+        TournamentDay.objects.create(tournament=t, date=t.start_date, starts_at=datetime.time(9, 0), ends_at=datetime.time(18, 0))
+        field = TournamentField.objects.create(tournament=t, name="Rink", availability=[{"date": t.start_date.isoformat(), "start": "09:00", "end": "18:00"}])
+        stage = TournamentStage.objects.create(tournament=t, name="League", format="round_robin", sequence=1)
+        start = timezone.make_aware(datetime.datetime.combine(t.start_date, datetime.time(10, 20)))
+        Match.objects.create(stage=stage, field=field, scheduled_start=start)
+        slots = field_timeline(t)[0]["days"][0]["slots"]
+        self.assertEqual((slots[0]["type"], slots[0]["top_px"]), ("match", round(80 * PX_PER_MINUTE)))

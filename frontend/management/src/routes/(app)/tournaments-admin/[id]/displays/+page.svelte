@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, Copy, ExternalLink, Printer } from '@lucide/svelte';
 	import Field from '#lib/components/Field.svelte';
+	import ScorekeeperLinks from '#lib/components/tournaments/ScorekeeperLinks.svelte';
 	import { statusPill } from '#lib/components/tournaments/headerBadge.svelte';
 	import { usePageHeader } from '#lib/header.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
@@ -73,4 +74,6 @@
 			</ul>
 		</div>
 	</section>
+
+	<ScorekeeperLinks tournamentId={tn.id} publicPath={tn.public_path} rows={data.scorekeepers} />
 </div>
