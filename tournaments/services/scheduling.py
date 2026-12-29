@@ -924,7 +924,7 @@ def compute_standings(stage: TournamentStage, *, group: TournamentGroup | None =
     attribute_keys = list(MatchAttribute.objects.filter(tournament_id=stage.tournament_id).values_list("key", flat=True))
 
     matches = stage.matches.filter(status=Match.Status.COMPLETE, score_home__isnull=False, score_away__isnull=False)
-    if group is not None:
+    if group is not None and not stage.ranks_as_one_group:
         matches = matches.filter(group=group)
 
     rows: dict = {}
@@ -1109,7 +1109,8 @@ def resolve_group_slots(group: TournamentGroup, *, team_order: list | None = Non
     ``conflicts`` is a list of human-readable violation strings for the view
     to flash as a warning. Never blocks the resolve itself -- the standings
     are locked in either way, staff just get told to look at the schedule."""
-    if group.matches.exclude(status=Match.Status.COMPLETE).exists():
+    unfinished = not group.stage.is_finished if group.stage.ranks_as_one_group else group.matches.exclude(status=Match.Status.COMPLETE).exists()
+    if unfinished:
         raise SchedulingError(_("Not every match in this group is complete yet."))
 
     if team_order is not None:

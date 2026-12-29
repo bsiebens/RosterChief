@@ -548,6 +548,20 @@ class TournamentStage(UUIDModel):
         return self.format in (self.Format.SINGLE_ELIM, self.Format.DOUBLE_ELIM)
 
     @property
+    def ranks_as_one_group(self) -> bool:
+        """A table stage without groups (round robin, Swiss, custom): for seeding and "next phase" the whole stage is one group. That
+        group is a placeholder, made when a later stage is first seeded from it; no match is ever assigned to it."""
+        return not self.is_knockout and self.format != self.Format.GROUPS
+
+    @property
+    def is_finished(self) -> bool:
+        """Every game is played, and a Swiss stage has had all its rounds."""
+        matches = list(self.matches.values_list("status", "round_number"))
+        if not matches or any(status != Match.Status.COMPLETE for status, _round in matches):
+            return False
+        return self.format != self.Format.SWISS or len({number for _status, number in matches}) >= int((self.config or {}).get("rounds") or 0)
+
+    @property
     def allows_draws(self) -> bool:
         """Whether a game of this stage may end level. A knockout never can (someone has to advance); a table stage can unless its
         setting says otherwise."""
@@ -582,6 +596,11 @@ class TournamentGroup(UUIDModel):
         verbose_name = _("tournament group")
         verbose_name_plural = _("tournament groups")
         ordering = ["stage", "sequence"]
+
+    @property
+    def ranked_matches(self):
+        """The games this group's ranking is made of: its own, or all of the stage's for a whole-stage placeholder."""
+        return self.stage.matches.all() if self.stage.ranks_as_one_group else self.matches.all()
 
     def __str__(self):
         return f"{self.stage} - {self.name}"

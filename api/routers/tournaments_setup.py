@@ -190,9 +190,15 @@ def update_stage(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload
     c.gate_operate(request)
     t = c.get_tournament(tournament_id)
     stage = c.get_stage(t, stage_id)
+    previous = stage.format
     _stage_values(stage, payload.dict(exclude_unset=True))
     c.validate(stage)
-    stage.save()
+    with transaction.atomic():
+        if stage.format != previous:
+            _drop_placeholder(stage, previous)
+        stage.save()
+        if stage.ranks_as_one_group:
+            stage.groups.update(name=stage.name)  # the placeholder is shown by name: "1st of <stage>"
     return _stage_doc(stage, t.stages.count())
 
 
@@ -201,6 +207,15 @@ def delete_stage(request, tournament_id: uuid.UUID, stage_id: uuid.UUID):
     c.gate_operate(request)
     c.get_stage(c.get_tournament(tournament_id), stage_id).delete()
     return 204, None
+
+
+def _drop_placeholder(stage, previous_format):
+    """A stage without groups that changes format loses its whole-stage placeholder, unless a later stage already takes teams from it."""
+    if previous_format == TournamentStage.Format.GROUPS or previous_format in SEEDABLE:
+        return
+    if Match.objects.filter(Q(home_source_group__stage=stage) | Q(away_source_group__stage=stage)).exists():
+        raise Conflict("A later stage takes its teams from this one: clear that stage first.", "has_dependents")
+    stage.groups.all().delete()
 
 
 def _activate(stage):
@@ -255,6 +270,20 @@ def _seedable_stage(t, stage_id):
     return stage
 
 
+def _seed_sources(t, stage) -> dict:
+    """What a slot of ``stage`` can be ranked from, by the id the form sends: every real group, then every earlier stage without groups.
+    Such a stage goes by its placeholder's id, or by its own id while it has none. Values are ``(group or None, stage, label)``."""
+    sources = {}
+    for group in TournamentGroup.objects.filter(stage__tournament=t).select_related("stage").order_by("stage__sequence", "sequence"):
+        if not group.stage.ranks_as_one_group:
+            sources[group.pk] = (group, group.stage, f"{group.stage.name} - {group.name}")
+    for earlier in t.stages.filter(sequence__lt=stage.sequence).order_by("sequence"):
+        if earlier.ranks_as_one_group:
+            group = earlier.groups.order_by("sequence").first()
+            sources[group.pk if group else earlier.pk] = (group, earlier, earlier.name)
+    return sources
+
+
 def _live_teams(t):
     return TournamentTeam.objects.filter(tournament=t, withdrawn_at__isnull=True).select_related("team")
 
@@ -268,10 +297,9 @@ def seed_form(request, tournament_id: uuid.UUID, stage_id: uuid.UUID):
     slots = 2
     while slots < len(teams):
         slots *= 2
-    groups = TournamentGroup.objects.filter(stage__tournament=t).select_related("stage").order_by("stage__sequence", "sequence")
     return {
         "already_generated": stage.matches.exists(), "placement": bool((stage.config or {}).get("placement")), "slot_count": slots, "slots": [{"type": "team", "team_id": team.pk} for team in teams],
-        "teams": [c.team_ref(team) for team in teams], "groups": [{"id": g.pk, "name": f"{g.stage.name} - {g.name}", "stage_id": g.stage_id} for g in groups],
+        "teams": [c.team_ref(team) for team in teams], "groups": [{"id": key, "name": label, "stage_id": source.pk} for key, (_group, source, label) in _seed_sources(t, stage).items()],
     }  # fmt: skip
 
 
@@ -281,36 +309,40 @@ def seed(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload: SeedIn
     t = c.get_tournament(tournament_id)
     stage = _seedable_stage(t, stage_id)
     teams = {team.pk: team for team in _live_teams(t)}
-    groups = {g.pk: g for g in TournamentGroup.objects.filter(stage__tournament=t)}
-    entries, seen_teams, seen_ranks = [], set(), set()
-    for index, slot in enumerate(payload.slots):
-        key = f"slots.{index}"
-        if slot.type == "team":
-            team = teams.get(slot.team_id)
-            if team is None:
-                raise Invalid("Pick a team for this slot.", {f"{key}.team_id": ["Pick a team for this slot, or switch it to a group standing or skip."]})
-            if team.pk in seen_teams:
-                raise Invalid("Team used twice.", {f"{key}.team_id": [f"{team.display_name} is already used in another slot."]})
-            seen_teams.add(team.pk)
-            entries.append(team)
-        elif slot.type == "group":
-            group = groups.get(slot.group_id)
-            if group is None:
-                raise Invalid("Pick a group.", {f"{key}.group_id": ["Pick a group for this slot."]})
-            if not slot.rank:
-                raise Invalid("Enter a rank.", {f"{key}.rank": ["Enter which place in the group this slot is (1 for first, 2 for second, ...)."]})
-            if (group.pk, slot.rank) in seen_ranks:
-                raise Invalid("Rank used twice.", {f"{key}.rank": [f"Rank {slot.rank} of {group.name} is already used in another slot."]})
-            seen_ranks.add((group.pk, slot.rank))
-            entries.append(svc.GroupRankSeed(group=group, rank=slot.rank))
-    matches = _scheduling(svc.generate_stage_matches, stage, entries=entries, with_placement=payload.with_placement)
+    sources = _seed_sources(t, stage)
+    with transaction.atomic():  # a refused seed leaves no placeholder behind
+        entries, seen_teams, seen_ranks = [], set(), set()
+        for index, slot in enumerate(payload.slots):
+            key = f"slots.{index}"
+            if slot.type == "team":
+                team = teams.get(slot.team_id)
+                if team is None:
+                    raise Invalid("Pick a team for this slot.", {f"{key}.team_id": ["Pick a team for this slot, or switch it to a group standing or skip."]})
+                if team.pk in seen_teams:
+                    raise Invalid("Team used twice.", {f"{key}.team_id": [f"{team.display_name} is already used in another slot."]})
+                seen_teams.add(team.pk)
+                entries.append(team)
+            elif slot.type == "group":
+                if slot.group_id not in sources:
+                    raise Invalid("Pick a group.", {f"{key}.group_id": ["Pick a group for this slot."]})
+                if not slot.rank:
+                    raise Invalid("Enter a rank.", {f"{key}.rank": ["Enter which place in the group this slot is (1 for first, 2 for second, ...)."]})
+                group, source, _label = sources[slot.group_id]
+                if group is None:  # the first time anything is seeded from this stage
+                    group = TournamentGroup.objects.create(stage=source, name=source.name)
+                    sources[slot.group_id] = (group, source, source.name)
+                if (group.pk, slot.rank) in seen_ranks:
+                    raise Invalid("Rank used twice.", {f"{key}.rank": [f"Rank {slot.rank} of {group.name} is already used in another slot."]})
+                seen_ranks.add((group.pk, slot.rank))
+                entries.append(svc.GroupRankSeed(group=group, rank=slot.rank))
+        matches = _scheduling(svc.generate_stage_matches, stage, entries=entries, with_placement=payload.with_placement)
     _activate(stage)
     return {"generated_count": len(matches)}
 
 
 def _finished_stage(t, stage_id):
     stage = c.get_stage(t, stage_id)
-    if not stage.matches.exists() or stage.matches.exclude(status=Match.Status.COMPLETE).exists():
+    if not stage.is_finished:
         raise Invalid("Every match in this stage must be complete first.", {"detail": ["Every match in this stage must be complete first."]}, code="not_ready")
     return stage
 

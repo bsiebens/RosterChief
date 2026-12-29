@@ -95,14 +95,14 @@ def standings_doc(tournament) -> dict:
 
 
 def stages_doc(tournament, *, with_flags=False) -> list[dict]:
-    """Every match grouped by stage then round. ``with_flags`` adds what the results page needs: a finished groups stage that others
+    """Every match grouped by stage then round. ``with_flags`` adds what the results page needs: a finished table stage that others
     depend on can ``ready_for_next_phase``; a Swiss stage whose last round is in can ``swiss_ready_for_next_round``."""
     out = []
     for stage, matches in itertools.groupby(c.stage_matches(tournament), key=lambda m: m.stage):
         doc = {"stage": c.stage_summary(stage), "rounds": c.round_groups(list(matches))}
         if with_flags:
             has_dependents = Match.objects.filter(Q(home_source_group__stage=stage) | Q(away_source_group__stage=stage)).exists()
-            doc["ready_for_next_phase"] = stage.format == TournamentStage.Format.GROUPS and has_dependents and stage.matches.exists() and not stage.matches.exclude(status=Match.Status.COMPLETE).exists()
+            doc["ready_for_next_phase"] = not stage.is_knockout and has_dependents and stage.is_finished
             doc["swiss_ready_for_next_round"] = False
             if stage.format == TournamentStage.Format.SWISS and doc["rounds"]:
                 last = doc["rounds"][-1]

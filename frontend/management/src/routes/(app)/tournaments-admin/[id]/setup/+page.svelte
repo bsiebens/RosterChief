@@ -519,8 +519,8 @@
 								{#if i < stageList.length - 1}
 									<div class="flex flex-col items-center justify-center gap-1.5 px-2 py-1 text-muted md:w-28">
 										<ArrowRight size={20} class="rotate-90 md:rotate-0" aria-hidden="true" />
-										{#if s.format === 'groups' && isKnockout(stageList[i + 1])}<span class="text-center text-[11px] leading-tight">{t('tn.setup.feeds_advance')}</span>{/if}
-										{#if canOperate && s.format === 'groups'}
+										{#if !isKnockout(s) && isKnockout(stageList[i + 1])}<span class="text-center text-[11px] leading-tight">{t('tn.setup.feeds_advance')}</span>{/if}
+										{#if canOperate && !isKnockout(s) && (s.format === 'groups' || isKnockout(stageList[i + 1]))}
 											<a class="btn btn-outline btn-xs mt-1 w-full whitespace-nowrap" href="{TBASE}/{tn.id}/stages/{s.id}/next-phase">{t('tn.setup.next_phase')}</a>
 										{/if}
 									</div>
