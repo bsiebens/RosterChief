@@ -42,6 +42,22 @@ class SeedFromTableStageTests(TournamentApiCase):
         final.refresh_from_db()
         self.assertEqual((final.home_team, final.away_team), (self.teams[1], self.teams[0]))
 
+    def test_teams_are_final_once_the_next_phase_has_started(self):
+        self.seed(str(self.league.pk))
+        self.as_("operate", "post", f"/matches/{self.game.pk}/result", {"score_home": 2, "score_away": 0})
+        url = f"/{self.t.pk}/stages/{self.league.pk}/next-phase"
+        self.as_("operate", "post", url, {})
+        final = self.final.matches.get()
+        self.assertFalse(self.as_("operate", "get", url).json()["locked"])
+        self.as_("operate", "post", f"/matches/{final.pk}/start", {})
+        self.assertTrue(self.as_("operate", "get", url).json()["locked"])
+        group = TournamentGroup.objects.get()
+        swapped = {"order": {str(group.pk): [str(self.teams[1].pk), str(self.teams[0].pk)]}}
+        self.assertEqual(self.as_("operate", "post", url, swapped).status_code, 422)
+        final.refresh_from_db()
+        self.assertEqual((final.home_team, final.away_team), (self.teams[0], self.teams[1]))
+        self.assertEqual(self.as_("operate", "post", url, {}).status_code, 200)  # the same order changes nothing
+
     def test_refused_seed_leaves_nothing(self):
         self.assertEqual(self.seed(str(self.league.pk), ranks=(1, 1)).status_code, 422)
         self.assertFalse(TournamentGroup.objects.exists())

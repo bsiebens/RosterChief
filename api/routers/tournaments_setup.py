@@ -351,17 +351,20 @@ def _finished_stage(t, stage_id):
 def next_phase_preview(request, tournament_id: uuid.UUID, stage_id: uuid.UUID):
     c.gate_view(request)
     stage = _finished_stage(c.get_tournament(tournament_id), stage_id)
-    groups = []
+    groups, fed = [], []
     for group in stage.groups.order_by("sequence"):
         rows = []
         for row in svc.group_standings_preview(group):
+            fed += [(f["match"], f["side"]) for f in row["feeds"]]
             feeds = [
                 {"match_id": f["match"].pk, "side": f["side"], "home_display": f["match"].home_display, "away_display": f["match"].away_display, "field": c.ref(f["match"].field), "scheduled_start": f["match"].scheduled_start}
                 for f in row["feeds"]
             ]  # fmt: skip
             rows.append({**{k: v for k, v in row.items() if k not in ("team", "feeds")}, "team": c.team_ref(row["team"]), "feeds": feeds})
         groups.append({"group": c.ref(group), "standings": rows})
-    return {"stage": c.stage_summary(stage), "groups": groups}
+    # locked: nothing left to fill, and the phase that was filled is under way
+    locked = svc.phase_started([match for match, _side in fed]) and all(getattr(match, f"{side}_team_id") for match, side in fed)
+    return {"stage": c.stage_summary(stage), "groups": groups, "locked": locked}
 
 
 @router.post("/{tournament_id}/stages/{stage_id}/next-phase", summary="Confirm the group standings: fill the downstream slots with the real teams", operation_id="tournaments_stage_next_phase")
@@ -370,13 +373,14 @@ def next_phase(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload: 
     stage = _finished_stage(c.get_tournament(tournament_id), stage_id)
     order = (payload.order if payload else None) or {}
     updated_count, conflicts = 0, []
-    for group in stage.groups.all():
-        standings = svc.group_standings_preview(group)
-        given = {team_id: index for index, team_id in enumerate(order.get(group.pk, []))}
-        ordered = sorted(standings, key=lambda row: (given.get(row["team"].pk, row["rank"]), row["rank"]))
-        updated, group_conflicts = svc.resolve_group_slots(group, team_order=[row["team"] for row in ordered])
-        updated_count += len(updated)
-        conflicts.extend(group_conflicts)
+    with transaction.atomic():  # one locked group refuses the whole confirmation
+        for group in stage.groups.all():
+            standings = svc.group_standings_preview(group)
+            given = {team_id: index for index, team_id in enumerate(order.get(group.pk, []))}
+            ordered = sorted(standings, key=lambda row: (given.get(row["team"].pk, row["rank"]), row["rank"]))
+            updated, group_conflicts = _scheduling(svc.resolve_group_slots, group, team_order=[row["team"] for row in ordered])
+            updated_count += len(updated)
+            conflicts.extend(group_conflicts)
     stage.status = TournamentStage.Status.COMPLETE
     stage.save(update_fields=["status"])
     return {"updated_count": updated_count, "conflicts": [str(x) for x in conflicts]}

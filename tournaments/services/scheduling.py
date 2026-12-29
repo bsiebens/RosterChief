@@ -1096,6 +1096,11 @@ def group_standings_preview(group: TournamentGroup) -> list[dict]:
     return standings
 
 
+def phase_started(matches) -> bool:
+    """Whether a game has been played, or is being played, in any stage that ``matches`` belong to. Byes (walkovers) don't count."""
+    return Match.objects.filter(stage_id__in={match.stage_id for match in matches}, status__in=(Match.Status.IN_PROGRESS, Match.Status.COMPLETE)).exists()
+
+
 def resolve_group_slots(group: TournamentGroup, *, team_order: list | None = None) -> tuple[list[Match], list[str]]:
     """ "Start next phase"'s own confirm step: pushes ``group``'s final
     standings into every downstream slot that sources from it (the
@@ -1132,6 +1137,16 @@ def resolve_group_slots(group: TournamentGroup, *, team_order: list | None = Non
         by_rank = {row["rank"]: row["team"] for row in standings}
 
     dependents = {match.pk: match for match in Match.objects.filter(Q(home_source_group=group) | Q(away_source_group=group)).select_related("field", "stage__tournament")}
+    # Once the phase being fed has started, a team that is in place stays there. A slot that is still empty may be filled: with several
+    # groups, one group's games can be under way before another group is confirmed.
+    if phase_started(dependents.values()):
+        for dependent in dependents.values():
+            for side in ("home", "away"):
+                placed = getattr(dependent, f"{side}_team_id")
+                team = by_rank.get(getattr(dependent, f"{side}_source_rank"))
+                if getattr(dependent, f"{side}_source_group_id") == group.id and placed is not None and placed != getattr(team, "pk", None):
+                    raise SchedulingError(_("The next phase has already started, so its teams can't be changed any more."))
+
     for dependent in dependents.values():
         if dependent.home_source_group_id == group.id:
             dependent.home_team = by_rank.get(dependent.home_source_rank)

@@ -442,6 +442,7 @@ const rows: [string, string, string, string][] = [
 	['tn.seed.skip_note', 'This slot stays empty.', 'Deze plaats blijft leeg.', 'Cette place reste vide.'],
 	['tn.seed.generate', 'Generate matches', 'Wedstrijden genereren', 'Générer les matchs'],
 	['tn.next.title', 'Next phase', 'Volgende fase', 'Phase suivante'],
+	['tn.next.locked', 'The next phase has already started, so its teams and their order can no longer be changed.', 'De volgende fase is al begonnen, dus de teams en hun volgorde kunnen niet meer gewijzigd worden.', 'La phase suivante a déjà commencé : les équipes et leur ordre ne peuvent plus être modifiés.'],
 	['tn.next.help', 'Check the final order. Use the arrows to settle ties by hand, then confirm to place the teams in the next stage.', 'Controleer de eindstand. Gebruik de pijlen om gelijke standen handmatig te beslissen en bevestig om de teams in de volgende fase te plaatsen.', 'Vérifiez le classement final. Utilisez les flèches pour départager à la main, puis confirmez pour placer les équipes dans la phase suivante.'],
 	['tn.next.not_ready', 'Every match of this stage must be completed first.', 'Alle wedstrijden van deze fase moeten eerst afgewerkt zijn.', 'Tous les matchs de cette phase doivent d’abord être terminés.'],
 	['tn.next.feeds', 'Plays {match}', 'Speelt {match}', 'Joue {match}'],

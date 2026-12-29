@@ -23,6 +23,8 @@
 		});
 	});
 	const original = (gi: number) => data.phase?.groups[gi].standings.map((s) => s.team.id) ?? [];
+	/** The phase this fills is under way: the teams are final. */
+	const locked = $derived(!!data.phase?.locked);
 	const key = (gi: number) => data.phase?.groups[gi].group?.id ?? `_${gi}`;
 	function move(gi: number, from: number, to: number) {
 		const list = [...(order[key(gi)] ?? [])];
@@ -60,7 +62,7 @@
 				{#if conflicts.length}<ul class="list-disc pl-4">{#each conflicts as c, i (i)}<li>{c}</li>{/each}</ul>{:else}{t('tn.next.done_body')}{/if}
 			</Alert>
 		{/if}
-		<p class="text-sm text-muted">{t('tn.next.help')}</p>
+		{#if locked}<Alert kind="warning">{t('tn.next.locked')}</Alert>{:else}<p class="text-sm text-muted">{t('tn.next.help')}</p>{/if}
 		<div class="grid items-start gap-4 xl:grid-cols-2">
 		{#each data.phase.groups as g, gi (key(gi))}
 			<section class="card card-body gap-3">
@@ -79,7 +81,7 @@
 									{/each}
 								</ul>
 							</div>
-							{#if g.group}
+							{#if g.group && !locked}
 								<div class="flex gap-1">
 									<button class="btn btn-ghost btn-xs btn-square" type="button" aria-label={t('tn.next.up')} disabled={i === 0} onclick={() => move(gi, i, i - 1)}><ArrowUp size={14} /></button>
 									<button class="btn btn-ghost btn-xs btn-square" type="button" aria-label={t('tn.next.down')} disabled={i === (order[key(gi)]?.length ?? 0) - 1} onclick={() => move(gi, i, i + 1)}><ArrowDown size={14} /></button>
@@ -91,6 +93,6 @@
 			</section>
 		{/each}
 		</div>
-		<div class="flex justify-end"><button class="btn btn-primary" type="button" disabled={run.busy || done} onclick={confirm}>{t('tn.next.confirm')}</button></div>
+		{#if !locked}<div class="flex justify-end"><button class="btn btn-primary" type="button" disabled={run.busy || done} onclick={confirm}>{t('tn.next.confirm')}</button></div>{/if}
 	{/if}
 </div>
