@@ -481,6 +481,24 @@ class BreakRule(UUIDModel):
         return f"{scope}: {trigger}, {gap} ({mode})"
 
 
+def _generate_scorekeeper_pin() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+class TournamentScorekeeper(UUIDModel):
+    """The link that lets someone without an account keep score on one field (``tournaments.services.scorekeeper``). Deleting the row
+    revokes the link and every session opened with it. The PIN is stored readable on purpose: organisers look it up on the day."""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name="scorekeepers", verbose_name=_("tournament"))
+    field = models.OneToOneField("TournamentField", on_delete=models.CASCADE, related_name="scorekeeper", verbose_name=_("field"))
+    token = models.CharField(_("token"), max_length=64, unique=True, default=_generate_status_token, editable=False)
+    pin = models.CharField(_("PIN"), max_length=6, default=_generate_scorekeeper_pin, editable=False)
+
+    class Meta:
+        verbose_name = _("scorekeeper link")
+        verbose_name_plural = _("scorekeeper links")
+
+
 class TournamentStage(UUIDModel):
     """One phase of a tournament's format -- "Group Stage", then "Final Four".
     Not itself club-scoped -- its club is reached through ``tournament``.
@@ -931,6 +949,9 @@ class Match(UUIDModel):
     home_source_rank = models.PositiveSmallIntegerField(_("home source rank"), null=True, blank=True)
     away_source_group = models.ForeignKey(TournamentGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name="feeds_away_rank", verbose_name=_("away source group"))
     away_source_rank = models.PositiveSmallIntegerField(_("away source rank"), null=True, blank=True)
+
+    #: The name a scorekeeper (field link, no account) typed, when they entered the final score. Blank when staff did.
+    result_entered_by = models.CharField(_("result entered by"), max_length=80, blank=True, editable=False)
 
     #: A two-legged tie ("back and forth") is two rows: the bracket match itself is the second leg (later rounds feed from it), and the
     #: first leg points at it. Both carry the same teams/sources; the tie's result is the two scores added together.

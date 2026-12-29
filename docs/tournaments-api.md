@@ -129,6 +129,12 @@ Task doc: `id,title,description,starts_at,ends_at,location_label,needed_quantity
 - A signed-in platform admin can read a locked page (never change it) with `?admin=1` on the two GETs (status, messages); the status doc then has `admin_view: true` and `.../lock` answers `admin: true`.
 - POST `/{slug}/registrations/{token}/logo` multipart `logo` (max 2 MB image).
 
+## Scorekeeper links
+Keeping score on one field without an account. The link is `/tournaments/<year>/<slug>/score/<token>` in the frontend.
+- GET `/tournaments/{id}/scorekeepers` (operate) `{open, results:[{field, link:{token,pin}|null}]}`; POST `/{id}/scorekeepers/{field_id}` -> 201 `{token,pin}` (replaces the field's link, ending its sessions); DELETE 204.
+- Public, all under `/public/tournaments/{slug}/score/{token}`: GET `` `{tournament, field, open}`; POST `/access` `{pin,name}` -> `{access}` (401 `wrong_pin`, 429); the rest need `X-Scorekeeper-Access` (401 `pin_required`): GET `/matches`, GET `/matches/{id}/events`, POST `/matches/{id}/start`, POST `/matches/{id}/events`, PATCH/DELETE `/matches/events/{id}`, POST `/matches/{id}/result` (same bodies as management).
+- Only games on the link's field; only from the start date to the end date (403 `closed`); a completed game is read-only (409 `not_open`). The typed name is stored as the match's `result_entered_by`, cleared when staff save the result.
+
 ## Portal `/portal/tournaments` (signed-in member; 404 without the feature)
 - GET `` -> `{results:[{slug,name,start_date,end_date,shift_count}]}` (published/in progress with shifts).
 - GET `/{slug}/tasks` -> `{tournament, results:[{id,title,description,starts_at,ends_at,location_label,needed,claimed,open_slots,is_full,claimed_by_me,claimed_by:[family labels]}]}`.

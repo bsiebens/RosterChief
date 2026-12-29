@@ -214,6 +214,7 @@ def match_out(match: Match, *, with_field=True) -> dict:
         "home_team": team_ref(match.home_team), "away_team": team_ref(match.away_team), "home_display": match.home_display, "away_display": match.away_display,
         "leg": match.leg_number, "tie_id": match.leg_of_id, "first_leg_id": match.first_leg.pk if match.first_leg else None,
         "aggregate": list(match.aggregate) if match.aggregate else None,
+        "result_entered_by": match.result_entered_by,
     }
 
 

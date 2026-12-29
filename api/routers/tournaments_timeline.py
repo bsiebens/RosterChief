@@ -234,7 +234,10 @@ def _changing(match, change):
 @router.get("/matches/{match_id}/events", summary="The timeline of a match", operation_id="tournaments_match_events")
 def events(request, match_id: uuid.UUID):
     c.gate_view(request)
-    match = _match(match_id)
+    return timeline_doc(_match(match_id))
+
+
+def timeline_doc(match) -> dict:
     sport = getattr(connection.tenant, "sport", None)
     hockey = is_ice_hockey(sport)
     tie = [match] if match.leg_number is None else sorted([m for m in [match.leg_of, *match.leg_of.first_legs.all()] if m is not None] if match.leg_of_id else [match, *match.first_legs.all()], key=lambda m: m.leg_number or 0)
@@ -244,13 +247,18 @@ def events(request, match_id: uuid.UUID):
         "sport": {"slug": sport.slug, "name": sport.name} if sport else None, "ice_hockey": hockey,
         "penalty_codes": [{"code": code, "name": name} for code, name in ICE_HOCKEY_PENALTIES] if hockey else [], "penalty_lengths": PENALTY_LENGTHS if hockey else [],
         "rosters": {"home": _roster(match.home_team), "away": _roster(match.away_team)},
+        # typed in by hand with the final score (the timeline ones follow the events by themselves)
+        "manual_attributes": [{"key": a.key, "name": a.name} for a in match.stage.tournament.match_attributes.filter(source=MatchAttribute.Source.MANUAL)],
     }
 
 
 @router.post("/matches/{match_id}/events", summary="Add an event to the timeline of a match", operation_id="tournaments_match_event_create", response={201: dict})
 def create_event(request, match_id: uuid.UUID, payload: EventIn):
     c.gate_operate(request)
-    match = _match(match_id)
+    return 201, add_event(_match(match_id), payload)
+
+
+def add_event(match, payload: EventIn) -> dict:
     data = payload.dict()
     extra = {k: data.pop(k) for k in EXTRA}
     event = MatchEvent(match=match, **data)
@@ -260,14 +268,17 @@ def create_event(request, match_id: uuid.UUID, payload: EventIn):
     _changing(match, event.save)
     if event.type in (MatchEvent.Type.GOAL, MatchEvent.Type.PENALTY):
         alerts.after_commit(alerts.event_recorded, event.pk)
-    return 201, {**event_out(event), "match": c.match_out(_match(match_id))}
+    return {**event_out(event), "match": c.match_out(_match(match.pk))}
 
 
 @router.patch("/matches/events/{event_id}", summary="Change an event of a timeline", operation_id="tournaments_match_event_update")
 def update_event(request, event_id: uuid.UUID, payload: EventPatch):
     c.gate_operate(request)
     event = _event(event_id)
-    match = _match(event.match_id)
+    return change_event(event, _match(event.match_id), payload)
+
+
+def change_event(event: MatchEvent, match, payload: EventPatch) -> dict:
     data = {k: v for k, v in payload.dict(exclude_unset=True).items() if not (v is None and k in ("type", "player", "note"))}
     extra = {k: data.pop(k) for k in EXTRA if k in data}
     c.apply(event, data)
@@ -282,6 +293,9 @@ def update_event(request, event_id: uuid.UUID, payload: EventPatch):
 def delete_event(request, event_id: uuid.UUID):
     c.gate_operate(request)
     event = _event(event_id)
-    match = _match(event.match_id)
+    return remove_event(event, _match(event.match_id))
+
+
+def remove_event(event: MatchEvent, match) -> dict:
     _changing(match, event.delete)
     return {"match": c.match_out(_match(match.pk))}

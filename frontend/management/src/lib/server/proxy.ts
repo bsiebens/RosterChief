@@ -31,6 +31,7 @@ const FORWARDED_REQUEST_HEADERS = [
 	'x-password-reset-key',
 	'x-email-verification-key',
 	'x-team-access',
+	'x-scorekeeper-access',
 	'user-agent',
 	'if-none-match',
 	'if-modified-since'
