@@ -1077,6 +1077,8 @@ class ScheduleBlock(UUIDModel):
     kind = models.CharField(_("kind"), max_length=10, choices=Kind.choices, default=Kind.BLOCK)
     lunch_start = models.DateTimeField(_("lunch starts"), null=True, blank=True, help_text=_("Lunch blocks only: when the sitting really starts (the block itself includes the padding)."))
     lunch_end = models.DateTimeField(_("lunch ends"), null=True, blank=True)
+    #: Planning only: the scheduler still keeps the time free, but it is left off everything teams and visitors see.
+    is_private = models.BooleanField(_("private"), default=False, help_text=_("Only visible on the tournament's management pages, not on the tournament or team timelines."))
 
     class Meta:
         verbose_name = _("schedule block")

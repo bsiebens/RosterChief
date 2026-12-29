@@ -2199,7 +2199,7 @@ class AllocateScheduleTests(TournamentsTestCase):
         TournamentField.objects.create(tournament=self.tournament, name="Field 1", availability=[{"date": "2026-09-19", "start": "09:00", "end": "20:00"}])
         TournamentField.objects.create(tournament=self.tournament, name="Field 2", availability=[{"date": "2026-09-19", "start": "09:00", "end": "20:00"}])
         window_start = timezone.make_aware(datetime.datetime(2026, 9, 19, 9, 0))
-        block = ScheduleBlock.objects.create(tournament=self.tournament, title="Team huddle", starts_at=window_start, ends_at=window_start + datetime.timedelta(hours=1))
+        block = ScheduleBlock.objects.create(tournament=self.tournament, title="Team huddle", starts_at=window_start, ends_at=window_start + datetime.timedelta(hours=1), is_private=True)
         block.teams.add(teams[0])
         stage = TournamentStage.objects.create(tournament=self.tournament, name="RR", format=TournamentStage.Format.ROUND_ROBIN)
         generate_stage_matches(stage, entries=teams)

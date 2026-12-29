@@ -106,7 +106,7 @@ def _block(b: ScheduleBlock, tournament: Tournament) -> dict:
 
 
 def _blocks(t: Tournament) -> list[dict]:
-    return [_block(b, t) for b in t.schedule_blocks.select_related("field").prefetch_related("teams").order_by("starts_at")]
+    return [_block(b, t) for b in t.schedule_blocks.filter(is_private=False).select_related("field").prefetch_related("teams").order_by("starts_at")]
 
 
 def _match_docs(qs) -> list[dict]:

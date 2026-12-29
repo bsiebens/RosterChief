@@ -181,6 +181,7 @@ class BlockIn(Schema):
     field_id: uuid.UUID | None = None
     location: str = Field("", max_length=255)
     team_ids: list[uuid.UUID] = []
+    is_private: bool = False
 
 
 class BlockPatch(Schema):
@@ -190,6 +191,7 @@ class BlockPatch(Schema):
     field_id: uuid.UUID | None = None
     location: str | None = Field(None, max_length=255)
     team_ids: list[uuid.UUID] | None = None
+    is_private: bool | None = None
 
 
 class LunchSettingsIn(Schema):

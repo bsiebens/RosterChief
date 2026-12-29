@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowDown, ArrowUp, CalendarClock, Eraser, GripVertical, Pencil, Plus, Save, Trash2, Trophy, UtensilsCrossed, Wand2, X } from '@lucide/svelte';
+	import { ArrowDown, ArrowUp, CalendarClock, Eraser, EyeOff, GripVertical, Pencil, Plus, Save, Trash2, Trophy, UtensilsCrossed, Wand2, X } from '@lucide/svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import NoticeAlert from '#lib/components/NoticeAlert.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -83,17 +83,17 @@
 	// --- blocks
 	let blockOpen = $state(false);
 	let editBlock = $state<ScheduleBlock | null>(null);
-	let bf = $state({ title: '', starts_at: '', ends_at: '', field_id: '', location: '', team_ids: [] as string[] });
+	let bf = $state({ title: '', starts_at: '', ends_at: '', field_id: '', location: '', team_ids: [] as string[], is_private: false });
 	let delBlock = $state<ScheduleBlock | null>(null);
 	function openBlock(b: ScheduleBlock | null) {
 		editBlock = b;
-		bf = b ? { title: b.title, starts_at: toLocalInput(b.starts_at), ends_at: toLocalInput(b.ends_at), field_id: b.field?.id ?? '', location: b.kind === 'lunch' ? '' : (b.location ?? ''), team_ids: b.teams.map((x) => x.id) } : { title: '', starts_at: '', ends_at: '', field_id: '', location: '', team_ids: [] };
+		bf = b ? { title: b.title, starts_at: toLocalInput(b.starts_at), ends_at: toLocalInput(b.ends_at), field_id: b.field?.id ?? '', location: b.kind === 'lunch' ? '' : (b.location ?? ''), team_ids: b.teams.map((x) => x.id), is_private: !!b.is_private } : { title: '', starts_at: '', ends_at: '', field_id: '', location: '', team_ids: [], is_private: false };
 		run.clear();
 		blockOpen = true;
 	}
 	async function saveBlock(e: SubmitEvent) {
 		e.preventDefault();
-		const body = { title: bf.title.trim(), starts_at: fromLocalInput(bf.starts_at), ends_at: fromLocalInput(bf.ends_at), field_id: strOrNull(bf.field_id), location: bf.location.trim(), team_ids: bf.team_ids };
+		const body = { title: bf.title.trim(), starts_at: fromLocalInput(bf.starts_at), ends_at: fromLocalInput(bf.ends_at), field_id: strOrNull(bf.field_id), location: bf.location.trim(), team_ids: bf.team_ids, is_private: bf.is_private };
 		if (await (editBlock ? run.patch(`${base}/schedule-blocks/${editBlock.id}`, body) : run.post(`${base}/schedule-blocks`, body))) blockOpen = false;
 	}
 	const toggleTeam = (id: string) => (bf.team_ids = bf.team_ids.includes(id) ? bf.team_ids.filter((x) => x !== id) : [...bf.team_ids, id]);
@@ -200,7 +200,7 @@
 							<tbody>
 								{#each sched.blocks as b (b.id)}
 									<tr class="hover:bg-paper">
-										<td class="align-middle"><div class="flex items-center gap-2 whitespace-nowrap"><strong class="leading-none text-ink">{b.title}</strong>{#if b.kind === 'lunch'}<span class="badge badge-sm badge-info">{t('tn.lunch.kind')}</span>{/if}</div></td>
+										<td class="align-middle"><div class="flex items-center gap-2 whitespace-nowrap"><strong class="leading-none text-ink">{b.title}</strong>{#if b.kind === 'lunch'}<span class="badge badge-sm badge-info">{t('tn.lunch.kind')}</span>{/if}{#if b.is_private}<span class="badge badge-sm badge-ghost gap-1"><EyeOff size={11} aria-hidden="true" /> {t('tn.sched.private')}</span>{/if}</div></td>
 										<td class="align-middle whitespace-nowrap">
 											<div class="text-sm font-semibold text-ink">{fmtDay(blockStart(b))}</div>
 											<div class="font-mono text-xs text-muted">{fmtTime(blockStart(b))} – {fmtTime(blockEnd(b))}</div>
@@ -471,6 +471,10 @@
 			</div>
 			<span class="label-text-alt mt-1 block">{t('tn.sched.block_teams_help')}</span>
 		</fieldset>
+		<div class="form-control">
+			<label class="label cursor-pointer justify-start gap-2"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={bf.is_private} aria-describedby="bl-private-help" /><span class="label-text">{t('tn.sched.block_private')}</span></label>
+			<span id="bl-private-help" class="text-xs text-muted">{t('tn.sched.block_private_help')}</span>
+		</div>
 		<div class="modal-action mt-2 flex justify-end gap-2">
 			<button class="btn btn-outline" type="button" onclick={() => (blockOpen = false)}>{t('common.cancel')}</button>
 			<button class="btn btn-primary" type="submit" disabled={run.busy}>{t('common.save')}</button>

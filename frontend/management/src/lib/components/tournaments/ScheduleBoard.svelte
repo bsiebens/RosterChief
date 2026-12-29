@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { MapPin } from '@lucide/svelte';
+	import { EyeOff, MapPin } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 	import ClubCrest from '#lib/components/ClubCrest.svelte';
 	import { blockEnd, blockStart, fmtDay, fmtTime, fromLocalInput, type MatchDoc, type ScheduleBlock } from '#lib/tournaments.svelte.ts';
@@ -191,13 +191,13 @@
 									<div class="pointer-events-none absolute inset-y-0 right-1.5 left-[66%]">
 										{#each lane.items as x (x.b.id)}
 											<div
-												class="absolute overflow-hidden rounded border px-1 py-0.5 text-[10px] leading-tight {x.b.kind === 'lunch' ? 'border-amber-300 bg-amber-100 text-amber-900' : 'border-sky-300 bg-sky-100 text-sky-900'}"
+												class="absolute overflow-hidden rounded border px-1 py-0.5 text-[10px] leading-tight {x.b.kind === 'lunch' ? 'border-amber-300 bg-amber-100 text-amber-900' : 'border-sky-300 bg-sky-100 text-sky-900'} {x.b.is_private ? 'border-dashed' : ''}"
 												style:top="{(x.from - ax.start) * ppm}px"
 												style:height="{Math.max(14, (x.to - x.from) * ppm)}px"
 												style:left="{(x.lane / lane.lanes) * 100}%"
 												style:width="calc({100 / lane.lanes}% - 2px)"
-												title="{x.b.title} {hhmm(x.from)}–{hhmm(x.to)}{x.b.teams.length ? ` · ${x.b.teams.map((tm) => tm.name).join(', ')}` : ''}">
-												<span class="block truncate font-semibold">{x.b.title}</span>
+												title="{x.b.is_private ? `${t('tn.sched.private')}: ` : ''}{x.b.title} {hhmm(x.from)}–{hhmm(x.to)}{x.b.teams.length ? ` · ${x.b.teams.map((tm) => tm.name).join(', ')}` : ''}">
+												<span class="block truncate font-semibold">{#if x.b.is_private}<EyeOff size={10} class="mr-0.5 inline align-[-1px]" aria-label={t('tn.sched.private')} />{/if}{x.b.title}</span>
 												{#if x.b.teams.length}<span class="block truncate">{x.b.teams.map((tm) => tm.name).join(', ')}</span>{/if}
 												{#if x.b.location}<span class="block truncate italic">{x.b.location}</span>{/if}
 											</div>
