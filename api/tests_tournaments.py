@@ -875,6 +875,9 @@ class TournamentApiTests(TournamentApiCase):
         team_doc = self.call("get", f"/{t.slug}/teams/{a.slug}", prefix="/public/tournaments").json()
         self.assertEqual([x["title"] for x in team_doc["blocks"]], ["Opening"])
         self.assertEqual(self.call("get", f"/{t.slug}/teams/{b.slug}", prefix="/public/tournaments").json()["blocks"], [])
+        ScheduleBlock.objects.create(tournament=t, title="Ceremony", starts_at=block.ends_at, ends_at=block.ends_at + datetime.timedelta(hours=1))  # no teams: everyone's
+        titles = [[x["title"] for x in self.call("get", f"/{t.slug}/teams/{team.slug}", prefix="/public/tournaments").json()["blocks"]] for team in (a, b)]
+        self.assertEqual(titles, [["Opening", "Ceremony"], ["Ceremony"]])
 
     def _subscription(self):
         import base64

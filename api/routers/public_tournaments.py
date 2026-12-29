@@ -194,7 +194,7 @@ def team(request, slug: str, team_slug: str):
         "roster": [{"name": e.display_name, "role": e.role, "position_label": e.position_label, "jersey_number": e.jersey_number} for e in entries],
         "dressing_rooms": [{"name": a.dressing_room.name, "assigned_from": a.assigned_from, "assigned_until": a.assigned_until} for a in team.dressing_room_assignments.select_related("dressing_room")],
         "matches": [c.match_out(m) for m in matches],
-        "blocks": [b for b in _blocks(t) if team.pk in b["team_ids"]],
+        "blocks": [b for b in _blocks(t) if not b["team_ids"] or team.pk in b["team_ids"]],  # no teams = for everyone
     }  # fmt: skip
 
 
