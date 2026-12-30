@@ -2,6 +2,10 @@ name: CI
 # Runs on pushes to main only. Everything is gated in order: the fast checks first, then the full test suite, and last the release build.
 # `rc release` pushes main and the tag vX.Y.Z together, so the tag is already there when this runs: the final job packages and publishes
 # that release only when the pushed commit carries a v* tag. A plain push to main (a hotfix merge, say) runs the checks and stops.
+#
+# Every job runs on GitHub's ubuntu-latest, or on a self-hosted runner when the repository variable CI_RUNNER is "self-hosted"
+# (Settings > Secrets and variables > Actions > Variables). Delete the variable to go back. A self-hosted runner must be Linux x64 with
+# Docker (for PostgreSQL), passwordless sudo for apt-get, git and the gh CLI.
 on:
   push:
     branches: [main]
@@ -11,7 +15,7 @@ permissions:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -26,7 +30,7 @@ jobs:
     # The full Django suite, on PostgreSQL (django-tenants needs it) like the production hosts. Celery runs tasks inline, so no Redis is needed.
     # Starts only when lint and the Django check passed: no 45-minute run for a typo.
     needs: backend
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     services:
       postgres:
@@ -36,7 +40,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: rosterchief
         ports:
-          - 5432:5432
+          - 5432 # any free port: a self-hosted machine may already have something on 5432
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
@@ -45,7 +49,6 @@ jobs:
     env:
       DJANGO_DEBUG: "True"
       DJANGO_SECRET_KEY: ci-only
-      DJANGO_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rosterchief
       CELERY_TASK_ALWAYS_EAGER: "True"
     steps:
       - uses: actions/checkout@v4
@@ -54,8 +57,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
       - run: uv sync --locked
       - run: uv run python manage.py test --noinput
+        env:
+          DJANGO_DATABASE_URL: postgresql://postgres:postgres@localhost:${{ job.services.postgres.ports[5432] }}/rosterchief
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       matrix:
         app: [management, controlpanel]
@@ -71,7 +76,7 @@ jobs:
   secrets:
     # Scans every commit of the push or pull request (full history is fetched) with gitleaks, using .gitleaks.toml.
     # Free for repositories owned by a personal account; a repository owned by an organisation needs a GITLEAKS_LICENSE secret.
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,16 +85,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   deploy-scripts:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install shellcheck if the runner does not have it
+        run: command -v shellcheck || (sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck)
       - run: shellcheck -x -P SCRIPTDIR -S warning deploy/rc deploy/lib/*.sh deploy/host/*.sh deploy/cutover/*.sh
       - name: Rehearse the repository cutover on throwaway repositories
         run: bash deploy/cutover/selftest.sh
   release:
     # Last step, and only after every check above passed. Builds and publishes the artifacts the servers download (rc deploy).
     needs: [backend, tests, frontend, secrets, deploy-scripts]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
     steps:
