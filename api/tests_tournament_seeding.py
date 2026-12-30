@@ -5,8 +5,9 @@ import datetime
 from django.utils import timezone
 
 from api.tests_tournaments import TournamentApiCase
-from tournaments.models import Match, TournamentDay, TournamentField, TournamentGroup, TournamentStage
-from tournaments.services.scheduling import PX_PER_MINUTE, compute_standings, field_timeline
+from tournaments.models import BreakRule, Match, Tournament, TournamentDay, TournamentField, TournamentGroup, TournamentReferee, TournamentStage, TournamentTeam
+from tournaments.services import referees
+from tournaments.services.scheduling import PX_PER_MINUTE, allocate_schedule, compute_standings, field_timeline, generate_stage_matches
 
 
 class SeedFromTableStageTests(TournamentApiCase):
@@ -141,3 +142,55 @@ class BoardPositionTests(TournamentApiCase):
         Match.objects.create(stage=stage, field=field, scheduled_start=start)
         slots = field_timeline(t)[0]["days"][0]["slots"]
         self.assertEqual((slots[0]["type"], slots[0]["top_px"]), ("match", round(80 * PX_PER_MINUTE)))
+
+
+class TwoPeriodScheduleTests(TournamentApiCase):
+    def setup_stage(self):
+        t = self.make()
+        Tournament.objects.filter(pk=t.pk).update(default_gap_minutes=5, default_match_duration_minutes=20)
+        t.refresh_from_db()
+        TournamentField.objects.create(tournament=t, name="One", availability=[{"date": t.start_date.isoformat(), "start": "09:00", "end": "18:00"}])
+        TournamentField.objects.create(tournament=t, name="Two", availability=[{"date": t.start_date.isoformat(), "start": "09:00", "end": "18:00"}])
+        stage = TournamentStage.objects.create(tournament=t, name="KO", format="single_elim", sequence=1, config={"two_legged": True})
+        generate_stage_matches(stage, entries=[TournamentTeam.objects.create(tournament=t, foreign_name=n, seed=i) for i, n in enumerate("ABCD", 1)])
+        return t
+
+    def assert_periods_back_to_back(self):
+        for second in Match.objects.filter(leg_of__isnull=True):
+            first = second.first_legs.get()
+            self.assertEqual((second.field_id, second.scheduled_start - first.scheduled_start), (first.field_id, datetime.timedelta(minutes=25)))
+
+    def test_both_periods_are_played_before_the_next_game(self):
+        allocate_schedule(self.setup_stage(), match_duration=datetime.timedelta(minutes=20))
+        self.assert_periods_back_to_back()
+
+    def test_a_blackout_between_the_periods_moves_the_whole_game(self):
+        t = self.setup_stage()
+        BreakRule.objects.create(tournament=t, trigger_type=BreakRule.TriggerType.CLOCK_WINDOW, trigger_window_start=datetime.time(9, 20), trigger_window_end=datetime.time(10, 0))
+        allocate_schedule(t, match_duration=datetime.timedelta(minutes=20))
+        self.assert_periods_back_to_back()
+        first = Match.objects.order_by("scheduled_start").first()
+        self.assertEqual(timezone.localtime(first.scheduled_start).time(), datetime.time(10, 0))
+
+    def test_referees_see_both_periods_as_one_game(self):
+        t = self.setup_stage()
+        allocate_schedule(t, match_duration=datetime.timedelta(minutes=20))
+        Tournament.objects.filter(pk=t.pk).update(referees_per_match=1)
+        t.refresh_from_db()
+        for name in ("Ref A", "Ref B"):
+            TournamentReferee.objects.create(tournament=t, external_name=name)
+        result = referees.generate(t)
+        plan = referees.plan_of(t)
+        self.assertEqual((len(plan.games), result["assigned_count"]), (3, 3))  # two semi-finals and a final, not six periods
+        for planned in plan.games:
+            self.assertEqual((len(planned.slots), planned.game.minutes, planned.slots[0].problems), (1, 40, []))
+            first, second = planned.game.matches
+            self.assertEqual(first.referees.get().referee_id, second.referees.get().referee_id)
+        second = plan.games[0].game.match
+        referees.set_match_referees(second, list(t.referee_pool.all()))
+        self.assertEqual([m.referees.count() for m in plan.games[0].game.matches], [2, 2])
+        # once the first period is played the game has started: planning again leaves it alone
+        Match.objects.filter(pk=plan.games[0].game.matches[0].pk).update(status=Match.Status.COMPLETE)
+        referees.generate(t)
+        referees.clear(t)
+        self.assertEqual([m.referees.count() for m in plan.games[0].game.matches], [2, 2])

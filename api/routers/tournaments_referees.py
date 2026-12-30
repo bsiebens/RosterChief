@@ -57,7 +57,7 @@ def doc(t) -> dict:
         referees.append({
             "id": r.pk, "member_id": r.member_id, "name": r.display_name, "is_external": r.member_id is None, "unavailable": r.unavailable, "max_games_per_day": r.max_games_per_day, "note": r.note,
             "fee": _money(r.fee), "amount": _money(payments.fee_of(t, r)),
-            "game_count": len(games), "minutes": sum(int((g.end - g.start).total_seconds() // 60) for g in games), "warning_count": warned.get(r.pk, 0),
+            "game_count": len(games), "minutes": sum(g.minutes for g in games), "warning_count": warned.get(r.pk, 0),
         })  # fmt: skip
     games = [
         {
@@ -182,7 +182,7 @@ def generate(request, tournament_id: uuid.UUID):
     games = svc.games_of(t)
     if not games:
         raise Conflict("Schedule the games first.", "no_games")
-    if not any(g.match.status == Match.Status.SCHEDULED for g in games):
+    if not any(g.open for g in svc.referee_games(games)):
         raise Conflict("Every game has already started or finished, so there is nothing left to plan.", "no_open_games")
     return svc.generate(t)
 

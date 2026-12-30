@@ -41,12 +41,15 @@
 		{#each [{ team: m.home_team, name: m.home_display, win: winner === 'home' }, null, { team: m.away_team, name: m.away_display, win: winner === 'away' }] as side, i (i)}
 			{#if side}
 				<svelte:element this={side.team ? 'a' : 'div'} href={side.team ? `/tournaments/${path}/teams/${side.team.slug}` : undefined} class="flex min-w-0 flex-col items-center gap-3 text-center">
-					{#if side.team}<ClubCrest name={side.team.name} logoUrl={side.team.logo_url} bg={side.team.primary_color || undefined} size={84} />{:else}<span class="flex size-[84px] items-center justify-center rounded-full border border-dashed border-line text-2xl text-muted">?</span>{/if}
+					<!-- one height for both sides, so the names line up whether a team has a logo (drawn larger) or only its initials -->
+					<span class="flex h-[84px] items-center justify-center sm:h-28 max-sm:[&>img]:!size-[84px]">
+						{#if side.team}<ClubCrest name={side.team.name} logoUrl={side.team.logo_url} bg={side.team.primary_color || undefined} size={side.team.logo_url ? 112 : 84} />{:else}<span class="flex size-[84px] items-center justify-center rounded-full border border-dashed border-line text-2xl text-muted">?</span>{/if}
+					</span>
 					<span class="w-full truncate font-display text-lg font-extrabold uppercase sm:text-2xl {side.win ? 'text-ink' : 'text-ink/80'}">{side.team?.name ?? side.name}</span>
 				</svelte:element>
 			{:else}
 				<div class="text-center">
-					<div class="rounded-2xl bg-ink px-5 py-3 font-display text-4xl font-extrabold text-white tabular-nums sm:px-8 sm:text-6xl">{shown ? `${tie.home ?? 0} : ${tie.away ?? 0}` : t('tp.vs')}</div>
+					<div class="flex h-16 items-center justify-center rounded-2xl bg-ink px-5 font-display text-4xl font-extrabold text-white tabular-nums sm:h-[84px] sm:px-8 sm:text-6xl"><span class="leading-none [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-translate-y-[0.14em]">{shown ? `${tie.home ?? 0} : ${tie.away ?? 0}` : t('tp.vs')}</span></div>
 					{#if multi && shown}
 						<p class="mt-2 flex justify-center gap-4 font-mono text-xs text-muted">
 							{#each periods as p, n (p.match.id)}<span>P{n + 1} {p.match.score_home ?? '–'}:{p.match.score_away ?? '–'}</span>{/each}

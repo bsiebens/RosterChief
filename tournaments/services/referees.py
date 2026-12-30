@@ -2,7 +2,8 @@
 
 A referee can take a game when they are not on another game at that time (with the tournament's turnaround in between), are not off,
 are not playing themselves (a club member on the roster of a team that plays then), stay within the most games in a row before a break
-and within their own limit per day. ``generate`` only ever assigns referees who meet all of that, so a game can stay short of referees;
+and within their own limit per day. A game played in two periods (a back-and-forth tie) is one game here: it counts once, and whoever does
+it does both periods. Its periods only count separately when they were moved apart by hand. ``generate`` only ever assigns referees who meet all of that, so a game can stay short of referees;
 a hand-made assignment (``set_match_referees``) is never refused for those reasons, ``overview`` reports them as warnings instead.
 
 Generating again replaces the planning's own assignments on games not yet started and keeps the hand-made ones."""
@@ -36,13 +37,28 @@ DAILY_MAX = "daily_max"
 
 @dataclass(frozen=True)
 class Game:
-    match: Match
+    match: Match  # of a game in periods: the last one, the tie's own match
     start: datetime.datetime
     end: datetime.datetime
+    periods: tuple = ()  # the single-period ``Game`` rows, only for a game in periods
 
     @property
     def date(self) -> datetime.date:
         return self.start.date()
+
+    @property
+    def matches(self) -> list[Match]:
+        return [p.match for p in self.periods] or [self.match]
+
+    @property
+    def open(self) -> bool:
+        """Nothing of it has started yet."""
+        return all(m.status == Match.Status.SCHEDULED for m in self.matches)
+
+    @property
+    def minutes(self) -> int:
+        """Time on the field, without the break between the periods."""
+        return sum(int((p.end - p.start).total_seconds() // 60) for p in self.periods or (self,))
 
 
 @dataclass(frozen=True)
@@ -87,6 +103,42 @@ def games_of(tournament) -> list[Game]:
         games.append(Game(match, start, start + _duration_of(match, fallback)))
     games.sort(key=lambda g: (g.start, g.match.field.name if g.match.field_id else "", str(g.match.pk)))
     return games
+
+
+def referee_games(games: list[Game]) -> list[Game]:
+    """``games`` (from ``games_of``) as a referee sees them: the periods of a tie that follow each other on one field are one game."""
+    by_pk = {g.match.pk: g for g in games}
+    merged = {}  # tie's own match pk -> merged game
+    absorbed = set()
+    for first in games:
+        second = by_pk.get(first.match.leg_of_id)
+        if second is None or first.match.field_id != second.match.field_id or first.date != second.date or first.end > second.start:
+            continue
+        if any(g.match.field_id == first.match.field_id and first.start < g.start < second.start for g in games):
+            continue  # another game in between
+        merged[second.match.pk] = Game(second.match, first.start, second.end, (first, second))
+        absorbed.add(first.match.pk)
+    out = [merged.get(g.match.pk, g) for g in games if g.match.pk not in absorbed]
+    out.sort(key=lambda g: (g.start, g.match.field.name if g.match.field_id else "", str(g.match.pk)))
+    return out
+
+
+def _identity(assignment: MatchReferee, pool_by_member: dict):
+    """Who an assignment is for, the same for the rows a game in periods has for one person. An assignment made outside the pool counts
+    for that member's pool entry."""
+    return assignment.referee_id or pool_by_member.get(assignment.member_id) or assignment.member_id or assignment.external_name
+
+
+def _by_game(tournament, games: list[Game], pool_by_member: dict) -> dict:
+    """Game (its match pk) -> identity -> assignment, the hand-made one when the periods differ."""
+    key_of = {m.pk: g.match.pk for g in games for m in g.matches}
+    out = defaultdict(dict)
+    for a in assignments_of(tournament):
+        on_it = out[key_of.get(a.match_id, a.match_id)]
+        who = _identity(a, pool_by_member)
+        if who not in on_it or not a.auto_assigned:
+            on_it[who] = a
+    return out
 
 
 def _window(row: dict) -> tuple[datetime.datetime, datetime.datetime]:
@@ -238,16 +290,15 @@ def _mix(people: list[Person], rules: Rules, kept: dict, games: list[Game], pick
 def generate(tournament) -> dict:
     """Plan every game that has not started: replaces the planning's earlier assignments, keeps hand-made ones."""
     type(tournament).objects.select_for_update().get(pk=tournament.pk)  # one planning at a time
-    MatchReferee.objects.filter(match__stage__tournament=tournament, match__status=Match.Status.SCHEDULED, auto_assigned=True).delete()
-    games = games_of(tournament)
-    people = pool_of(tournament, games)
+    single = games_of(tournament)
+    games = referee_games(single)
+    _replaceable(tournament, games).filter(auto_assigned=True).delete()
+    people = pool_of(tournament, single)
     rules = rules_of(tournament)
-    kept = defaultdict(list)
     pool_by_member = {p.referee.member_id: p.referee.pk for p in people if p.referee.member_id}
-    for a in assignments_of(tournament):
-        # one made outside the pool (the admin) still takes a place, and counts for that member's pool entry
-        kept[a.match_id].append(a.referee_id or pool_by_member.get(a.member_id) or a.pk)
-    open_games = [g for g in games if g.match.status == Match.Status.SCHEDULED]
+    # one made outside the pool (the admin) still takes a place
+    kept = defaultdict(list, {key: list(on_it) for key, on_it in _by_game(tournament, games, pool_by_member).items()})
+    open_games = [g for g in games if g.open]
     best = None
     for attempt in range(ATTEMPTS):
         result = _attempt(games, people, rules, kept, open_games, random.Random(attempt) if attempt else None)
@@ -255,35 +306,48 @@ def generate(tournament) -> dict:
             best = result
     picks, score = best
     picks = _mix(people, rules, kept, games, picks)
-    MatchReferee.objects.bulk_create([MatchReferee(match=game.match, referee=referee, member=referee.member, external_name=referee.external_name, auto_assigned=True) for game, referee in picks])
+    MatchReferee.objects.bulk_create([MatchReferee(match=match, referee=referee, member=referee.member, external_name=referee.external_name, auto_assigned=True) for game, referee in picks for match in game.matches])
     return {"assigned_count": len(picks), "open_places": score[0]}
 
 
 @transaction.atomic
 def clear(tournament) -> int:
     """Remove every assignment, hand-made ones included, from the games that have not started."""
-    deleted, _ = MatchReferee.objects.filter(match__stage__tournament=tournament, match__status=Match.Status.SCHEDULED).delete()
+    deleted, _ = _replaceable(tournament, referee_games(games_of(tournament))).delete()
     return deleted
+
+
+def _replaceable(tournament, games: list[Game]):
+    """The assignments of the games that have not started: not those of a later period once the first one has."""
+    started = [m.pk for g in games if not g.open for m in g.matches]
+    return MatchReferee.objects.filter(match__stage__tournament=tournament, match__status=Match.Status.SCHEDULED).exclude(match_id__in=started)
+
+
+def _matches_of(match: Match) -> list[Match]:
+    """``match`` and the other periods that are the same game for its referees."""
+    games = referee_games(games_of(match.stage.tournament))
+    return next((g.matches for g in games if any(m.pk == match.pk for m in g.matches)), [match])
 
 
 @transaction.atomic
 def set_match_referees(match: Match, referees: list[TournamentReferee]) -> None:
     """Make ``referees`` the referees of ``match``. Those already on it stay as they were; new ones count as hand-made."""
-    Match.objects.select_for_update().get(pk=match.pk)
     wanted = {r.pk: r for r in referees}
-    present = set()
-    for a in match.referees.all():
-        if a.referee_id in wanted:
-            present.add(a.referee_id)
-        else:
-            a.delete()
-    MatchReferee.objects.bulk_create([MatchReferee(match=match, referee=r, member=r.member, external_name=r.external_name) for pk, r in wanted.items() if pk not in present])
+    matches = _matches_of(match)
+    list(Match.objects.select_for_update().filter(pk__in=[m.pk for m in matches]))
+    for period in matches:
+        present = set()
+        for a in period.referees.all():
+            if a.referee_id in wanted:
+                present.add(a.referee_id)
+            else:
+                a.delete()
+        MatchReferee.objects.bulk_create([MatchReferee(match=period, referee=r, member=r.member, external_name=r.external_name) for pk, r in wanted.items() if pk not in present])
 
 
 def set_required(match: Match, number: int | None) -> None:
     """Give ``match`` its own number of referees, or ``None`` to follow the tournament again. Who is on it stays."""
-    match.referees_required = number
-    match.save(update_fields=["referees_required"])
+    Match.objects.filter(pk__in=[m.pk for m in _matches_of(match)]).update(referees_required=number)
 
 
 @dataclass
@@ -312,13 +376,13 @@ class Plan:
 
 def plan_of(tournament, *, with_blocked: bool = False) -> Plan:
     """The planning as it stands: every game with its referees and the problems of each, and every referee's own games."""
-    games = games_of(tournament)
-    people = pool_of(tournament, games)
+    single = games_of(tournament)
+    games = referee_games(single)
+    people = pool_of(tournament, single)
     rules = rules_of(tournament)
     by_pool = {p.referee.pk: p for p in people}
-    by_match = defaultdict(list)
-    for a in assignments_of(tournament):
-        by_match[a.match_id].append(a)
+    pool_by_member = {p.referee.member_id: p.referee.pk for p in people if p.referee.member_id}
+    by_match = defaultdict(list, {key: list(on_it.values()) for key, on_it in _by_game(tournament, games, pool_by_member).items()})
     doing = {pk: [g for g in games if any(a.referee_id == pk for a in by_match[g.match.pk])] for pk in by_pool}
     planned = []
     for game in games:
@@ -330,6 +394,6 @@ def plan_of(tournament, *, with_blocked: bool = False) -> Plan:
             for pk, person in by_pool.items():
                 if pk not in on_it and (why := problems(person, game, doing[pk], rules)):
                     blocked[pk] = why
-        open_places = max(required(game, rules) - len(slots), 0) if game.match.status == Match.Status.SCHEDULED else 0
+        open_places = max(required(game, rules) - len(slots), 0) if game.open else 0
         planned.append(Planned(game, slots, open_places, blocked))
     return Plan(rules, people, planned, doing)
