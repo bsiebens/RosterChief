@@ -16,7 +16,7 @@
   .sheet { page-break-after: always; }
   .sheet:last-child { page-break-after: auto; }
   .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 5mm; border-bottom: 2.5pt solid {{ accent_color }}; margin-bottom: 4mm; }
-  .brand { display: flex; align-items: center; gap: 4mm; }
+  .brand { display: flex; align-items: center; gap: 4mm; flex: 0 0 auto; max-width: 70%; margin-right: 6mm; }
   .brand img { height: 16mm; width: auto; }
   .club-name { font-size: 16pt; font-weight: 700; color: {{ accent_color }}; }
   .muted { color: #6b7280; font-size: 9pt; }
