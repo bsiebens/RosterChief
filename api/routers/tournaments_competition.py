@@ -390,6 +390,31 @@ def _teams_differ(home_id, away_id):
         raise Invalid("Home and away must be different teams.", {"away_team_id": ["Home and away must be different teams."]})
 
 
+def _rank_slot(tournament, stage, slot, key) -> tuple[TournamentGroup, int]:
+    """The group and place a ``RankSlotIn`` means, from a phase played before ``stage``. Call inside a transaction: a phase without
+    groups gets its placeholder group the first time something is ranked from it."""
+    sources = {k: v for k, v in svc.rank_sources(tournament, stage).items() if v[1].sequence < stage.sequence}
+    # a phase without groups also answers to its own id once it has its placeholder: the other side of this game may just have made it
+    found = sources.get(slot.group_id) or next((v for v in sources.values() if v[1].pk == slot.group_id and v[1].ranks_as_one_group), None)
+    if found is None:
+        raise Invalid("Pick a group or phase that is played before this one.", {key: ["Pick a group or phase that is played before this one."]})
+    group, source, _label = found
+    return group or TournamentGroup.objects.create(stage=source, name=source.name), slot.rank
+
+
+def _set_rank(match, side, group, rank):
+    _clear_source(match, side)
+    setattr(match, f"{side}_team", None)
+    setattr(match, f"{side}_source_group", group)
+    setattr(match, f"{side}_source_rank", rank)
+
+
+def _sides_differ(match):
+    _teams_differ(match.home_team_id, match.away_team_id)
+    if match.home_source_group_id and (match.home_source_group_id, match.home_source_rank) == (match.away_source_group_id, match.away_source_rank):
+        raise Invalid("Home and away must be different places.", {"away_team_id": ["Home and away must be different places."]})
+
+
 def _clear_source(match, side):
     for suffix, empty in (("source_match", None), ("source_is_winner", True), ("source_group", None), ("source_rank", None)):
         setattr(match, f"{side}_{suffix}", empty)
@@ -405,16 +430,21 @@ def set_teams(request, match_id: uuid.UUID, payload: MatchTeamsPatch):
         raise Conflict("A played match cannot be changed.", "match_complete")
     tournament = match.stage.tournament
     data = payload.dict(exclude_unset=True)
-    for side in ("home", "away"):
-        key = f"{side}_team_id"
-        if key not in data:
-            continue
-        team = _slot_team(tournament, data[key], key) if data[key] is not None else None
-        setattr(match, f"{side}_team", team)
-        _clear_source(match, side)  # a manual choice replaces whatever used to feed the slot
-    _teams_differ(match.home_team_id, match.away_team_id)
-    match.save()
-    svc.sync_first_leg(match)
+    with transaction.atomic():
+        for side in ("home", "away"):
+            key = f"{side}_team_id"
+            slot = getattr(payload, f"{side}_source")
+            if slot is not None:
+                if data.get(key) is not None:
+                    raise Invalid("Give a team or a place, not both.", {key: ["Give a team or a place, not both."]})
+                _set_rank(match, side, *_rank_slot(tournament, match.stage, slot, key))
+            elif key in data:
+                team = _slot_team(tournament, data[key], key) if data[key] is not None else None
+                setattr(match, f"{side}_team", team)
+                _clear_source(match, side)  # a manual choice replaces whatever used to feed the slot
+        _sides_differ(match)
+        match.save()
+        svc.sync_first_leg(match)
     return c.match_out(_match(match.pk))
 
 
@@ -461,6 +491,14 @@ def create_match(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload
     last = siblings.aggregate(n=Max("sequence"))["n"]
     with transaction.atomic():
         match = Match(stage=stage, group=group, round_number=round_number, round_label=payload.round_label, sequence=0 if last is None else last + 1, home_team=home, away_team=away)
+        for side in ("home", "away"):
+            slot = getattr(payload, f"{side}_source")
+            if slot is not None:
+                key = f"{side}_team_id"
+                if getattr(payload, key) is not None:
+                    raise Invalid("Give a team or a place, not both.", {key: ["Give a team or a place, not both."]})
+                _set_rank(match, side, *_rank_slot(t, stage, slot, key))
+        _sides_differ(match)
         c.validate(match)
         match.save()
         if stage.is_two_legged:

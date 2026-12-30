@@ -194,3 +194,36 @@ class TwoPeriodScheduleTests(TournamentApiCase):
         referees.generate(t)
         referees.clear(t)
         self.assertEqual([m.referees.count() for m in plan.games[0].game.matches], [2, 2])
+
+
+class CustomRankSlotTests(TournamentApiCase):
+    def test_a_hand_made_game_takes_places_of_an_earlier_phase(self):
+        t = self.make(status="in_progress")
+        a, _b, c = [TournamentTeam.objects.create(tournament=t, foreign_name=n, seed=i) for i, n in enumerate("ABC", 1)]
+        league = TournamentStage.objects.create(tournament=t, name="League", format="round_robin", sequence=1)
+        finals = TournamentStage.objects.create(tournament=t, name="Finals", format="custom", sequence=2)
+        generate_stage_matches(league)
+        setup = self.as_("operate", "get", f"/{t.pk}/setup").json()["stages"]
+        self.assertEqual(setup[1]["rank_sources"], [{"id": str(league.pk), "name": "League", "size": 3}])
+        self.assertEqual((setup[0]["rank_sources"], setup[0]["feeds_ranks"]), ([], False))
+
+        url = f"/{t.pk}/stages/{finals.pk}/matches"
+        same = {"group_id": str(league.pk), "rank": 1}
+        self.assertEqual(self.as_("operate", "post", url, {"home_source": same, "away_source": same}).status_code, 422)
+        self.assertEqual(TournamentGroup.objects.count(), 0)  # a refused game leaves no placeholder behind
+        r = self.as_("operate", "post", url, {"home_source": same, "away_source": {**same, "rank": 2}})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["home_display"], "1st of League")
+        match, group = Match.objects.get(stage=finals), TournamentGroup.objects.get()
+        self.assertTrue(self.as_("operate", "get", f"/{t.pk}/setup").json()["stages"][0]["feeds_ranks"])
+
+        r = self.as_("operate", "patch", f"/matches/{match.pk}/teams", {"away_source": {"group_id": str(group.pk), "rank": 3}})
+        self.assertEqual(r.status_code, 200, r.content)
+
+        for game in league.matches.all():
+            home_wins = game.home_team.seed < game.away_team.seed
+            Match.objects.filter(pk=game.pk).update(status=Match.Status.COMPLETE, score_home=int(home_wins), score_away=int(not home_wins))
+        r = self.as_("operate", "post", f"/{t.pk}/stages/{league.pk}/next-phase", {})
+        self.assertEqual(r.status_code, 200, r.content)
+        match.refresh_from_db()
+        self.assertEqual((match.home_team_id, match.away_team_id), (a.pk, c.pk))

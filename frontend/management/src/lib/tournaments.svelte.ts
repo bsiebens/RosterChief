@@ -184,6 +184,9 @@ export type GameTimeline = {
 export type Tiebreaker = { criterion: string; direction: 'most' | 'least' };
 export type AttributeDoc = { id: string; name: string; key: string; source: 'manual' | 'timeline'; event_type: string | null; aggregate: 'count' | 'sum' | null; position: number };
 export type StageDoc = {
+	/** Earlier phases a game can take a team from by finishing place. */
+	rank_sources?: { id: string; name: string; size: number }[];
+	feeds_ranks?: boolean;
 	id: string;
 	name: string;
 	sequence: number;

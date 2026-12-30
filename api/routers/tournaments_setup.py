@@ -52,12 +52,29 @@ def rule_out(rule: BreakRule) -> dict:
     }  # fmt: skip
 
 
+def _rank_options(stage: TournamentStage) -> list[dict]:
+    """The groups and earlier phases a game of ``stage`` can take a team from by finishing place, with how many places each has."""
+    live = _live_teams(stage.tournament).count()
+    options = []
+    for key, (group, source, label) in svc.rank_sources(stage.tournament, stage).items():
+        if source.sequence >= stage.sequence:
+            continue
+        teams = set()
+        if group is not None and not source.ranks_as_one_group:
+            for pair in group.matches.values_list("home_team_id", "away_team_id"):
+                teams.update(x for x in pair if x is not None)
+        options.append({"id": key, "name": label, "size": len(teams) or live})
+    return options
+
+
 def _stage_doc(stage: TournamentStage, stage_count: int) -> dict:
     seedable = stage.format in SEEDABLE
     return {
         **c.stage_summary(stage), "match_count": stage.matches.count(), "groups": [c.group_ref(g) for g in stage.groups.filter(matches__isnull=False).distinct().order_by("sequence")],  # a group is only real once it has matches
         # single/double elimination can be seeded by hand ("Nth place of a group"); only worth asking when there is another stage to seed from
         "needs_seed_choice": seedable and stage_count > 1, "supports_placement": stage.format in SEEDABLE,
+        "rank_sources": _rank_options(stage),
+        "feeds_ranks": Match.objects.filter(Q(home_source_group__stage=stage) | Q(away_source_group__stage=stage)).exists(),  # "Next phase" has something to fill
     }  # fmt: skip
 
 
@@ -270,20 +287,6 @@ def _seedable_stage(t, stage_id):
     return stage
 
 
-def _seed_sources(t, stage) -> dict:
-    """What a slot of ``stage`` can be ranked from, by the id the form sends: every real group, then every earlier stage without groups.
-    Such a stage goes by its placeholder's id, or by its own id while it has none. Values are ``(group or None, stage, label)``."""
-    sources = {}
-    for group in TournamentGroup.objects.filter(stage__tournament=t).select_related("stage").order_by("stage__sequence", "sequence"):
-        if not group.stage.ranks_as_one_group:
-            sources[group.pk] = (group, group.stage, f"{group.stage.name} - {group.name}")
-    for earlier in t.stages.filter(sequence__lt=stage.sequence).order_by("sequence"):
-        if earlier.ranks_as_one_group:
-            group = earlier.groups.order_by("sequence").first()
-            sources[group.pk if group else earlier.pk] = (group, earlier, earlier.name)
-    return sources
-
-
 def _live_teams(t):
     return TournamentTeam.objects.filter(tournament=t, withdrawn_at__isnull=True).select_related("team")
 
@@ -299,7 +302,7 @@ def seed_form(request, tournament_id: uuid.UUID, stage_id: uuid.UUID):
         slots *= 2
     return {
         "already_generated": stage.matches.exists(), "placement": bool((stage.config or {}).get("placement")), "slot_count": slots, "slots": [{"type": "team", "team_id": team.pk} for team in teams],
-        "teams": [c.team_ref(team) for team in teams], "groups": [{"id": key, "name": label, "stage_id": source.pk} for key, (_group, source, label) in _seed_sources(t, stage).items()],
+        "teams": [c.team_ref(team) for team in teams], "groups": [{"id": key, "name": label, "stage_id": source.pk} for key, (_group, source, label) in svc.rank_sources(t, stage).items()],
     }  # fmt: skip
 
 
@@ -309,7 +312,7 @@ def seed(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload: SeedIn
     t = c.get_tournament(tournament_id)
     stage = _seedable_stage(t, stage_id)
     teams = {team.pk: team for team in _live_teams(t)}
-    sources = _seed_sources(t, stage)
+    sources = svc.rank_sources(t, stage)
     with transaction.atomic():  # a refused seed leaves no placeholder behind
         entries, seen_teams, seen_ranks = [], set(), set()
         for index, slot in enumerate(payload.slots):

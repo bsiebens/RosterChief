@@ -1109,6 +1109,20 @@ def group_standings_preview(group: TournamentGroup) -> list[dict]:
     return standings
 
 
+def rank_sources(tournament, stage) -> dict:
+    """What a slot of ``stage`` can be ranked from, by the id a form sends: every real group, then every earlier stage without groups.
+    Such a stage goes by its placeholder's id, or by its own id while it has none. Values are ``(group or None, stage, label)``."""
+    sources = {}
+    for group in TournamentGroup.objects.filter(stage__tournament=tournament).select_related("stage").order_by("stage__sequence", "sequence"):
+        if not group.stage.ranks_as_one_group:
+            sources[group.pk] = (group, group.stage, f"{group.stage.name} - {group.name}")
+    for earlier in tournament.stages.filter(sequence__lt=stage.sequence).order_by("sequence"):
+        if earlier.ranks_as_one_group:
+            group = earlier.groups.order_by("sequence").first()
+            sources[group.pk if group else earlier.pk] = (group, earlier, earlier.name)
+    return sources
+
+
 def phase_started(matches) -> bool:
     """Whether a game has been played, or is being played, in any stage that ``matches`` belong to. Byes (walkovers) don't count."""
     return Match.objects.filter(stage_id__in={match.stage_id for match in matches}, status__in=(Match.Status.IN_PROGRESS, Match.Status.COMPLETE)).exists()
