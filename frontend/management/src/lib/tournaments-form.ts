@@ -12,6 +12,7 @@ export type TournamentForm = {
 	contact_email: string;
 	description: string;
 	home_team_id: string;
+	home_team_name: string;
 	deposit_amount: string;
 	entry_fee_amount: string;
 	lunch_mode: string;
@@ -36,6 +37,7 @@ export function formOf(d?: Partial<TournamentDetail>): TournamentForm {
 		contact_email: d?.contact_email ?? '',
 		description: d?.description ?? '',
 		home_team_id: d?.home_team?.id ?? '',
+		home_team_name: s(d?.home_team_name),
 		deposit_amount: s(d?.deposit_amount),
 		entry_fee_amount: s(d?.entry_fee_amount),
 		lunch_mode: d?.lunch_mode ?? 'none',
@@ -58,7 +60,7 @@ export function payload(v: TournamentForm, opts: { homeTeam?: boolean } = { home
 		latest_birth_year: numOrNull(v.latest_birth_year),
 		contact_email: v.contact_email.trim(),
 		description: v.description,
-		...(opts.homeTeam ? { home_team_id: strOrNull(v.home_team_id) } : {}),
+		...(opts.homeTeam ? { home_team_id: strOrNull(v.home_team_id), home_team_name: v.home_team_name.trim() } : {}),
 		deposit_amount: strOrNull(v.deposit_amount.trim()),
 		entry_fee_amount: strOrNull(v.entry_fee_amount.trim()),
 		lunch_mode: v.lunch_mode,

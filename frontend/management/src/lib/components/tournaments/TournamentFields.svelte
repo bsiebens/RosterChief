@@ -18,12 +18,15 @@
 		{#if !limited}
 		<div class="form-control w-full">
 			<label class="label" for="{id}-home"><span class="label-text">{t('tn.f.home_team')}</span></label>
-			<select id="{id}-home" class="select select-bordered w-full" bind:value={v.home_team_id}>
+			<select id="{id}-home" class="select select-bordered w-full" bind:value={v.home_team_id} onchange={() => (v.home_team_name = '')}>
 				<option value="">{t('tn.f.home_team_none')}</option>
 				{#each teams as team (team.id)}<option value={team.id}>{team.name}</option>{/each}
 			</select>
 			{#if errors.home_team_id}<span class="mt-1 block text-xs text-error">{errors.home_team_id}</span>{/if}
 		</div>
+		{#if v.home_team_id}
+			<Field label={t('tn.f.home_team_name')} bind:value={v.home_team_name} error={errors.home_team_name} help={t('tn.f.home_team_name_help')} maxlength={255} />
+		{/if}
 		{/if}
 		<Field label={t('tn.f.contact_email')} type="email" bind:value={v.contact_email} error={errors.contact_email} />
 	</div>

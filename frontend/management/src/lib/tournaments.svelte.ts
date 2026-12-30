@@ -32,6 +32,8 @@ export type TournamentDetail = TournamentItem & {
 	earliest_birth_year: number | null;
 	latest_birth_year: number | null;
 	home_team: { id: string; name: string } | null;
+	/** What the home team is called in this tournament; empty for its own name. */
+	home_team_name: string;
 	event_id: string | null;
 	deposit_amount: string | null;
 	entry_fee_amount: string | null;

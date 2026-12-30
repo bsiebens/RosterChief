@@ -774,6 +774,9 @@ class TournamentTeam(UUIDModel):
     foreign_secondary_color = models.CharField(_("secondary color"), max_length=7, blank=True)
     foreign_logo = models.ImageField(_("logo"), upload_to="tournaments/teams/logos", blank=True)
 
+    #: What a club team is called in this tournament instead of its own name (set for the home team, e.g. to leave out the age group).
+    custom_name = models.CharField(_("name in this tournament"), max_length=255, blank=True)
+
     seed = models.PositiveSmallIntegerField(_("seed"), null=True, blank=True)
     withdrawn_at = models.DateTimeField(_("withdrawn at"), null=True, blank=True)
     #: Shown back to the team on its own status page (TournamentRegistrationStatusView)
@@ -821,7 +824,7 @@ class TournamentTeam(UUIDModel):
 
     @property
     def display_name(self) -> str:
-        return str(self.team) if self.team_id else self.foreign_name
+        return (self.custom_name or str(self.team)) if self.team_id else self.foreign_name
 
     @property
     def display_logo(self):

@@ -40,6 +40,7 @@ class TournamentIn(Schema):
     contact_email: str = Field("", max_length=254)
     description: str = ""
     home_team_id: uuid.UUID | None = None
+    home_team_name: str = Field("", max_length=255)
     deposit_amount: MoneyIn | None = None
     entry_fee_amount: MoneyIn | None = None
     lunch_mode: LunchMode = "none"
@@ -61,6 +62,7 @@ class TournamentPatch(Schema):
     contact_email: str | None = Field(None, max_length=254)
     description: str | None = None
     home_team_id: uuid.UUID | None = None
+    home_team_name: str | None = Field(None, max_length=255)
     deposit_amount: MoneyIn | None = None
     entry_fee_amount: MoneyIn | None = None
     lunch_mode: LunchMode | None = None

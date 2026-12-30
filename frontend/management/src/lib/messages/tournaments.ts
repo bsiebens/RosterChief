@@ -109,6 +109,8 @@ const rows: [string, string, string, string][] = [
 	['tn.f.end_date', 'Last day', 'Laatste dag', 'Dernier jour'],
 	['tn.f.status', 'Status', 'Status', 'Statut'],
 	['tn.f.home_team', 'Home team', 'Thuisploeg', 'Équipe locale'],
+	['tn.f.home_team_name', 'Home team name in this tournament', 'Naam van de thuisploeg in dit toernooi', 'Nom de l’équipe à domicile dans ce tournoi'],
+	['tn.f.home_team_name_help', 'Leave empty to use the team’s own name.', 'Leeg laten om de eigen naam van het team te gebruiken.', 'Laisser vide pour utiliser le nom de l’équipe.'],
 	['tn.f.home_team_none', 'None', 'Geen', 'Aucune'],
 	['tn.f.registration_open', 'Open for registration', 'Open voor inschrijving', 'Ouvert aux inscriptions'],
 	['tn.f.max_teams', 'Maximum teams', 'Maximum aantal teams', 'Nombre maximum d’équipes'],
