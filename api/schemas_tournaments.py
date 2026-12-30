@@ -143,16 +143,27 @@ class ReorderIn(Schema):
     match_ids: list[uuid.UUID] = Field(min_length=2, max_length=200)
 
 
+class RankSlotIn(Schema):
+    """"Nth place of a group (or of an earlier phase without groups)", filled in by that phase's "Next phase"."""
+
+    group_id: uuid.UUID
+    rank: int = Field(ge=1, le=200)
+
+
 class MatchTeamsPatch(Schema):
-    """Only the keys that are sent change; ``null`` clears the slot back to TBD."""
+    """Only the keys that are sent change; ``null`` clears the slot back to TBD. A side takes a team or a ``*_source``, not both."""
 
     home_team_id: uuid.UUID | None = None
     away_team_id: uuid.UUID | None = None
+    home_source: RankSlotIn | None = None
+    away_source: RankSlotIn | None = None
 
 
 class MatchCreateIn(Schema):
     home_team_id: uuid.UUID | None = None
     away_team_id: uuid.UUID | None = None
+    home_source: RankSlotIn | None = None
+    away_source: RankSlotIn | None = None
     group_id: uuid.UUID | None = None
     round_number: int | None = Field(None, ge=1, le=32767)
     round_label: str = Field("", max_length=100)

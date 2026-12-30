@@ -356,6 +356,8 @@ const rows: [string, string, string, string][] = [
 	['tn.setup.match_delete_body', 'Delete the match {name}? This cannot be undone.', 'De wedstrijd {name} verwijderen? Dit kan niet ongedaan gemaakt worden.', 'Supprimer le match {name} ? Cette action est irréversible.'],
 	['tn.setup.match_home', 'Home team', 'Thuisploeg', 'Équipe à domicile'],
 	['tn.setup.match_away', 'Away team', 'Uitploeg', 'Équipe à l’extérieur'],
+	['tn.setup.match_rank_group', 'Finishing position: {name}', 'Eindstand: {name}', 'Classement : {name}'],
+	['tn.setup.match_rank', 'Place {n} in {name}', 'Plaats {n} in {name}', 'Place {n} – {name}'],
 	['tn.setup.match_tbd', '— No team yet —', '— Nog geen team —', '— Pas encore d’équipe —'],
 	['tn.setup.match_round', 'Round number', 'Rondenummer', 'Numéro de tour'],
 	['tn.setup.match_round_label', 'Round label', 'Naam van de ronde', 'Nom du tour'],

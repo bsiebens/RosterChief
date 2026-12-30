@@ -230,11 +230,22 @@
 	const matchLabel = (m: MatchDoc) => `${m.home_display} – ${m.away_display}`;
 	const matchUrl = (id: string) => `/tournaments/matches/${id}`;
 
+	// A side of a game is a team, a finishing place of an earlier phase (`rank:<group>:<place>`) or still empty.
+	function slotValue(m: MatchDoc, side: 'home' | 'away') {
+		const source = m[`${side}_source`];
+		return m[`${side}_team`]?.id ?? (source?.type === 'group' ? `rank:${source.group_id}:${source.rank}` : '');
+	}
+	function slotBody(side: 'home' | 'away', value: string) {
+		if (!value.startsWith('rank:')) return { [`${side}_team_id`]: strOrNull(value) };
+		const [, group_id, rank] = value.split(':');
+		return { [`${side}_source`]: { group_id, rank: Number(rank) } };
+	}
+
 	let swapping = $state<string | null>(null);
 	/** One click: home becomes away and away becomes home. */
 	async function swap(m: MatchDoc) {
 		swapping = m.id;
-		await run.patch(`${matchUrl(m.id)}/teams`, { home_team_id: m.away_team?.id ?? null, away_team_id: m.home_team?.id ?? null });
+		await run.patch(`${matchUrl(m.id)}/teams`, { ...slotBody('home', slotValue(m, 'away')), ...slotBody('away', slotValue(m, 'home')) });
 		swapping = null;
 	}
 
@@ -244,14 +255,14 @@
 	let repAway = $state('');
 	function openReplace(m: MatchDoc) {
 		replacing = m;
-		repHome = m.home_team?.id ?? '';
-		repAway = m.away_team?.id ?? '';
+		repHome = slotValue(m, 'home');
+		repAway = slotValue(m, 'away');
 		run.clear();
 		replaceOpen = true;
 	}
 	async function saveReplace(e: SubmitEvent) {
 		e.preventDefault();
-		if (replacing && (await run.patch(`${matchUrl(replacing.id)}/teams`, { home_team_id: strOrNull(repHome), away_team_id: strOrNull(repAway) }))) replaceOpen = false;
+		if (replacing && (await run.patch(`${matchUrl(replacing.id)}/teams`, { ...slotBody('home', repHome), ...slotBody('away', repAway) }))) replaceOpen = false;
 	}
 
 	let moveOpen = $state(false);
@@ -288,8 +299,8 @@
 		e.preventDefault();
 		if (!selected) return;
 		const body = {
-			home_team_id: strOrNull(af.home),
-			away_team_id: strOrNull(af.away),
+			...slotBody('home', af.home),
+			...slotBody('away', af.away),
 			round_number: numOrNull(af.round),
 			round_label: af.label.trim(),
 			group_id: hasGroups ? strOrNull(af.group) : null,
@@ -520,7 +531,7 @@
 									<div class="flex flex-col items-center justify-center gap-1.5 px-2 py-1 text-muted md:w-28">
 										<ArrowRight size={20} class="rotate-90 md:rotate-0" aria-hidden="true" />
 										{#if !isKnockout(s) && isKnockout(stageList[i + 1])}<span class="text-center text-[11px] leading-tight">{t('tn.setup.feeds_advance')}</span>{/if}
-										{#if canOperate && !isKnockout(s) && (s.format === 'groups' || isKnockout(stageList[i + 1]))}
+										{#if canOperate && !isKnockout(s) && (s.format === 'groups' || s.feeds_ranks || isKnockout(stageList[i + 1]))}
 											<a class="btn btn-outline btn-xs mt-1 w-full whitespace-nowrap" href="{TBASE}/{tn.id}/stages/{s.id}/next-phase">{t('tn.setup.next_phase')}</a>
 										{/if}
 									</div>
@@ -563,7 +574,7 @@
 													{#if canOperate}
 														{@const tip = lock ? t('tn.setup.match_locked') : ''}
 														<div class="flex items-center gap-1" title={tip}>
-															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy || (!m.home_team && !m.away_team)} aria-label={t('tn.setup.match_swap')} title={tip || t('tn.setup.match_swap')} onclick={() => swap(m)}><ArrowLeftRight size={13} /></button>
+															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy || (!slotValue(m, 'home') && !slotValue(m, 'away'))} aria-label={t('tn.setup.match_swap')} title={tip || t('tn.setup.match_swap')} onclick={() => swap(m)}><ArrowLeftRight size={13} /></button>
 															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy} aria-label={t('tn.setup.match_replace')} title={tip || t('tn.setup.match_replace')} onclick={() => openReplace(m)}><Users size={13} /></button>
 															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy} aria-label={t('tn.setup.match_move')} title={tip || t('tn.setup.match_move')} onclick={() => openMove(m)}><CalendarClock size={13} /></button>
 															<button class="btn btn-outline btn-error btn-xs btn-square" type="button" disabled={lock || run.busy} aria-label={t('tn.setup.match_delete')} title={tip || t('tn.setup.match_delete')} onclick={() => { delMatch = m; run.clear(); delMatchOpen = true; }}><Trash2 size={13} /></button>
@@ -989,6 +1000,11 @@
 		<select {id} class="select select-bordered w-full" {value} onchange={(e) => set(e.currentTarget.value)}>
 			<option value="">{t('tn.setup.match_tbd')}</option>
 			{#each data.teams as team (team.id)}<option value={team.id}>{team.name}</option>{/each}
+			{#each selected?.rank_sources ?? [] as source (source.id)}
+				<optgroup label={t('tn.setup.match_rank_group', { name: source.name })}>
+					{#each { length: source.size }, i (i)}<option value="rank:{source.id}:{i + 1}">{t('tn.setup.match_rank', { n: i + 1, name: source.name })}</option>{/each}
+				</optgroup>
+			{/each}
 		</select>
 		{#if errorMsg}<span class="mt-1 block text-xs text-error">{errorMsg}</span>{/if}
 	</div>
