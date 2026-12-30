@@ -44,7 +44,7 @@
 				<h1 class="mt-3 font-display leading-[1.05] font-extrabold tracking-[.01em] uppercase break-words text-4xl sm:text-5xl">{tn.name}</h1>
 				<p class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm opacity-90 sm:text-base">
 					<span class="flex items-center gap-2"><CalendarDays size={17} aria-hidden="true" />{range(tn.start_date, tn.end_date)}</span>
-					{#if tn.location}<span class="flex items-center gap-2"><MapPin size={17} aria-hidden="true" />{tn.location}{#if tn.location_address}<span class="hidden opacity-75 sm:inline">· {tn.location_address}</span>{/if}</span>{/if}
+					{#if tn.location}<span class="flex items-center gap-2"><MapPin size={17} aria-hidden="true" />{tn.location}{#if tn.location_address}<span class="hidden opacity-75 sm:inline" aria-hidden="true">·</span><span class="hidden opacity-75 sm:inline">{tn.location_address}</span>{/if}</span>{/if}
 				</p>
 			</div>
 			{#if tn.accepts_registrations}

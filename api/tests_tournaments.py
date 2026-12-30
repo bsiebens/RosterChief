@@ -202,6 +202,19 @@ class TournamentApiTests(TournamentApiCase):
         self.assertEqual((r.json()["max_teams"], r.json()["entry_fee_amount"]), (8, "25.00"))
         self.assertEqual(self.as_("operate", "get", "").json()["results"][0]["name"], "Autumn Cup")
 
+    def test_the_home_team_can_go_by_another_name(self):
+        body = {"name": "Name Cup", "days": [{"date": "2026-10-03", "starts_at": "09:00", "ends_at": "17:00"}], "home_team_id": str(self.club_team.pk), "home_team_name": " Sharks "}
+        r = self.as_("manage", "post", "", body)
+        self.assertEqual((r.status_code, r.json()["home_team_name"]), (201, "Sharks"), r.content)
+        tid = r.json()["id"]
+        entry = TournamentTeam.objects.get(tournament_id=tid, team=self.club_team)
+        self.assertEqual(entry.display_name, "Sharks")
+        self.assertEqual(self.as_("manage", "patch", f"/{tid}", {"max_teams": 8}).json()["home_team_name"], "Sharks")  # not sent: kept
+        self.assertEqual(self.as_("operate", "patch", f"/{tid}", {"home_team_name": "Other"}).status_code, 403)
+        self.assertEqual(self.as_("manage", "patch", f"/{tid}", {"home_team_name": ""}).json()["home_team_name"], "")
+        entry.refresh_from_db()
+        self.assertEqual(entry.display_name, self.club_team.name)
+
     def test_home_team_tournament_shows_on_the_calendar(self):
         body = {"name": "Autumn Cup", "days": [{"date": "2026-10-03", "starts_at": "09:00", "ends_at": "17:00"}, {"date": "2026-10-04", "starts_at": "09:00", "ends_at": "17:00"}], "status": "published", "home_team_id": str(self.club_team.pk)}
         tid = self.as_("manage", "post", "", body).json()["id"]

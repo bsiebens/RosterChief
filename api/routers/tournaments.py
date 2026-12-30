@@ -46,11 +46,20 @@ def tournament_item(t: Tournament) -> dict:
     }  # fmt: skip
 
 
+def _home_entry(t: Tournament):
+    return t.teams.filter(team_id=t.home_team_id) if t.home_team_id else t.teams.none()
+
+
+def _home_team_name(t: Tournament) -> str:
+    return _home_entry(t).values_list("custom_name", flat=True).first() or ""
+
+
 def tournament_detail(t: Tournament, user) -> dict:
     location = t.location
     return {
         **tournament_item(t),
-        "contact_email": t.contact_email, "description": t.description, "earliest_birth_year": t.earliest_birth_year, "latest_birth_year": t.latest_birth_year, "home_team": c.ref(t.home_team), "event_id": t.event_id,
+        "contact_email": t.contact_email, "description": t.description, "earliest_birth_year": t.earliest_birth_year, "latest_birth_year": t.latest_birth_year, "home_team": c.ref(t.home_team), "home_team_name": _home_team_name(t),
+        "event_id": t.event_id,
         "deposit_amount": _money(t.deposit_amount), "entry_fee_amount": _money(t.entry_fee_amount), "lunch_mode": t.lunch_mode, "lunch_price_per_day": _money(t.lunch_price_per_day),
         "lunch_billed_with_fee": t.lunch_billed_with_fee, "default_match_duration_minutes": t.default_match_duration_minutes, "default_gap_minutes": t.default_gap_minutes,
         "clock_direction": t.clock_direction, "ice_hockey": is_ice_hockey(getattr(connection.tenant, "sport", None)), "schedule_needs_regeneration": t.schedule_needs_regeneration,
@@ -100,8 +109,10 @@ def _check_dates(t: Tournament):
     t.season = _season_for(t.start_date, t.end_date)
 
 
-def _after_save(t: Tournament, request, *, was_published: bool):
+def _after_save(t: Tournament, request, *, was_published: bool, home_team_name: str | None = None):
     svc.ensure_home_team(t)
+    if home_team_name is not None:
+        _home_entry(t).update(custom_name=home_team_name.strip())
     if not was_published and t.status == Tournament.Status.PUBLISHED:
         notifications.dispatch_notify_tournament_shifts_open(str(t.pk))
 
@@ -128,13 +139,14 @@ def create_tournament(request, payload: TournamentIn):
     days = _day_rows(payload.days)
     data.pop("days")
     home = _home_team(data.pop("home_team_id"))
+    home_team_name = data.pop("home_team_name")
     t = Tournament(home_team=home, start_date=days[0]["date"], end_date=days[-1]["date"], **data)
     _check_dates(t)
     c.validate(t, exclude=["season"])
     with transaction.atomic():
         t.save()
         _save_days(t, days)
-    _after_save(t, request, was_published=False)
+    _after_save(t, request, was_published=False, home_team_name=home_team_name)
     return 201, tournament_detail(t, request.user)
 
 
@@ -163,6 +175,7 @@ def update_tournament(request, tournament_id: uuid.UUID, payload: TournamentPatc
         _check_operator_change(t, data)
     if "home_team_id" in data:
         t.home_team = _home_team(data.pop("home_team_id"))
+    home_team_name = data.pop("home_team_name", None)
     c.apply(t, {k: v for k, v in data.items() if k in SETTINGS})
     days = _day_rows(payload.days) if payload.days is not None else None
     if days is not None:
@@ -173,7 +186,7 @@ def update_tournament(request, tournament_id: uuid.UUID, payload: TournamentPatc
         t.save()
         if days is not None:
             _save_days(t, days)
-    _after_save(t, request, was_published=was_published)
+    _after_save(t, request, was_published=was_published, home_team_name=home_team_name)
     return tournament_detail(c.get_tournament(t.pk), request.user)
 
 

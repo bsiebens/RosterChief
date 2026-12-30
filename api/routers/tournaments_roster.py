@@ -189,7 +189,7 @@ def lunch_summary(request, tournament_id: uuid.UUID):
         "days": [
             {
                 "date": d["date"], "player_count": d["player_count"], "staff_count": d["staff_count"], "dietary_notes": d["dietary_notes"],
-                "teams": [{"team": c.team_ref(t["team"]), "count": t["count"], "dietary_people": t["dietary_people"]} for t in d["team_counts"]],
+                "teams": [{"team": c.team_ref(t["team"]), "count": t["count"], "dietary_people": t["dietary_people"], "sittings": [{"start": start, "end": end} for start, end in t["sittings"]]} for t in d["team_counts"]],
             }
             for d in days
         ],

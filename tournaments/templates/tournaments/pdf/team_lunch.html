@@ -51,6 +51,7 @@
 
         {% for day in days %}
             <h2>{{ day.date|date:"l j F Y" }}</h2>
+            {% for start, end in day.sittings %}<p><strong>{% trans "Lunch time" %}: {{ start|date:"H:i" }}&ndash;{{ end|date:"H:i" }}</strong></p>{% endfor %}
             <div class="counts">
                 <div class="stat"><div class="value">{{ day.player_count }}</div><div class="label">{% trans "Players" %}</div></div>
                 <div class="stat"><div class="value">{{ day.staff_count }}</div><div class="label">{% trans "Staff" %}</div></div>
