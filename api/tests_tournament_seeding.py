@@ -5,8 +5,9 @@ import datetime
 from django.utils import timezone
 
 from api.tests_tournaments import TournamentApiCase
-from tournaments.models import BreakRule, Match, Tournament, TournamentDay, TournamentField, TournamentGroup, TournamentReferee, TournamentStage, TournamentTeam
+from tournaments.models import BreakRule, Match, ScheduleBlock, Tournament, TournamentDay, TournamentField, TournamentGroup, TournamentReferee, TournamentStage, TournamentTeam
 from tournaments.services import referees
+from tournaments.services.pdf import lunch_summary_days
 from tournaments.services.scheduling import PX_PER_MINUTE, allocate_schedule, compute_standings, field_timeline, generate_stage_matches
 
 
@@ -227,3 +228,18 @@ class CustomRankSlotTests(TournamentApiCase):
         self.assertEqual(r.status_code, 200, r.content)
         match.refresh_from_db()
         self.assertEqual((match.home_team_id, match.away_team_id), (a.pk, c.pk))
+
+
+class LunchSummaryTimeTests(TournamentApiCase):
+    def test_the_summary_carries_each_teams_lunch_time(self):
+        t = self.make(lunch_mode="mandatory")
+        early, late, none = [TournamentTeam.objects.create(tournament=t, foreign_name=n, seed=i) for i, n in enumerate(("Zebras", "Ants", "Bees"), 1)]
+        at = lambda hour: timezone.make_aware(datetime.datetime.combine(t.start_date, datetime.time(hour, 0)))  # noqa: E731
+        for hour, team in ((13, late), (12, early)):
+            block = ScheduleBlock.objects.create(tournament=t, title="Lunch", kind=ScheduleBlock.Kind.LUNCH, starts_at=at(hour), ends_at=at(hour + 1), lunch_start=at(hour), lunch_end=at(hour + 1))
+            block.teams.add(team)
+        rows = lunch_summary_days(t)[0]["team_counts"]
+        self.assertEqual([row["team"].pk for row in rows], [early.pk, late.pk, none.pk])
+        self.assertEqual([len(row["sittings"]) for row in rows], [1, 1, 0])
+        data = self.as_("operate", "get", f"/{t.pk}/lunch-summary").json()
+        self.assertTrue(data["days"][0]["teams"][0]["sittings"][0]["start"])

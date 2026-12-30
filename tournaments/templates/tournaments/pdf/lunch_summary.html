@@ -44,6 +44,7 @@
             th { font-size: 8pt; color: #666; text-transform: uppercase; letter-spacing: 0.5pt; }
             th.count, td.count { text-align: right; width: 22mm; padding-right: 8mm; }
             td.count { font-weight: bold; }
+            td.when { white-space: nowrap; width: 26mm; }
         </style>
     </head>
     <body>
@@ -77,6 +78,7 @@
             <table>
                 <thead>
                     <tr>
+                        {% if day.has_times %}<th class="when">{% trans "Time" %}</th>{% endif %}
                         <th>{% trans "Team" %}</th>
                         <th class="count">{% trans "Lunches" %}</th>
                         <th>{% trans "Dietary restrictions" %}</th>
@@ -85,6 +87,7 @@
                 <tbody>
                     {% for row in day.team_counts %}
                         <tr>
+                            {% if day.has_times %}<td class="when">{% for start, end in row.sittings %}<div>{{ start|date:"H:i" }}&ndash;{{ end|date:"H:i" }}</div>{% empty %}<span class="muted">&mdash;</span>{% endfor %}</td>{% endif %}
                             <td>{{ row.team.display_name }}</td>
                             <td class="count">{{ row.count }}</td>
                             <td>

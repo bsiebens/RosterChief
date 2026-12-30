@@ -8,6 +8,7 @@ from shop.services.invoices import PDFUnavailable
 
 from ..models import TournamentRosterEntry, TournamentRosterRole
 from .lunch import daily_lunch_summary
+from .lunch_schedule import lunch_blocks
 
 __all__ = ["PDFUnavailable", "lunch_summary_days", "lunch_summary_pdf", "roster_pdf", "tasks_overview_context", "tasks_pdf", "team_lunch_pdf"]
 
@@ -39,8 +40,23 @@ def roster_pdf(club, tournament, team) -> bytes:
     return _write_pdf("tournaments/pdf/roster.html", context)
 
 
+def lunch_times(tournament) -> dict:
+    """``(date, team id)`` -> the sittings ``(start, end)`` the lunch planning gave that team that day, in local time."""
+    times: dict = {}
+    for block in lunch_blocks(tournament):
+        if block.lunch_start is None or block.lunch_end is None:
+            continue
+        start, end = timezone.localtime(block.lunch_start), timezone.localtime(block.lunch_end)
+        for team in block.teams.all():
+            times.setdefault((start.date(), team.pk), []).append((start, end))
+    return times
+
+
 def team_lunch_pdf(club, tournament, team) -> bytes:
     days = daily_lunch_summary(tournament, list(team.roster_entries.all()))
+    times = lunch_times(tournament)
+    for day in days:
+        day["sittings"] = times.get((day["date"], team.pk), [])
     return _write_pdf("tournaments/pdf/team_lunch.html", {"club": club, "tournament": tournament, "team": team, "days": days})
 
 
@@ -49,13 +65,17 @@ def lunch_summary_days(tournament) -> list[dict]:
     teams = list(tournament.teams.filter(withdrawn_at__isnull=True))
     entries = list(TournamentRosterEntry.objects.filter(tournament_team__in=teams).select_related("tournament_team"))
     days = daily_lunch_summary(tournament, entries)
+    times = lunch_times(tournament)
     for day in days:
         iso = day["date"].isoformat()
         day["team_counts"] = []
         for team in teams:
             eating = [e for e in entries if e.tournament_team_id == team.id and iso in e.lunch_days]
             people = [{"name": e.display_name, "restriction": e.dietary_restrictions.strip()} for e in eating if e.dietary_restrictions.strip()]
-            day["team_counts"].append({"team": team, "count": len(eating), "dietary_people": people})
+            day["team_counts"].append({"team": team, "count": len(eating), "dietary_people": people, "sittings": times.get((day["date"], team.pk), [])})
+        # in the order the kitchen serves them; teams without a time last
+        day["team_counts"].sort(key=lambda row: (not row["sittings"], row["sittings"][0][0] if row["sittings"] else None, row["team"].display_name.casefold()))
+        day["has_times"] = any(row["sittings"] for row in day["team_counts"])
     return days
 
 
