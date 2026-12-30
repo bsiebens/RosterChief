@@ -29,7 +29,7 @@ def _game_row(game) -> dict:
     match = game.match
     return {
         "match_id": match.pk, "start": game.start, "end": game.end, "field": match.field.name if match.field_id else "", "field_id": match.field_id, "stage": _stage_label(match),
-        "home": match.home_display, "away": match.away_display, "leg": match.leg_number,
+        "home": match.home_display, "away": match.away_display, "leg": None if game.periods else match.leg_number,
     }  # fmt: skip
 
 
@@ -43,7 +43,7 @@ def planning_context(tournament) -> dict:
     workload = []
     for person in plan.people:
         games = plan.doing[person.referee.pk]
-        workload.append({"name": person.referee.display_name, "games": len(games), "minutes": sum(int((g.end - g.start).total_seconds() // 60) for g in games)})
+        workload.append({"name": person.referee.display_name, "games": len(games), "minutes": sum(g.minutes for g in games)})
     varies = any(referees_svc.required(p.game, plan.rules) != plan.rules.per_match for p in plan.games)
     return {"days": _by_day(rows), "workload": workload, "open_places": sum(p.missing for p in plan.games), "rules": plan.rules, "per_match": plan.rules.per_match, "per_match_varies": varies}
 
@@ -123,13 +123,14 @@ def bench_context(tournament, field=None) -> dict:
     values = {(v.match_id, v.attribute_id): (v.home_value, v.away_value) for v in MatchAttributeValue.objects.filter(attribute__tournament=tournament)}
     plan = referees_svc.plan_of(tournament)
     rows = []
-    for planned in plan.games:
-        match = planned.game.match
+    # the bench fills in a score per period, so a game in periods gets a line for each
+    for planned, game in ((p, g) for p in plan.games for g in p.game.periods or (p.game,)):
+        match = game.match
         if field is not None and match.field_id != field.pk:
             continue
         played = match.score_home is not None and match.score_away is not None
         rows.append({
-            **_game_row(planned.game), "referees": [s.name for s in planned.slots], "home_rooms": rooms.get(match.home_team_id, []), "away_rooms": rooms.get(match.away_team_id, []),
+            **_game_row(game), "referees": [s.name for s in planned.slots], "home_rooms": rooms.get(match.home_team_id, []), "away_rooms": rooms.get(match.away_team_id, []),
             "score_home": match.score_home if played else "", "score_away": match.score_away if played else "", **_extras(match, attributes, values),
         })  # fmt: skip
     rows += [r for r in _block_rows(tournament) if field is None or r["field_id"] in (None, field.pk)]
