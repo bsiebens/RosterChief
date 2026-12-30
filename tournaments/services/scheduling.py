@@ -574,9 +574,11 @@ def allocate_schedule(tournament, *, match_duration: datetime.timedelta = DEFAUL
         matches = list(stage.matches.filter(scheduled_start__isnull=True).select_related("stage").order_by("round_number", "sequence"))
         stage_duration = _duration_of(matches[0], run_duration) if matches else run_duration
         for round_number in sorted({match.round_number for match in matches}):
-            # first legs of a round are played before its second legs
-            for match in sorted([m for m in matches if m.round_number == round_number], key=lambda m: (m.leg_of_id is None, m.sequence)):
-                match_duration = stage_duration  # every game of a stage takes the stage's own time
+            for periods in _games_of([m for m in matches if m.round_number == round_number]):
+                match = periods[0]
+                # A game in two periods is placed as one block, so it is finished before the next game starts. Every game of a stage takes the stage's own time.
+                playing_time = len(periods) * stage_duration
+                match_duration = playing_time + (len(periods) - 1) * default_gap
                 field = min(fields, key=lambda f: field_clock[f.id])
                 candidate_start = field_clock[field.id]
                 is_first_game_on_field = not field_has_game[field.id]
@@ -611,6 +613,9 @@ def allocate_schedule(tournament, *, match_duration: datetime.timedelta = DEFAUL
                 for _pass in range(5):
                     before = candidate_start
                     candidate_start = _skip_blackouts(field, candidate_start)
+                    for n in range(1, len(periods)):  # no period may start inside a blackout: the whole game moves past it
+                        offset = n * (stage_duration + default_gap)
+                        candidate_start = _skip_blackouts(field, candidate_start + offset) - offset
                     for team in (match.home_team, match.away_team):
                         if team is not None and team.id in team_clock and team_clock[team.id] > candidate_start:
                             candidate_start = team_clock[team.id]
@@ -620,13 +625,15 @@ def allocate_schedule(tournament, *, match_duration: datetime.timedelta = DEFAUL
                     if candidate_start == before:
                         break
 
-                if not _fits_availability(field, candidate_start, match_duration, tournament.start_date):
-                    overflow.append((match, candidate_start + match_duration))
-                match.field = field
-                match.scheduled_start = candidate_start
-                match.auto_scheduled = True
-                match.save(update_fields=["field", "scheduled_start", "auto_scheduled"])
-                scheduled.append(match)
+                fits = _fits_availability(field, candidate_start, match_duration, tournament.start_date)
+                for n, period in enumerate(periods):
+                    if not fits:
+                        overflow.append((period, candidate_start + match_duration))
+                    period.field = field
+                    period.scheduled_start = candidate_start + n * (stage_duration + default_gap)
+                    period.auto_scheduled = True
+                    period.save(update_fields=["field", "scheduled_start", "auto_scheduled"])
+                    scheduled.append(period)
 
                 field_end = candidate_start + match_duration
                 # Rolling into a new day is its own implicit break -- carrying
@@ -647,10 +654,10 @@ def allocate_schedule(tournament, *, match_duration: datetime.timedelta = DEFAUL
                 # 4 games per block from the second one on).
                 if gap != default_gap or not replaces or candidate_start.date() != pre_roll_date:
                     field_games_since_break[field.id] = 1
-                    field_minutes_since_break[field.id] = int(match_duration.total_seconds() // 60)
+                    field_minutes_since_break[field.id] = int(playing_time.total_seconds() // 60)
                 else:
                     field_games_since_break[field.id] += 1
-                    field_minutes_since_break[field.id] += int(match_duration.total_seconds() // 60)
+                    field_minutes_since_break[field.id] += int(playing_time.total_seconds() // 60)
                 field_clock[field.id] = field_end
                 field_last_round[field.id] = round_number
                 field_has_game[field.id] = True
@@ -667,6 +674,14 @@ def allocate_schedule(tournament, *, match_duration: datetime.timedelta = DEFAUL
 
     Tournament.objects.filter(pk=tournament.pk, schedule_needs_regeneration=True).update(schedule_needs_regeneration=False)
     return scheduled
+
+
+def _games_of(matches: list) -> list[list[Match]]:
+    """``matches`` as games to place: the two periods of a back-and-forth tie together, first period first. A period whose other half is not
+    in the list (already placed or played) stands on its own."""
+    first = {m.leg_of_id: m for m in matches if m.leg_of_id is not None}
+    games = [[first.pop(m.pk), m] if m.pk in first else [m] for m in matches if m.leg_of_id is None]
+    return games + [[m] for m in first.values()]
 
 
 def _skip_blackouts(field, candidate_start: datetime.datetime) -> datetime.datetime:
