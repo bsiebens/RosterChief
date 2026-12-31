@@ -14,6 +14,8 @@ export type PublicMatch = {
 	group: { id: string; name: string } | null;
 	round_number: number;
 	round_label: string;
+	/** The winner takes this place in the final standings, the loser the next one. */
+	decides_place?: number | null;
 	sequence: number;
 	field: { id: string; name: string } | null;
 	scheduled_start: string | null;

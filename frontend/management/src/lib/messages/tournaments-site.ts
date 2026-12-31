@@ -2,6 +2,7 @@
 export default {
 	en: {
 		'ts.final_standings': 'Final standings',
+		'ts.places': 'Places {a}–{b}',
 		'ts.live_now': 'Live now',
 		'ts.about': 'About this tournament',
 		'ts.recent': 'Latest results',
@@ -129,6 +130,7 @@ export default {
 	},
 	nl: {
 		'ts.final_standings': 'Eindklassement',
+		'ts.places': 'Plaatsen {a}–{b}',
 		'ts.live_now': 'Nu live',
 		'ts.about': 'Over dit toernooi',
 		'ts.recent': 'Laatste uitslagen',
@@ -256,6 +258,7 @@ export default {
 	},
 	fr: {
 		'ts.final_standings': 'Classement final',
+		'ts.places': 'Places {a}–{b}',
 		'ts.live_now': 'En direct',
 		'ts.about': 'À propos du tournoi',
 		'ts.recent': 'Derniers résultats',
