@@ -16,21 +16,22 @@ function gameSlides(view: ScreenView, games: Tie[]): Slide[] {
 	return chunks(games.slice(0, GAMES * PAGES), GAMES).map((page) => ({ view, title: '', kind: 'games', games: page, rows: GAMES }));
 }
 
-function tableSlides(detail: TournamentDetail): Slide[] {
+function tableSlides(detail: TournamentDetail, schedule: PublicSchedule): Slide[] {
 	const tables: ScreenTableDoc[] = [];
 	if (detail.final_standings.length) {
 		chunks(detail.final_standings, TABLE_ROWS).forEach((final, i) => tables.push({ key: `final-${i}`, title: '', final }));
 	}
-	for (const stage of detail.standings) {
+	// A custom phase is games picked by hand, mostly placing games: a points table says nothing about it, so its games are listed instead.
+	for (const stage of detail.standings.filter((x) => x.stage.format !== 'custom')) {
 		for (const table of stage.tables) {
 			const title = table.group ? `${stage.stage.name} · ${table.group.name}` : stage.stage.name;
 			chunks(table.rows, TABLE_ROWS).forEach((rows, i) => tables.push({ key: `${stage.stage.id}-${table.group?.id ?? ''}-${i}`, title, rows }));
 		}
 	}
 	const slides: Slide[] = chunks(tables, 2).map((page) => ({ view: 'standings', title: '', kind: 'tables', tables: page }));
-	for (const bracket of detail.brackets) {
-		const games = ties(bracket.rounds.flatMap((r) => r.matches));
-		for (const page of chunks(games, GAMES)) slides.push({ view: 'standings', title: bracket.stage.name, kind: 'games', games: page, rows: GAMES });
+	for (const phase of [...detail.brackets, ...schedule.stages.filter((x) => x.stage.format === 'custom')]) {
+		const games = ties(phase.rounds.flatMap((r) => r.matches));
+		for (const page of chunks(games, GAMES)) slides.push({ view: 'standings', title: phase.stage.name, kind: 'games', games: page, rows: GAMES });
 	}
 	return slides;
 }
@@ -41,7 +42,7 @@ export function screenSlides(detail: TournamentDetail, schedule: PublicSchedule,
 	const upcoming = all.filter((x) => x.live || (!x.done && x.start && x.m.status === 'scheduled'));
 	upcoming.sort((a, b) => Number(b.live) - Number(a.live) || (a.start ?? '9').localeCompare(b.start ?? '9'));
 	const results = all.filter((x) => x.done).reverse();
-	const parts: Record<ScreenView, () => Slide[]> = { upcoming: () => gameSlides('upcoming', upcoming), results: () => gameSlides('results', results), standings: () => tableSlides(detail) };
+	const parts: Record<ScreenView, () => Slide[]> = { upcoming: () => gameSlides('upcoming', upcoming), results: () => gameSlides('results', results), standings: () => tableSlides(detail, schedule) };
 	return view ? parts[view]() : [...parts.upcoming(), ...parts.results(), ...parts.standings()];
 }
 

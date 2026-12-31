@@ -92,7 +92,8 @@
 
 		<div class="flex items-center justify-end gap-1">
 			{#if dirty}
-				<button class="btn btn-primary btn-sm gap-1 px-2.5" type="button" disabled={busy} onclick={save}><Check size={13} aria-hidden="true" /> {busy ? t('referees.saving') : t('referees.save_row')}</button>
+				<!-- an icon only, so the column stays narrow and the name gets the room -->
+				<button class="btn btn-primary btn-square btn-sm" type="button" disabled={busy} aria-label={t(busy ? 'referees.saving' : 'referees.save_row')} title={t(busy ? 'referees.saving' : 'referees.save_row')} onclick={save}><Check size={14} aria-hidden="true" /></button>
 			{/if}
 			{#if confirming}
 				<button class="btn btn-error btn-sm" type="button" disabled={busy} onclick={remove}>{t('common.yes')}</button>

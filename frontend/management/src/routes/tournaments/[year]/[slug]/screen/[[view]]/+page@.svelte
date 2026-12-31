@@ -10,7 +10,7 @@
 	import { getLang, t } from '#lib/i18n.svelte.ts';
 	import { pageTitle } from '#lib/title.svelte.ts';
 	import { screenSlides } from '#lib/tournaments-screen.ts';
-	import type { PublicSchedule, TournamentDetail } from '#lib/tournaments-public.ts';
+	import type { PublicSchedule, PublicSponsor, TournamentDetail } from '#lib/tournaments-public.ts';
 
 	/** The frame of a venue screen: no scrolling, everything sized to the screen, pages that change by themselves and fresh data. */
 	const REFRESH = 20_000;
@@ -84,6 +84,12 @@
 			.catch(() => (qr = '')); // the address next to it still works
 	});
 
+	const SPONSOR_SPEED = 60; // pixels a second, however many there are
+	const sponsors = $derived(detail.sponsors.filter((sp) => sp.logo_url));
+	let sponsorRoom = $state(0);
+	let sponsorWidth = $state(0);
+	const rolling = $derived(sponsorWidth > sponsorRoom && sponsorRoom > 0);
+
 	const clockLabel = $derived(new Intl.DateTimeFormat(getLang(), { hour: '2-digit', minute: '2-digit' }).format(now));
 	const fullscreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 </script>
@@ -92,6 +98,10 @@
 	<title>{pageTitle(`${detail.name} · ${slide ? t(`ts.screen.${slide.view}`) : ''}`)}</title>
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
+
+{#snippet sponsor(sp: PublicSponsor)}
+	<li class="flex h-[6vh] shrink-0 items-center rounded-md bg-white px-[0.6vw]"><img src={sp.logo_url} alt={sp.name} class="h-[4.6vh] w-auto max-w-[10vw] object-contain" /></li>
+{/snippet}
 
 <div class="group flex h-dvh flex-col gap-[1.4vh] overflow-hidden bg-primary px-[2vw] py-[1.8vh] font-sans text-primary-content" style="font-size:min(2.2vh, 1.4vw)">
 	<header class="flex shrink-0 items-center gap-[1.5vw]">
@@ -110,8 +120,8 @@
 		{:else if slide.kind === 'games'}
 			<ScreenGames games={slide.games} rows={slide.rows} />
 		{:else}
-			<div class="grid h-full grid-cols-2 gap-[1.5vw]">
-				{#each slide.tables as table (table.key)}<ScreenTable {table} />{/each}
+			<div class="grid h-full gap-[1.5vw] {slide.tables.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}">
+				{#each slide.tables as table (table.key)}<ScreenTable {table} big={slide.tables.length === 1} />{/each}
 			</div>
 		{/if}
 	</main>
@@ -128,11 +138,19 @@
 				<span class="block text-[0.95em] opacity-75">{t('ts.screen.follow')} <strong class="font-mono">{page.url.host}{followPath}</strong></span>
 			</p>
 		</div>
-		<ul class="flex min-w-0 flex-1 items-center justify-center gap-[1.5vw] overflow-hidden">
-			{#each detail.sponsors as sp (sp.name)}
-				{#if sp.logo_url}<li class="flex h-[6vh] shrink-0 items-center rounded-md bg-white px-[0.6vw]"><img src={sp.logo_url} alt={sp.name} class="h-[4.6vh] w-auto max-w-[10vw] object-contain" /></li>{/if}
-			{/each}
-		</ul>
+		<!-- sponsors stand still while they all fit; otherwise they roll past, followed by a copy so there is never a gap -->
+		<div class="min-w-0 flex-1 overflow-hidden {rolling ? 'fade' : ''}" bind:clientWidth={sponsorRoom}>
+			<div class="flex w-max {rolling ? 'roll' : 'mx-auto'}" style={rolling ? `animation-duration:${sponsorWidth / SPONSOR_SPEED}s` : ''}>
+				<ul class="flex shrink-0 items-center gap-[1.5vw] px-[0.75vw]" bind:offsetWidth={sponsorWidth}>
+					{#each sponsors as sp (sp.name)}{@render sponsor(sp)}{/each}
+				</ul>
+				{#if rolling}
+					<ul class="flex shrink-0 items-center gap-[1.5vw] px-[0.75vw]" aria-hidden="true">
+						{#each sponsors as sp (sp.name)}{@render sponsor(sp)}{/each}
+					</ul>
+				{/if}
+			</div>
+		</div>
 		{#if slides.length > 1}
 			<p class="flex shrink-0 items-center gap-[0.9em] font-mono text-[0.9em]">
 				<span class="opacity-75">{index + 1} / {slides.length}</span>
@@ -147,6 +165,17 @@
 </div>
 
 <style>
+	.roll {
+		animation: roll linear infinite;
+	}
+	@keyframes roll {
+		to {
+			transform: translateX(-50%);
+		}
+	}
+	.fade {
+		mask-image: linear-gradient(to right, transparent, black 3vw, black calc(100% - 3vw), transparent);
+	}
 	.drain {
 		transform-origin: left;
 		animation: drain linear forwards;

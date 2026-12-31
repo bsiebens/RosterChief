@@ -34,7 +34,7 @@
 			<div class="min-w-0 text-right leading-tight">
 				{#if x.live}<LiveBadge />{/if}
 				<p class="truncate text-[1.1em] font-bold">{x.m.field?.name ?? ''}</p>
-				<p class="truncate text-[0.85em] text-muted">{x.m.group?.name ?? x.m.round_label}</p>
+				<p class="truncate text-[0.85em] text-muted">{x.m.decides_place ? t('ts.places', { a: x.m.decides_place, b: x.m.decides_place + 1 }) : (x.m.group?.name ?? x.m.round_label)}</p>
 			</div>
 		</li>
 	{/each}
