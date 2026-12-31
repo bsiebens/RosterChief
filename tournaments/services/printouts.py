@@ -104,8 +104,8 @@ def _block_rows(tournament) -> list[dict]:
 def _extras(match, attributes, values: dict) -> dict:
     """What the bench notes besides the score: overtime and penalty shots for a game that needs a winner, and the tournament's own
     match statistics (home and away), filled in where already recorded."""
-    needs_winner = not match.stage.allows_draws and match.leg_of_id is None
-    shootout = needs_winner and match.stage.uses_penalty_shots
+    needs_winner = not match.draw_allowed and match.leg_of_id is None
+    shootout = needs_winner and match.uses_penalty_shots
     recorded = match.penalty_home is not None and match.penalty_away is not None
     stats = []
     for attribute in attributes:

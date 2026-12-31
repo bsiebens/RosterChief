@@ -960,24 +960,28 @@ def compute_standings(stage: TournamentStage, *, group: TournamentGroup | None =
         for value in MatchAttributeValue.objects.filter(match__in=matches).select_related("attribute"):
             values.setdefault(value.match_id, []).append(value)
 
-    for match in matches.select_related("home_team", "away_team"):
+    # A game in two periods is one game in the table: its second period, with the scores added up.
+    first_legs = {leg.leg_of_id: leg for leg in matches.filter(leg_of__isnull=False)}
+    for match in matches.filter(leg_of__isnull=True).select_related("home_team", "away_team"):
         if match.home_team is None or match.away_team is None:
             continue
+        first = first_legs.get(match.pk)
+        score_home, score_away = (match.score_home + first.score_home, match.score_away + first.score_away) if first else (match.score_home, match.score_away)
         home, away = row_for(match.home_team), row_for(match.away_team)
         home["played"] += 1
         away["played"] += 1
-        home["goals_for"] += match.score_home
-        home["goals_against"] += match.score_away
-        away["goals_for"] += match.score_away
-        away["goals_against"] += match.score_home
-        for value in values.get(match.pk, []):
+        home["goals_for"] += score_home
+        home["goals_against"] += score_away
+        away["goals_for"] += score_away
+        away["goals_against"] += score_home
+        for value in values.get(match.pk, []) + (values.get(first.pk, []) if first else []):
             home["attributes"][value.attribute.key] += value.home_value
             away["attributes"][value.attribute.key] += value.away_value
 
         # A game level after play but decided by penalty shots has a winner: it counts as a win and a loss, not as a draw.
-        shootout = match.score_home == match.score_away and match.penalty_home is not None and match.penalty_away is not None and match.penalty_home != match.penalty_away
-        home_won = match.score_home > match.score_away or (shootout and match.penalty_home > match.penalty_away)
-        away_won = match.score_away > match.score_home or (shootout and match.penalty_away > match.penalty_home)
+        shootout = score_home == score_away and match.penalty_home is not None and match.penalty_away is not None and match.penalty_home != match.penalty_away
+        home_won = score_home > score_away or (shootout and match.penalty_home > match.penalty_away)
+        away_won = score_away > score_home or (shootout and match.penalty_away > match.penalty_home)
         if home_won:
             home["won"] += 1
             away["lost"] += 1
@@ -1042,7 +1046,7 @@ def _break_ties(tied_rows: list[dict], tiebreakers: list[dict], matches) -> list
     if criterion == "head_to_head":
         team_ids = {row["team"].id for row in tied_rows}
         mini_table = {row["team"].id: 0 for row in tied_rows}
-        head_to_head_matches = matches.filter(home_team_id__in=team_ids, away_team_id__in=team_ids).select_related("home_team", "away_team")
+        head_to_head_matches = matches.filter(leg_of__isnull=True, home_team_id__in=team_ids, away_team_id__in=team_ids).select_related("home_team", "away_team")
         for match in head_to_head_matches:
             decided = match.winner  # the score, or the shootout when the score is level
             if decided is not None:

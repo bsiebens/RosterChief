@@ -13,7 +13,7 @@ from ninja import Router, Schema
 
 from api.auth import AUTHENTICATORS
 from api.routers import tournaments_common as c
-from api.schemas_tournaments import BlockIn, BlockPatch, GenerateScheduleIn, MatchCreateIn, MatchTeamsPatch, ReorderIn, RescheduleIn, ResultIn
+from api.schemas_tournaments import BlockIn, BlockPatch, GenerateScheduleIn, MatchCreateIn, MatchPlaceIn, MatchTeamsPatch, ReorderIn, RescheduleIn, ResultIn
 from formbuilder.services.management import Conflict
 from members.services.errors import Invalid
 from tournaments.models import Match, MatchAttribute, MatchAttributeValue, ScheduleBlock, Tournament, TournamentGroup, TournamentRosterEntry, TournamentStage, TournamentTeam
@@ -58,11 +58,15 @@ def _table_rows(stage, group=None) -> list[dict]:
 
 
 def final_standings(tournament) -> list[dict]:
-    """The final ranking, once every game is played: in the last knockout stage the trailing rounds with a single tie decide ranks in
-    pairs (Final: 1st and 2nd, then 3rd place: 3rd and 4th, 5th place ...), best first. Empty until everything is complete."""
+    """The final ranking, once every game is played, best first. Games marked as deciding a place say it themselves (winner that place,
+    loser the next). Without any, the last knockout stage does: its trailing rounds with a single tie decide ranks in pairs (Final: 1st
+    and 2nd, then 3rd place: 3rd and 4th, 5th place ...). Empty until everything is complete."""
     matches = Match.objects.filter(stage__tournament=tournament).select_related("home_team__team", "away_team__team")
     if not matches.exists() or matches.exclude(status=Match.Status.COMPLETE).exists():
         return []
+    placing = list(matches.filter(decides_place__isnull=False, leg_of__isnull=True).order_by("decides_place"))
+    if placing:
+        return [{"rank": m.decides_place + n, "team": c.team_ref(team)} for m in placing if m.winner is not None for n, team in enumerate((m.winner, m.loser))]
     stage = tournament.stages.filter(format__in=[TournamentStage.Format.SINGLE_ELIM, TournamentStage.Format.DOUBLE_ELIM]).order_by("-sequence").first()
     if stage is None:
         return []
@@ -259,7 +263,6 @@ def _decided_result(match, payload) -> tuple[int | None, int | None]:
     """The penalty shots to store for a result, after checking the stage's draw rule: a level score is only accepted when the stage allows
     draws, or when penalty shots (filled in and different) decide it. Shots are dropped from a result that is not level. Back-and-forth ties:
     the first leg may end level, the second leg is judged on the two scores added together."""
-    stage = match.stage
     if match.leg_of_id is not None:
         return None, None  # a first leg never needs a winner
     home, away = payload.score_home, payload.score_away
@@ -271,9 +274,9 @@ def _decided_result(match, payload) -> tuple[int | None, int | None]:
         home, away = home + first.score_home, away + first.score_away
     if home != away:
         return None, None
-    if stage.allows_draws:
+    if match.draw_allowed:
         return payload.penalty_home, payload.penalty_away
-    if not stage.uses_penalty_shots:
+    if not match.uses_penalty_shots:
         message = "This stage does not allow draws: enter the final score including any overtime goals."
         raise Invalid(message, {"score_away": [message]}, code="draw_not_allowed")
     if payload.penalty_home is None or payload.penalty_away is None:
@@ -448,6 +451,38 @@ def set_teams(request, match_id: uuid.UUID, payload: MatchTeamsPatch):
     return c.match_out(_match(match.pk))
 
 
+def _check_place(tournament, stage, place: int | None, match=None):
+    """A deciding game settles two places (``place`` and the next), in a custom stage, and no two games settle the same one."""
+    if place is None:
+        return
+    message = None
+    if stage.format != TournamentStage.Format.CUSTOM:
+        message = "Only a game of a custom phase can decide a place."
+    else:
+        others = Match.objects.filter(stage__tournament=tournament, decides_place__in=(place - 1, place, place + 1))
+        if match is not None:
+            others = others.exclude(pk=match.pk)
+        if others.exists():
+            message = "Another game already decides one of these places."
+    if message:
+        raise Invalid(message, {"decides_place": [message]}, code="decides_place")
+
+
+@router.patch("/matches/{match_id}/place", summary="Set or clear the place a custom-phase game decides", operation_id="tournaments_match_place")
+def set_place(request, match_id: uuid.UUID, payload: MatchPlaceIn):
+    c.gate_operate(request)
+    match = _match(match_id)
+    if match.leg_of_id is not None:
+        match = _match(match.leg_of_id)  # the place belongs to the game, not to one of its periods
+    _check_place(match.stage.tournament, match.stage, payload.decides_place, match)
+    if payload.decides_place is not None and match.status == Match.Status.COMPLETE and match.winner is None:
+        message = "This game ended level, so it cannot decide a place."
+        raise Invalid(message, {"decides_place": [message]}, code="decides_place")
+    match.decides_place = payload.decides_place
+    match.save(update_fields=["decides_place"])
+    return c.match_out(_match(match.pk))
+
+
 @router.delete("/matches/{match_id}", summary="Delete a match that is not played and feeds no other match", operation_id="tournaments_match_delete", response={204: None})
 def delete_match(request, match_id: uuid.UUID):
     c.gate_operate(request)
@@ -484,13 +519,17 @@ def create_match(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload
         if group is None:
             raise Invalid("Unknown group.", {"group_id": ["Unknown group."]})
     field = c.field_or_invalid(t, payload.field_id) if payload.field_id else None
+    if payload.periods > 1 and stage.format != TournamentStage.Format.CUSTOM:
+        message = "Only games of a custom phase are given periods by hand."
+        raise Invalid(message, {"periods": [message]})
+    _check_place(t, stage, payload.decides_place)
     round_number = payload.round_number or stage.matches.aggregate(n=Max("round_number"))["n"] or 1
     siblings = stage.matches.filter(round_number=round_number)
     if group is not None:
         siblings = siblings.filter(group=group)
     last = siblings.aggregate(n=Max("sequence"))["n"]
     with transaction.atomic():
-        match = Match(stage=stage, group=group, round_number=round_number, round_label=payload.round_label, sequence=0 if last is None else last + 1, home_team=home, away_team=away)
+        match = Match(stage=stage, group=group, round_number=round_number, round_label=payload.round_label, sequence=0 if last is None else last + 1, home_team=home, away_team=away, decides_place=payload.decides_place)
         for side in ("home", "away"):
             slot = getattr(payload, f"{side}_source")
             if slot is not None:
@@ -501,12 +540,14 @@ def create_match(request, tournament_id: uuid.UUID, stage_id: uuid.UUID, payload
         _sides_differ(match)
         c.validate(match)
         match.save()
-        if stage.is_two_legged:
-            svc.add_first_leg(match)
+        first = svc.add_first_leg(match) if stage.is_two_legged or payload.periods > 1 else None
         if field is not None:
             start = payload.scheduled_start
             if timezone.is_naive(start):
                 start = timezone.make_aware(start)
+            if payload.periods > 1:  # both periods back to back, from the time given
+                _scheduling(svc.reschedule_match, first, field=field, scheduled_start=start)
+                start += datetime.timedelta(minutes=stage.match_minutes + t.default_gap_minutes)
             _scheduling(svc.reschedule_match, match, field=field, scheduled_start=start)
     return 201, c.match_out(_match(match.pk))
 

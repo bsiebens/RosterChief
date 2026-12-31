@@ -990,8 +990,21 @@ class Match(UUIDModel):
         verbose_name_plural = _("matches")
         ordering = ["stage", "round_number", "sequence"]
 
+    #: A game that settles the final ranking: its winner takes this place and its loser the next one. Set by hand on custom-stage games.
+    decides_place = models.PositiveSmallIntegerField(_("decides place"), null=True, blank=True)
+
     def __str__(self):
         return f"{self.home_display} vs {self.away_display}"
+
+    @property
+    def draw_allowed(self) -> bool:
+        """Whether this game may end level: a game that decides a place never can, whatever its stage allows."""
+        return self.decides_place is None and self.stage.allows_draws
+
+    @property
+    def uses_penalty_shots(self) -> bool:
+        """A level game of a stage that allows draws is still settled by shots when a place hangs on it."""
+        return self.stage.uses_penalty_shots or (self.decides_place is not None and self.stage.allows_draws)
 
     def clean(self):
         self._clean_side("home", self.home_team_id, self.home_source_match_id, self.home_source_group_id)
