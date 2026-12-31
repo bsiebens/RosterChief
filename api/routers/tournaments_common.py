@@ -263,7 +263,8 @@ def days_out(t: Tournament) -> list[dict]:
 
 
 def stage_attribute_columns(stage: TournamentStage) -> list[dict]:
-    """The match attributes the stage's tie-breakers use, as ``[{key, name}]`` in tie-break order -- the extra columns its table can show."""
-    keys = [t["criterion"][len(ATTR_PREFIX) :] for t in stage_tiebreakers(stage) if t["criterion"].startswith(ATTR_PREFIX)]
-    names = dict(MatchAttribute.objects.filter(tournament_id=stage.tournament_id, key__in=keys).values_list("key", "name"))
-    return [{"key": key, "name": names[key]} for key in keys if key in names]
+    """The tournament's match attributes as ``[{key, name}]`` -- the extra columns a table can show: those the stage's tie-breakers use
+    first, in tie-break order, then the others in their own order."""
+    used = [t["criterion"][len(ATTR_PREFIX) :] for t in stage_tiebreakers(stage) if t["criterion"].startswith(ATTR_PREFIX)]
+    names = dict(MatchAttribute.objects.filter(tournament_id=stage.tournament_id).order_by("position", "created").values_list("key", "name"))
+    return [{"key": key, "name": names[key]} for key in [*(k for k in used if k in names), *(k for k in names if k not in used)]]

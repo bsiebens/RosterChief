@@ -23,8 +23,9 @@
 	{#if tables.length}
 		<section class="grid gap-3">
 			<h2 class="font-display text-lg font-extrabold tracking-[.06em] text-ink uppercase">{st.stage.name}</h2>
-			<div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-				{#each tables as tb (tb.group?.id ?? 'all')}<GroupTable title={tb.group?.name ?? st.stage.name} table={tb} path={tn.path} />{/each}
+			<div class="grid gap-4 {tables.length > 1 ? 'md:grid-cols-2' : ''} {tables.length > 2 ? '2xl:grid-cols-3' : ''}">
+				<!-- A table on its own has the stage's heading above it and room for the tournament's own statistics. -->
+				{#each tables as tb (tb.group?.id ?? 'all')}<GroupTable title={tables.length > 1 ? (tb.group?.name ?? st.stage.name) : ''} columns={tables.length > 1 ? [] : st.attribute_columns} table={tb} path={tn.path} />{/each}
 			</div>
 		</section>
 	{/if}

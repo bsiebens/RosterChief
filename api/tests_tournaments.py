@@ -1562,7 +1562,7 @@ class TournamentApiTests(TournamentApiCase):
             self.assertEqual(self.as_("operate", "post", f"/matches/{m2.pk}/result", {"score_home": 1, "score_away": 0, "attributes": bad}).status_code, 422, bad)
         doc = self.as_("operate", "get", f"/{t.pk}/standings").json()
         entry = doc["standings"][0]
-        self.assertEqual(entry["attribute_columns"], [{"key": "pim", "name": "PIM"}])
+        self.assertEqual(entry["attribute_columns"], [{"key": "pim", "name": "PIM"}, {"key": "goals", "name": "Goals"}])  # the tie-breaker's first, then the rest
         self.assertEqual(entry["stage"]["tiebreakers"], [{"criterion": "attr:pim", "direction": "least"}])
         rows = {r["team"]["id"]: r for r in entry["tables"][0]["rows"]}
         self.assertEqual((rows[str(a.pk)]["attributes"]["pim"], rows[str(b.pk)]["attributes"]["pim"], rows[str(c.pk)]["attributes"]["pim"]), (12, 4, 8))

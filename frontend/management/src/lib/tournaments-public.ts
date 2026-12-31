@@ -35,9 +35,9 @@ export type PublicMatch = {
 	away_source?: unknown;
 };
 export type Round = { round_number: number; label: string; all_complete: boolean; matches: PublicMatch[] };
-export type StandingRow = { rank: number; team: TeamRef; played: number; won: number; drawn: number; lost: number; points: number; goals_for: number; goals_against: number; goal_diff: number };
+export type StandingRow = { rank: number; team: TeamRef; played: number; won: number; drawn: number; lost: number; points: number; goals_for: number; goals_against: number; goal_diff: number; attributes?: Record<string, number> };
 export type StandingTable = { group: { id: string; name: string } | null; rows: StandingRow[] };
-export type StageStandings = { stage: StageSummary; tables: StandingTable[] };
+export type StageStandings = { stage: StageSummary; tables: StandingTable[]; attribute_columns?: { key: string; name: string }[] };
 export type Bracket = { stage: StageSummary; rounds: Round[] };
 
 export type PublicSponsor = { name: string; url: string; logo_url: string | null };
