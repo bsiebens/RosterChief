@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, Coffee, Eraser, GripVertical, Layers, LayoutGrid, MapPin, Network, Pencil, Plus, BarChart3, Repeat, Shuffle, Trash2, Users, Wrench, X, GitFork } from '@lucide/svelte';
+	import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, Coffee, Eraser, GripVertical, Layers, LayoutGrid, MapPin, Network, Pencil, Plus, BarChart3, Repeat, Shuffle, Trash2, Trophy, Users, Wrench, X, GitFork } from '@lucide/svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Alert from '#lib/components/Alert.svelte';
@@ -288,10 +288,10 @@
 	}
 
 	let addOpen = $state(false);
-	let af = $state({ home: '', away: '', round: '1', label: '', group: '', field: '', start: '' });
+	let af = $state({ home: '', away: '', round: '1', label: '', group: '', field: '', start: '', periods: '1', place: '' });
 	function openAdd() {
 		const last = sections.at(-1)?.matches.at(-1);
-		af = { home: '', away: '', round: String(last?.round_number ?? 1), label: '', group: '', field: '', start: '' };
+		af = { home: '', away: '', round: String(last?.round_number ?? 1), label: '', group: '', field: '', start: '', periods: '1', place: '' };
 		run.clear();
 		addOpen = true;
 	}
@@ -305,9 +305,24 @@
 			round_label: af.label.trim(),
 			group_id: hasGroups ? strOrNull(af.group) : null,
 			field_id: strOrNull(af.field),
-			scheduled_start: af.field && af.start ? fromLocalInput(af.start) : null
+			scheduled_start: af.field && af.start ? fromLocalInput(af.start) : null,
+			...(selected.format === 'custom' ? { periods: Number(af.periods), decides_place: numOrNull(af.place) } : {})
 		};
 		if (await run.post(`${base}/stages/${selected.id}/matches`, body)) addOpen = false;
+	}
+	// The place a custom game decides can be set at any time, also after it was played.
+	let placeOpen = $state(false);
+	let placing = $state<MatchDoc | null>(null);
+	let place = $state('');
+	function openPlace(m: MatchDoc) {
+		placing = m;
+		place = m.decides_place ? String(m.decides_place) : '';
+		run.clear();
+		placeOpen = true;
+	}
+	async function savePlace(e: SubmitEvent) {
+		e.preventDefault();
+		if (placing && (await run.patch(`${matchUrl(placing.id)}/place`, { decides_place: numOrNull(place) }))) placeOpen = false;
 	}
 	async function removeStage() {
 		if (delStage && (await run.del(`${base}/stages/${delStage.id}`))) delStageOpen = false;
@@ -560,7 +575,7 @@
 												{@const lock = locked(m)}
 												<li class="flex flex-wrap items-center gap-x-3 gap-y-1 p-2 hover:bg-paper">
 													<div class="min-w-0 flex-1">
-														<p class="text-sm text-ink">{m.home_display} <span class="text-muted">–</span> {m.away_display}</p>
+														<p class="text-sm text-ink">{m.home_display} <span class="text-muted">–</span> {m.away_display}{#if m.leg} <span class="badge badge-sm badge-ghost ml-1">{t('tn.leg', { n: m.leg })}</span>{/if}{#if m.decides_place} <span class="badge badge-sm badge-info ml-1">{t('tn.place.badge', { a: m.decides_place, b: m.decides_place + 1 })}</span>{/if}</p>
 														<p class="font-mono text-xs text-muted">
 															{#if hasGroups && m.group}{m.round_label || `R${m.round_number}`} · {/if}{m.scheduled_start ? fmtDateTime(m.scheduled_start) : t('tn.sched.unscheduled')}{m.field ? ` · ${m.field.name}` : ''}
 														</p>
@@ -574,6 +589,7 @@
 													{#if canOperate}
 														{@const tip = lock ? t('tn.setup.match_locked') : ''}
 														<div class="flex items-center gap-1" title={tip}>
+															{#if selected.format === 'custom' && m.leg !== 1}<button class="btn btn-outline btn-xs btn-square" type="button" disabled={run.busy} aria-label={t('tn.place.set')} title={t('tn.place.set')} onclick={() => openPlace(m)}><Trophy size={13} /></button>{/if}
 															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy || (!slotValue(m, 'home') && !slotValue(m, 'away'))} aria-label={t('tn.setup.match_swap')} title={tip || t('tn.setup.match_swap')} onclick={() => swap(m)}><ArrowLeftRight size={13} /></button>
 															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy} aria-label={t('tn.setup.match_replace')} title={tip || t('tn.setup.match_replace')} onclick={() => openReplace(m)}><Users size={13} /></button>
 															<button class="btn btn-outline btn-xs btn-square" type="button" disabled={lock || run.busy} aria-label={t('tn.setup.match_move')} title={tip || t('tn.setup.match_move')} onclick={() => openMove(m)}><CalendarClock size={13} /></button>
@@ -1054,6 +1070,18 @@
 	</div>
 </Modal>
 
+<Modal bind:open={placeOpen} title={t('tn.place.set')}>
+	<form class="grid gap-3" onsubmit={savePlace}>
+		{#if run.error && !run.fields.decides_place}<Alert kind="error">{run.error}</Alert>{/if}
+		{#if placing}<p class="text-sm font-semibold">{matchLabel(placing)}</p>{/if}
+		<Field label={t('tn.place.label')} type="number" min="1" bind:value={place} error={run.fields.decides_place} help={t('tn.place.help')} />
+		<div class="modal-action mt-2 flex justify-end gap-2">
+			<button class="btn btn-outline" type="button" onclick={() => (placeOpen = false)}>{t('common.cancel')}</button>
+			<button class="btn btn-primary" type="submit" disabled={run.busy}>{t('common.save')}</button>
+		</div>
+	</form>
+</Modal>
+
 <Modal bind:open={addOpen} wide title={t('tn.setup.add_match')}>
 	<form class="grid gap-3" onsubmit={saveAdd}>
 		{#if run.error && !Object.keys(run.fields).length}<Alert kind="error">{run.error}</Alert>{/if}
@@ -1065,6 +1093,20 @@
 			<Field label={t('tn.setup.match_round')} type="number" min="1" bind:value={af.round} error={run.fields.round_number} />
 			<Field label={t('tn.setup.match_round_label')} bind:value={af.label} error={run.fields.round_label} />
 		</div>
+		{#if selected?.format === 'custom'}
+			<div class="grid gap-3 sm:grid-cols-2">
+				<div class="form-control w-full">
+					<label class="label" for="am-periods"><span class="label-text">{t('tn.place.periods')}</span></label>
+					<select id="am-periods" class="select select-bordered w-full" bind:value={af.periods}>
+						<option value="1">1</option>
+						<option value="2">2</option>
+					</select>
+					<span class="mt-1 block text-xs text-muted">{t('tn.place.periods_help')}</span>
+					{#if run.fields.periods}<span class="mt-1 block text-xs text-error">{run.fields.periods}</span>{/if}
+				</div>
+				<Field label={t('tn.place.label')} type="number" min="1" bind:value={af.place} error={run.fields.decides_place} help={t('tn.place.help')} />
+			</div>
+		{/if}
 		{#if hasGroups}
 			<div class="form-control w-full">
 				<label class="label" for="am-group"><span class="label-text">{t('tn.setup.match_group')}</span></label>

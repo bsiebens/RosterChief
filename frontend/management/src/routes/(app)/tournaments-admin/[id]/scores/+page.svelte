@@ -78,7 +78,8 @@
 		run.clear();
 	}
 	const level = $derived(m?.leg === 1 ? false : f.home !== '' && f.away !== '' && addedHome === addedAway);
-	const needsShots = $derived(level && !!mStage && !mStage.allow_draws && mStage.penalty_shots);
+	// A game that decides a place needs a winner, whatever its stage allows.
+	const needsShots = $derived(level && !!mStage && (m?.decides_place ? mStage.allow_draws || mStage.penalty_shots : !mStage.allow_draws && mStage.penalty_shots));
 	const drawBlocked = $derived(level && !!mStage && !mStage.allow_draws && !mStage.penalty_shots);
 	const bodyOf = (form: typeof f, leg: MatchDoc) => ({
 		score_home: Number(form.home),

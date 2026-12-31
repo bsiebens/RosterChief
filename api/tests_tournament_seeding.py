@@ -243,3 +243,84 @@ class LunchSummaryTimeTests(TournamentApiCase):
         self.assertEqual([len(row["sittings"]) for row in rows], [1, 1, 0])
         data = self.as_("operate", "get", f"/{t.pk}/lunch-summary").json()
         self.assertTrue(data["days"][0]["teams"][0]["sittings"][0]["start"])
+
+
+class PlacingGameTests(TournamentApiCase):
+    """Custom-phase games in two periods, and games that decide a place in the final standings."""
+
+    def setUp(self):
+        super().setUp()
+        self.t = self.make()
+        self.finals = TournamentStage.objects.create(tournament=self.t, name="Finals", format=TournamentStage.Format.CUSTOM, sequence=1, config={"allow_draws": False, "penalty_shots": True})
+        self.teams = [self.foreign(self.t, n) for n in ("Ants", "Bees", "Cats", "Dogs")]
+
+    def add(self, home, away, **extra):
+        body = {"home_team_id": str(self.teams[home].pk), "away_team_id": str(self.teams[away].pk), **extra}
+        return self.as_("operate", "post", f"/{self.t.pk}/stages/{self.finals.pk}/matches", body)
+
+    def score(self, match, home, away, **extra):
+        return self.as_("operate", "post", f"/matches/{match.pk}/result", {"score_home": home, "score_away": away, **extra})
+
+    def final_names(self):
+        return [(r["rank"], r["team"]["name"]) for r in self.as_("operate", "get", f"/{self.t.pk}/standings").json()["final_standings"]]
+
+    def test_two_periods_are_one_game_with_the_scores_added(self):
+        response = self.add(0, 1, periods=2, decides_place=1)
+        self.assertEqual(response.status_code, 201, response.content)
+        second = self.finals.matches.get(leg_of__isnull=True)
+        first = self.finals.matches.get(leg_of=second)
+        self.assertEqual(self.score(first, 2, 2).status_code, 200)  # a level first period needs no shots
+        self.assertEqual(self.score(second, 0, 0).status_code, 422)  # level over both does
+        self.assertEqual(self.final_names(), [])
+        self.assertEqual(self.score(second, 0, 1).status_code, 200)
+        self.assertEqual(self.final_names(), [(1, "Bees"), (2, "Ants")])
+        rows = {r["team"].display_name: r for r in compute_standings(self.finals)}
+        self.assertEqual((rows["Bees"]["played"], rows["Bees"]["won"], rows["Bees"]["goals_for"], rows["Ants"]["lost"]), (1, 1, 3, 1))
+
+    def test_every_place_comes_from_its_own_game(self):
+        self.add(0, 1, decides_place=3)
+        self.add(2, 3, decides_place=1)
+        low, top = self.finals.matches.order_by("sequence")
+        self.score(low, 5, 0)
+        self.assertEqual(self.final_names(), [])  # not before every game is played
+        self.score(top, 1, 4)
+        self.assertEqual(self.final_names(), [(1, "Dogs"), (2, "Cats"), (3, "Ants"), (4, "Bees")])
+
+    def test_a_deciding_game_cannot_end_level_even_where_draws_are_allowed(self):
+        self.finals.config = {"allow_draws": True}
+        self.finals.save()
+        self.add(0, 1, decides_place=1)
+        game = self.finals.matches.get()
+        self.assertEqual(self.score(game, 1, 1).status_code, 422)
+        self.assertEqual(self.score(game, 1, 1, penalty_home=2, penalty_away=1).status_code, 200)
+        self.assertEqual(self.final_names(), [(1, "Ants"), (2, "Bees")])
+
+    def test_places_cannot_overlap_and_need_a_custom_phase(self):
+        self.add(0, 1, decides_place=3)
+        for place in (2, 3, 4):
+            self.assertEqual(self.add(2, 3, decides_place=place).status_code, 422, place)
+        self.add(2, 3)
+        other = self.finals.matches.get(decides_place__isnull=True)
+        url = f"/matches/{other.pk}/place"
+        self.assertEqual(self.as_("operate", "patch", url, {"decides_place": 4}).status_code, 422)
+        self.assertEqual(self.as_("operate", "patch", url, {"decides_place": 1}).json()["decides_place"], 1)
+        self.assertIsNone(self.as_("operate", "patch", url, {"decides_place": None}).json()["decides_place"])
+        self.score(other, 1, 0, penalty_home=None)
+        self.assertEqual(self.as_("operate", "patch", url, {"decides_place": 1}).status_code, 200)  # a played game can still be marked
+        league = TournamentStage.objects.create(tournament=self.t, name="League", format=TournamentStage.Format.ROUND_ROBIN, sequence=2)
+        game = Match.objects.create(stage=league, home_team=self.teams[0], away_team=self.teams[1])
+        self.assertEqual(self.as_("operate", "patch", f"/matches/{game.pk}/place", {"decides_place": 7}).status_code, 422)
+
+    def test_two_periods_start_back_to_back_and_only_custom_phases_offer_them(self):
+        field = TournamentField.objects.create(tournament=self.t, name="Rink")
+        day, _ = TournamentDay.objects.get_or_create(tournament=self.t, date=self.t.start_date, defaults={"starts_at": datetime.time(9), "ends_at": datetime.time(18)})
+        start = timezone.make_aware(datetime.datetime.combine(day.date, day.starts_at))
+        response = self.add(0, 1, periods=2, field_id=str(field.pk), scheduled_start=start.isoformat())
+        self.assertEqual(response.status_code, 201, response.content)
+        second = self.finals.matches.get(leg_of__isnull=True)
+        first = self.finals.matches.get(leg_of=second)
+        self.assertEqual(first.scheduled_start, start)
+        self.assertEqual(second.scheduled_start, start + datetime.timedelta(minutes=self.finals.match_minutes + self.t.default_gap_minutes))
+        league = TournamentStage.objects.create(tournament=self.t, name="League", format=TournamentStage.Format.ROUND_ROBIN, sequence=2)
+        body = {"home_team_id": str(self.teams[0].pk), "away_team_id": str(self.teams[1].pk), "periods": 2}
+        self.assertEqual(self.as_("operate", "post", f"/{self.t.pk}/stages/{league.pk}/matches", body).status_code, 422)

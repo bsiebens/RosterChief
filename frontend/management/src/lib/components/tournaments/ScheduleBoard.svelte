@@ -196,7 +196,7 @@
 												style:height="{s.height_px}px"
 												title="{m.home_display} – {m.away_display}">
 												<span class="block truncate font-semibold text-ink">{m.home_display} – {m.away_display}</span>
-												<span class="block truncate font-mono text-muted">{fmtTime(m.scheduled_start)} · {m.round_label}{m.leg ? ` · ${t('tn.leg', { n: m.leg })}` : ''}</span>
+												<span class="block truncate font-mono text-muted">{[fmtTime(m.scheduled_start), m.round_label, m.decides_place ? t('tn.place.badge', { a: m.decides_place, b: m.decides_place + 1 }) : '', m.leg ? t('tn.leg', { n: m.leg }) : ''].filter(Boolean).join(' · ')}</span>
 											</button>
 										{:else if hasMatches}
 											<div class="pointer-events-none absolute inset-x-0 flex items-center justify-center overflow-hidden rounded bg-slate-100 text-[11px] font-medium text-ink/70" style:top="{open * ppm + s.top_px}px" style:height="{s.height_px}px">

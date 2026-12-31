@@ -171,6 +171,12 @@ class MatchCreateIn(Schema):
     round_label: str = Field("", max_length=100)
     field_id: uuid.UUID | None = None
     scheduled_start: datetime.datetime | None = None
+    periods: int = Field(1, ge=1, le=2)  # custom phases only; 2 = one game in two periods, the scores added up
+    decides_place: int | None = Field(None, ge=1, le=199)
+
+
+class MatchPlaceIn(Schema):
+    decides_place: int | None = Field(ge=1, le=199)
 
 
 class AttributeValueIn(Schema):

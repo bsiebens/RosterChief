@@ -215,6 +215,7 @@ def match_out(match: Match, *, with_field=True) -> dict:
         "leg": match.leg_number, "tie_id": match.leg_of_id, "first_leg_id": match.first_leg.pk if match.first_leg else None,
         "aggregate": list(match.aggregate) if match.aggregate else None,
         "result_entered_by": match.result_entered_by,
+        "decides_place": match.decides_place,
     }
 
 

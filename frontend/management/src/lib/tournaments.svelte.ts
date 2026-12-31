@@ -140,6 +140,8 @@ export type MatchDoc = {
 	leg: 1 | 2 | null;
 	tie_id: string | null;
 	first_leg_id: string | null;
+	/** The winner takes this place in the final standings, the loser the next one. */
+	decides_place: number | null;
 	home_goalie_id?: string | null;
 	away_goalie_id?: string | null;
 	aggregate: [number, number] | null;
