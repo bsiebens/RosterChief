@@ -14,8 +14,8 @@
 <div class="grid gap-3">
 {#if part === 'basics'}
 	<Field label={t('tn.f.name')} bind:value={v.name} error={errors.name} required maxlength={200} />
-	<div class="grid gap-3 {limited ? '' : 'sm:grid-cols-2'}">
-		{#if !limited}
+	{#if !limited}
+	<div class="grid gap-3 sm:grid-cols-2">
 		<div class="form-control w-full">
 			<label class="label" for="{id}-home"><span class="label-text">{t('tn.f.home_team')}</span></label>
 			<select id="{id}-home" class="select select-bordered w-full" bind:value={v.home_team_id} onchange={() => (v.home_team_name = '')}>
@@ -27,9 +27,9 @@
 		{#if v.home_team_id}
 			<Field label={t('tn.f.home_team_name')} bind:value={v.home_team_name} error={errors.home_team_name} help={t('tn.f.home_team_name_help')} maxlength={255} />
 		{/if}
-		{/if}
-		<Field label={t('tn.f.contact_email')} type="email" bind:value={v.contact_email} error={errors.contact_email} />
 	</div>
+	{/if}
+	<Field label={t('tn.f.contact_email')} type="email" bind:value={v.contact_email} error={errors.contact_email} />
 	<div class="form-control w-full">
 		<label class="label" for="{id}-desc"><span class="label-text">{t('tn.f.description')}</span></label>
 		<textarea id="{id}-desc" class="textarea textarea-bordered min-h-28 w-full" bind:value={v.description}></textarea>

@@ -60,7 +60,8 @@ export function payload(v: TournamentForm, opts: { homeTeam?: boolean } = { home
 		latest_birth_year: numOrNull(v.latest_birth_year),
 		contact_email: v.contact_email.trim(),
 		description: v.description,
-		...(opts.homeTeam ? { home_team_id: strOrNull(v.home_team_id), home_team_name: v.home_team_name.trim() } : {}),
+		...(opts.homeTeam ? { home_team_id: strOrNull(v.home_team_id) } : {}),
+		home_team_name: v.home_team_name.trim(), // always: it changes without the home team changing
 		deposit_amount: strOrNull(v.deposit_amount.trim()),
 		entry_fee_amount: strOrNull(v.entry_fee_amount.trim()),
 		lunch_mode: v.lunch_mode,
