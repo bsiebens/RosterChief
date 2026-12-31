@@ -110,8 +110,8 @@
 		{:else if slide.kind === 'games'}
 			<ScreenGames games={slide.games} rows={slide.rows} />
 		{:else}
-			<div class="grid h-full grid-cols-2 gap-[1.5vw]">
-				{#each slide.tables as table (table.key)}<ScreenTable {table} />{/each}
+			<div class="grid h-full gap-[1.5vw] {slide.tables.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}">
+				{#each slide.tables as table (table.key)}<ScreenTable {table} big={slide.tables.length === 1} />{/each}
 			</div>
 		{/if}
 	</main>
